@@ -143,6 +143,17 @@ pub fn part_label(locale: Locale, part: &BackupPart) -> String {
     }
 }
 
+/// The name the agent knows a part by when it is asked to bring it back.
+pub fn part_key(part: &BackupPart) -> &str {
+    match part {
+        BackupPart::Setup(part) => &part.key,
+        BackupPart::Home(part) => &part.key,
+        BackupPart::Database(part) => &part.key,
+        BackupPart::Project(part) => &part.key,
+        BackupPart::Path(part) => &part.key,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

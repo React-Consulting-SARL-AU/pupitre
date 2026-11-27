@@ -12,17 +12,14 @@ use sha2::{Digest, Sha256};
 use crate::account::{Account, AccountError};
 use crate::models::{KeyApprovalReceipt, KeyApprovalSubmission, PendingKeyApproval};
 
-pub const KEY_APPROVAL_NAMESPACE: &str = "pupitre-key-approval";
-
-// A new first line of the signed message is a new format.
-const KEY_APPROVAL_HEADER: &str = "pupitre-key-approval-v1";
+pub use contract::schema::KEY_APPROVAL_NAMESPACE;
 
 const SIGN_TIMEOUT: Duration = Duration::from_secs(15);
 
 use contract::schema::{
-    KEY_APPROVAL_FINGERPRINT_PATTERN, KEY_APPROVAL_ISSUED_AT_PATTERN, KEY_APPROVAL_KEY_MAX,
-    KEY_APPROVAL_KEY_PATTERN, KEY_APPROVAL_SERVER_ID_PATTERN, KEY_APPROVAL_SIGNATURE_MAX,
-    KEY_APPROVAL_SIGNATURE_PATTERN, KEY_APPROVAL_USER_ID_PATTERN,
+    KEY_APPROVAL_FINGERPRINT_PATTERN, KEY_APPROVAL_HEADER, KEY_APPROVAL_ISSUED_AT_PATTERN,
+    KEY_APPROVAL_KEY_MAX, KEY_APPROVAL_KEY_PATTERN, KEY_APPROVAL_SERVER_ID_PATTERN,
+    KEY_APPROVAL_SIGNATURE_MAX, KEY_APPROVAL_SIGNATURE_PATTERN, KEY_APPROVAL_USER_ID_PATTERN,
 };
 
 fn pattern(text: &str) -> Option<Regex> {

@@ -24,7 +24,7 @@ lipo -create -output "$app/Contents/MacOS/pupitre" \
 
 sed -e "s/@BUNDLE_ID@/$bundle_id/" -e "s/@VERSION@/$version/" -e "s/@URL_SCHEME@/$url_scheme/" \
   "$here/Info.plist" > "$app/Contents/Info.plist"
-cp "$workspace/../desktop/build/icon.icns" "$app/Contents/Resources/icon.icns"
+cp "$workspace/packaging/icons/icon.icns" "$app/Contents/Resources/icon.icns"
 
 if [[ -n "${APPLE_CERTIFICATE:-}" ]]; then
   keychain="$out/signing.keychain-db"

@@ -172,6 +172,11 @@ fn device_name() -> String {
     }
 }
 
+/// Every address a screen opens goes through here, so a protected one opens signed in.
+pub fn open_address(address: &str, cx: &mut App) {
+    Access::get(cx).update(cx, |access, cx| access.open_address(address, cx));
+}
+
 impl Access {
     pub fn get(cx: &mut App) -> Entity<Self> {
         if let Some(held) = cx.try_global::<Kept>() {

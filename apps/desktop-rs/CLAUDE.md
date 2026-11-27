@@ -137,7 +137,11 @@ impl Services {
 | a forward to this computer | `views::forwards::store::Forwards::get(cx).open(server, port, label, Opening, cx)` | `Refused::said(strings)`; the sidebar panel shows it |
 | a sentence for screen readers | `stores::announcements::announce(text, Urgency, cx)` | the shell's `ui::LiveRegion` says it |
 | a journal for `ui::JournalPane` | `journal::JournalBuffer` + `journal::pane_rows(buffer, strings, locale)` | addresses become links, Pupitre's marks become rules |
-| demo events | `demo::events::{steps, file, line, pause}` on `demo.events` | a server added in `--demo` answers as a fresh machine (`fresh_recording`) |
+| demo events | `demo::events::{steps, file, line, pause}` on `demo.events` | a server added in `--demo` answers as a fresh machine (`fresh_recording`); projects added in the demo are in its snapshot (`demo::areas::declared`), an agent upgrade changes the version `hello` and `snapshot` say (`demo::areas::agent_version`) |
+| the console's backups | `views::backups::console(cx)` | the demo's recording, else `stores::account::console::AccountConsole` over the account; the console id is the hello's, else `fleet::Server::platform_id()` (the grant noted at enrolment) |
+| a server's key and console id | `fleet::Server::{key_path, platform_id()}` | read from `servers.json`; `runtime::folder::system_hosts(home)` are the `~/.ssh/config` names the app's blocks never take |
+| the agent update's sources | `runtime::updates::provide_updates(cx)` (boot, outside the demo) | carried agent from `runtime::delivery::agent_dist()`, the shell probe for an agent that never answered, the platform's latest release fetched off the interface thread (`views::updates::store::Releases`); the banner sits above the page in the shell |
+| the laptop's AI agents (MCP) | `runtime::mcp::{listen(path, cx), close(cx), pending(cx), answer(id, allowed, cx)}`; `views::settings::LocalAgents::resume(cx)` (boot, own folder) | the switch opens and closes the socket; each MCP connection reaches the app through `runtime::mcp::bridge::Bridge`; a change waits on the allow dialog the shell draws over every page (no window: refused) |
 
 ## Checks, packaging, release
 

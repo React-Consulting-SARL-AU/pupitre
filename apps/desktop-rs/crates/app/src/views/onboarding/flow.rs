@@ -7,10 +7,12 @@ use ui::{ActiveTheme, Button, ButtonVariant, IconName, TypeExt, WaitingNotice};
 use super::agent_step::agent_step;
 use super::banner::banner;
 use super::choice_steps::ChoiceSteps;
+use super::data_step::DataStep;
 use super::harden_step::{done_step, harden_step};
 use super::inspection_step::inspection_step;
 use super::machine::{Step, planned_steps};
 use super::rail::{Rail, step_words};
+use super::restore_step::RestoreStep;
 use super::server_step::ServerStep;
 use super::store::{Inspection, Onboarding};
 use crate::i18n::t;
@@ -27,6 +29,8 @@ pub struct OnboardingFlow {
     area: Entity<ServersArea>,
     server_step: Option<Entity<ServerStep>>,
     choice_steps: Option<Entity<ChoiceSteps>>,
+    restore_step: Option<Entity<RestoreStep>>,
+    data_step: Option<Entity<DataStep>>,
     _watched: Vec<Subscription>,
 }
 
@@ -48,6 +52,8 @@ impl OnboardingFlow {
             area,
             server_step: None,
             choice_steps: None,
+            restore_step: None,
+            data_step: None,
             _watched: watched,
         }
     }
@@ -149,21 +155,52 @@ impl OnboardingFlow {
         // Another onboarding starts from a catalogue read for it, not from this one's screens.
         self.choice_steps = None;
 
+        if step != Step::Restore {
+            self.restore_step = None;
+        }
+
+        if step != Step::Data {
+            self.data_step = None;
+        }
+
         match step {
             Step::Inspection => inspection_step(&self.onboarding, &server.id, name, cx),
             Step::Agent => agent_step(&self.onboarding, name, cx),
+            Step::Restore => {
+                let onboarding = self.onboarding.clone();
+                let restore = self
+                    .restore_step
+                    .clone()
+                    .filter(|held| held.read(cx).server == server.id)
+                    .unwrap_or_else(|| {
+                        cx.new(|cx| RestoreStep::new(onboarding, &server.id, name, window, cx))
+                    });
+
+                self.restore_step = Some(restore.clone());
+                restore.into_any_element()
+            }
             Step::Harden => harden_step(&self.onboarding, &server.id, name, window, cx),
+            Step::Data => {
+                let onboarding = self.onboarding.clone();
+                let data = self
+                    .data_step
+                    .clone()
+                    .filter(|held| held.read(cx).server == server.id)
+                    .unwrap_or_else(|| {
+                        cx.new(|cx| DataStep::new(onboarding, &server.id, name, window, cx))
+                    });
+
+                self.data_step = Some(data.clone());
+                data.into_any_element()
+            }
             Step::Done => done_step(&self.onboarding, &server.id, name, server.user.clone(), cx),
-            Step::Server
-            | Step::Restore
-            | Step::Catalog
-            | Step::Config
-            | Step::Install
-            | Step::Data => Screen::new("onboarding-unported", step_words(strings, step))
-                .column()
-                .plain()
-                .eyebrow(name)
-                .into_any_element(),
+            Step::Server | Step::Catalog | Step::Config | Step::Install => {
+                Screen::new("onboarding-step", step_words(strings, step))
+                    .column()
+                    .plain()
+                    .eyebrow(name)
+                    .into_any_element()
+            }
         }
     }
 

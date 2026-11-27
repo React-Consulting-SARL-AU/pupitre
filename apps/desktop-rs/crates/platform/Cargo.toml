@@ -24,9 +24,6 @@ rustls-graviola = "0.4"
 rustls-native-certs = "0.8"
 ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "json"] }
 
-[build-dependencies]
-serde_json.workspace = true
-
 [dev-dependencies]
 tempfile.workspace = true
 

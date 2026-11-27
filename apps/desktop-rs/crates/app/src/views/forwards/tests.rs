@@ -317,6 +317,7 @@ fn a_kept_forward_of_a_server_gone_is_let_go_at_start(cx: &mut TestAppContext) {
 }
 
 /// The sidebar with forwards of both demo servers, one moved and one kept, in both themes.
+#[cfg(target_os = "macos")]
 #[test]
 #[ignore = "draws with Metal; run with --ignored"]
 fn screenshots_forwards_panel() {

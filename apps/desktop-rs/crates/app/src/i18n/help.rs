@@ -1,6 +1,8 @@
 pub struct Help {
     pub eyebrow: &'static str,
     pub title: &'static str,
+    pub guide: &'static str,
+    pub guide_path: &'static str,
     pub no_server: &'static str,
     pub project_placeholder: &'static str,
     pub reach_title: &'static str,
@@ -48,6 +50,8 @@ pub struct Help {
 pub(super) const EN: Help = Help {
     eyebrow: "Application",
     title: "Help",
+    guide: "Full guide",
+    guide_path: "/en/docs/daily/clients/",
     no_server: "No server added by the app yet.",
     project_placeholder: "~/projects/my-project",
     reach_title: "Reach the server by its name",
@@ -95,6 +99,8 @@ pub(super) const EN: Help = Help {
 pub(super) const FR: Help = Help {
     eyebrow: "Application",
     title: "Aide",
+    guide: "Guide complet",
+    guide_path: "/fr/docs/daily/clients/",
     no_server: "Aucun serveur ajouté par l'app pour l'instant.",
     project_placeholder: "~/projects/mon-projet",
     reach_title: "Joindre le serveur par son nom",

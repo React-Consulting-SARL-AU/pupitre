@@ -11,6 +11,7 @@ use super::screen::ConfigScreen;
 use crate::i18n::Locale;
 use crate::testing;
 use crate::views::catalog::fixtures::catalog;
+use crate::views::catalog::manifest::Module;
 use crate::views::catalog::store::Catalog;
 
 const SERVER: &str = "demo-atelier";
@@ -30,7 +31,7 @@ impl ConnectionCards for Cards {
         self.connected.get()
     }
 
-    fn card(&self, _: &str, _: &mut Window, _: &mut App) -> AnyElement {
+    fn card(&self, _: &str, _: &Module, _: &mut Window, _: &mut App) -> AnyElement {
         div().into_any_element()
     }
 

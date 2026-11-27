@@ -552,6 +552,7 @@ impl Catalog {
         cx.notify();
     }
 
+    #[cfg(test)]
     pub fn refused(&self) -> &[Problem] {
         &self.refused
     }
@@ -653,16 +654,6 @@ impl Catalog {
 
     pub fn set_query(&mut self, query: String, cx: &mut Context<Self>) {
         self.query = query;
-        cx.notify();
-    }
-
-    pub fn reset(&mut self, cx: &mut Context<Self>) {
-        self.server = None;
-        self.catalog = None;
-        self.installed.clear();
-        self.probe = None;
-        self.pending = Pending::default();
-        self.clear_answers();
         cx.notify();
     }
 }

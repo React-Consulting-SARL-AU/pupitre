@@ -1,6 +1,7 @@
 pub struct Access {
     pub title: &'static str,
     pub keys_title: &'static str,
+    pub keys_project_title: &'static str,
     pub keys_none: &'static str,
     pub keys_none_detail: &'static str,
     pub keys_reading: &'static str,
@@ -55,6 +56,7 @@ pub struct Access {
 pub(super) const EN: Access = Access {
     title: "Access",
     keys_title: "Access keys",
+    keys_project_title: "Keys that open {name}",
     keys_none: "No access key yet",
     keys_none_detail: "Every protected address asks for one. This computer draws its own the first time it opens one.",
     keys_reading: "Reading the server's access keys",
@@ -109,6 +111,7 @@ pub(super) const EN: Access = Access {
 pub(super) const FR: Access = Access {
     title: "Accès",
     keys_title: "Clés d'accès",
+    keys_project_title: "Clés qui ouvrent {name}",
     keys_none: "Aucune clé d'accès",
     keys_none_detail: "Chaque adresse protégée en demande une. Cet ordinateur tire la sienne la première fois qu'il en ouvre une.",
     keys_reading: "Lecture des clés d'accès du serveur",

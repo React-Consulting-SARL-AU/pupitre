@@ -20,8 +20,11 @@ futures.workspace = true
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
-gpui_apple = { package = "gpui-pre-apple", version = "=0.3.14" }
 image = { version = "0.25", default-features = false, features = ["png"] }
+
+# The paint benchmark draws with the headless Metal renderer: Linux and Windows build the tests without it.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_apple = { package = "gpui-pre-apple", version = "=0.3.14" }
 
 [lints]
 workspace = true

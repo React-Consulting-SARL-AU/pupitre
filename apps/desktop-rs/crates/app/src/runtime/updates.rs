@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use agent_client::agent_binary::carried_release;
 use agent_client::probe::{ProbeFailure, run_shell_probe};
-use gpui::{App, AppContext};
+use gpui::App;
 
 use crate::fleet::ssh_config;
 use crate::runtime::Runtime;
@@ -42,7 +42,9 @@ pub fn provide_updates(cx: &mut App) {
     provide(
         Rc::new(ClientRun {
             client,
-            carried: Arc::new(move |arch| carried_release(&dist, arch)),
+            carried: Arc::new(move |arch| {
+                dist.as_ref().and_then(|dist| carried_release(dist, arch))
+            }),
             probe,
             releases: Arc::new(Releases::new(published, executor.clone())),
             executor,
@@ -84,7 +86,7 @@ mod tests {
         assert_eq!(releases.known("amd64"), None);
         assert_eq!(releases.known("amd64"), None);
 
-        cx.run_until_parked();
+        crate::testing::settle(&cx.executor());
 
         assert_eq!(
             releases.known("amd64").map(|release| release.version),

@@ -10,6 +10,7 @@ mod common;
 mod config;
 mod connections;
 mod dashboard;
+mod delivery;
 mod files;
 mod fleet;
 mod format;
@@ -19,6 +20,7 @@ mod import;
 mod install;
 mod install_steps;
 mod key_approvals;
+mod mcp;
 mod menu;
 mod onboarding;
 mod project;
@@ -30,6 +32,7 @@ mod servers;
 mod services;
 mod settings;
 mod shell;
+mod shortcuts;
 mod state;
 mod sudo;
 mod terminals;
@@ -51,6 +54,7 @@ pub use common::Common;
 pub use config::Config;
 pub use connections::Connections;
 pub use dashboard::Dashboard;
+pub use delivery::Delivery;
 pub use files::Files;
 pub use fleet::Fleet;
 pub use format::Format;
@@ -60,6 +64,7 @@ pub use import::Import;
 pub use install::Install;
 pub use install_steps::InstallSteps;
 pub use key_approvals::KeyApprovals;
+pub use mcp::Mcp;
 pub use menu::Menu;
 pub use onboarding::Onboarding;
 pub use project::Project;
@@ -71,6 +76,7 @@ pub use servers::Servers;
 pub use services::Services;
 pub use settings::Settings;
 pub use shell::Shell;
+pub use shortcuts::Shortcuts;
 pub use state::State;
 pub use sudo::Sudo;
 pub use terminals::Terminals;
@@ -161,6 +167,7 @@ pub struct Strings {
     pub config: Config,
     pub connections: Connections,
     pub dashboard: Dashboard,
+    pub delivery: Delivery,
     pub files: Files,
     pub fleet: Fleet,
     pub format: Format,
@@ -170,6 +177,7 @@ pub struct Strings {
     pub install: Install,
     pub install_steps: InstallSteps,
     pub key_approvals: KeyApprovals,
+    pub mcp: Mcp,
     pub menu: Menu,
     pub onboarding: Onboarding,
     pub project: Project,
@@ -181,6 +189,7 @@ pub struct Strings {
     pub services: Services,
     pub settings: Settings,
     pub shell: Shell,
+    pub shortcuts: Shortcuts,
     pub state: State,
     pub sudo: Sudo,
     pub terminals: Terminals,
@@ -200,6 +209,7 @@ static EN: Strings = Strings {
     config: config::EN,
     connections: connections::EN,
     dashboard: dashboard::EN,
+    delivery: delivery::EN,
     files: files::EN,
     fleet: fleet::EN,
     format: format::EN,
@@ -209,6 +219,7 @@ static EN: Strings = Strings {
     install: install::EN,
     install_steps: install_steps::EN,
     key_approvals: key_approvals::EN,
+    mcp: mcp::EN,
     menu: menu::EN,
     onboarding: onboarding::EN,
     project: project::EN,
@@ -220,6 +231,7 @@ static EN: Strings = Strings {
     services: services::EN,
     settings: settings::EN,
     shell: shell::EN,
+    shortcuts: shortcuts::EN,
     state: state::EN,
     sudo: sudo::EN,
     terminals: terminals::EN,
@@ -239,6 +251,7 @@ static FR: Strings = Strings {
     config: config::FR,
     connections: connections::FR,
     dashboard: dashboard::FR,
+    delivery: delivery::FR,
     files: files::FR,
     fleet: fleet::FR,
     format: format::FR,
@@ -248,6 +261,7 @@ static FR: Strings = Strings {
     install: install::FR,
     install_steps: install_steps::FR,
     key_approvals: key_approvals::FR,
+    mcp: mcp::FR,
     menu: menu::FR,
     onboarding: onboarding::FR,
     project: project::FR,
@@ -259,6 +273,7 @@ static FR: Strings = Strings {
     services: services::FR,
     settings: settings::FR,
     shell: shell::FR,
+    shortcuts: shortcuts::FR,
     state: state::FR,
     sudo: sudo::FR,
     terminals: terminals::FR,

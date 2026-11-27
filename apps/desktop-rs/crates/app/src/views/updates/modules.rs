@@ -64,9 +64,10 @@ pub fn module_panel(
 
     if !held.steps.is_empty() {
         let now = Instant::now();
-        let rows = held.steps.iter().map(|module| {
-            module_row(module, &name_of(&module.id), Wording::Install, now, cx)
-        });
+        let rows = held
+            .steps
+            .iter()
+            .map(|module| module_row(module, &name_of(&module.id), Wording::Install, now, cx));
 
         section = section.child(Panel::new().list().children(rows));
     }

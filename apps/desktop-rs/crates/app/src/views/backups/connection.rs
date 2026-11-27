@@ -173,6 +173,10 @@ struct Shared(Entity<BackupConnection>);
 impl Global for Shared {}
 
 impl BackupConnection {
+    pub fn existing(cx: &App) -> Option<Entity<Self>> {
+        cx.try_global::<Shared>().map(|held| held.0.clone())
+    }
+
     pub fn get(cx: &mut App) -> Entity<Self> {
         if let Some(held) = cx.try_global::<Shared>() {
             return held.0.clone();

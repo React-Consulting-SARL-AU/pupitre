@@ -1,7 +1,7 @@
 mod create;
 pub mod held;
 pub mod keys;
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod screenshots;
 pub mod store;
 mod usage;

@@ -12,6 +12,7 @@ import {
   DEFAULT_TIMEOUT_MS,
 } from "../agent-protocol/timeouts"
 import { CONNECTION_KINDS } from "../catalog"
+import { KEY_APPROVAL_HEADER, KEY_APPROVAL_NAMESPACE } from "../keys"
 import { LEGAL_CONTACTS, PUPITRE_ORIGINS } from "../legal"
 import { FREE_SERVERS } from "../plans"
 import { DESKTOP_CLIENT_ID, PLATFORM_API_PATH } from "../platform-api"
@@ -70,10 +71,19 @@ export const APP_CONTRACT_CONSTANTS: Readonly<Record<string, JsonObject>> = {
     items: { type: "string" },
     const: CONNECTION_KINDS,
   },
+  // Kept out of schema.json: they name the product, which the agent's contract must not.
+  KeyApprovals: {
+    type: "object",
+    const: {
+      namespace: KEY_APPROVAL_NAMESPACE,
+      header: KEY_APPROVAL_HEADER,
+    },
+  },
   Platform: {
     type: "object",
     const: {
       origins: {
+        site: PUPITRE_ORIGINS.site,
         app: PUPITRE_ORIGINS.app,
         downloads: PUPITRE_ORIGINS.downloads,
         dev_tunnel: PUPITRE_ORIGINS.devTunnel,

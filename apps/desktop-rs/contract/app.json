@@ -191,10 +191,18 @@
         "backup"
       ]
     },
+    "KeyApprovals": {
+      "type": "object",
+      "const": {
+        "namespace": "pupitre-key-approval",
+        "header": "pupitre-key-approval-v1"
+      }
+    },
     "Platform": {
       "type": "object",
       "const": {
         "origins": {
+          "site": "https://pupitre.studio",
           "app": "https://app.pupitre.studio",
           "downloads": "https://dl.pupitre.studio",
           "dev_tunnel": "https://dev.pupitre.studio",

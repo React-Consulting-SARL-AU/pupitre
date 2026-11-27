@@ -1,6 +1,6 @@
 mod attach;
 mod processes;
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod screenshots;
 mod sessions;
 mod store;

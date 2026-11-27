@@ -4,10 +4,10 @@ mod agents;
 mod agents_clients;
 mod appearance;
 mod preferences;
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod screenshots;
 pub mod ssh;
-mod ssh_share;
+pub mod ssh_share;
 mod store;
 mod terminal;
 mod terminal_choices;
@@ -26,6 +26,8 @@ use crate::views::settings::ssh::ssh;
 use crate::views::settings::terminal::terminal;
 
 pub use account::gate as account_gate;
+pub use agents::LocalAgents;
+pub use store::SettingsStore;
 
 const SECTIONS: [SettingsSection; 10] = [
     SettingsSection::Servers,

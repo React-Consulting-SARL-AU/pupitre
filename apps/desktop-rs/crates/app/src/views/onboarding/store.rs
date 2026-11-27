@@ -20,6 +20,7 @@ use super::demo::DemoMachines;
 use super::harden::{HARDEN_USER, HardenDeps, HardenOutcome, HardenUpdate, run_securing};
 use super::machine::{CLOSED, Effect, Event, MachineState, Step, can_go_back, transition};
 use super::restore::restores;
+use super::restoring::{DataPhase, Restoring};
 use crate::memory::{recall, remember};
 use crate::runtime::sudo::{Secured, SudoRefused, secure};
 use crate::runtime::{Runtime, Source};
@@ -98,6 +99,7 @@ pub struct Onboarding {
     pub hardening: Hardening,
     pub harden_steps: Vec<StepEntry>,
     pub delivery: Delivery,
+    pub restore: Restoring,
     probing: Option<(String, Shared<Task<()>>)>,
     harden_task: Option<Task<()>>,
     delivering: Option<Task<()>>,
@@ -106,7 +108,7 @@ pub struct Onboarding {
     /// Only a demo run has machines that answer neither ssh nor an agent yet.
     demo: Option<Rc<DemoMachines>>,
     /// Bumped per sequence so work an earlier one left waiting is dropped.
-    sequence: u64,
+    pub(super) sequence: u64,
 }
 
 struct Held(Entity<Onboarding>);
@@ -194,6 +196,7 @@ impl Onboarding {
                 hardening: Hardening::Idle,
                 harden_steps: Vec::new(),
                 delivery: Delivery::Idle,
+                restore: Restoring::default(),
                 probing: None,
                 harden_task: None,
                 delivering: None,
@@ -261,6 +264,7 @@ impl Onboarding {
         self.sequence += 1;
         self.delivery = Delivery::Idle;
         self.delivering = None;
+        self.restore = Restoring::default();
         self.send(event, cx);
     }
 
@@ -282,6 +286,12 @@ impl Onboarding {
         }
 
         self.sequence += 1;
+        self.restore = Restoring::default();
+
+        if let Some(shelf) = recall(cx, SHELF) {
+            self.restore.adopt_shelved(&shelf["restored"]);
+        }
+
         self.send(
             Event::Resume {
                 step,
@@ -523,13 +533,20 @@ impl Onboarding {
         let draft = |key: &str| carried.get(key).cloned().unwrap_or(Value::Null);
         let (selected, values) = own_draft(self.machine.server_id.as_deref(), cx)
             .unwrap_or_else(|| (draft("selected"), draft("values")));
+        let restored = if self.machine.restored.is_none() {
+            Value::Null
+        } else if self.restore.restored.is_some() {
+            self.restore.shelved()
+        } else {
+            draft("restored")
+        };
         let shelf = json!({
             "serverId": self.machine.server_id,
             "step": step.slug(),
             "installed": self.machine.installed,
             "selected": selected,
             "values": values,
-            "restored": draft("restored"),
+            "restored": restored,
         });
 
         remember(cx, [(SHELF, shelf)]);
@@ -552,11 +569,13 @@ impl Onboarding {
                 if let Some(restores) = restores(cx) {
                     restores.abort(&server_id, cx);
                 }
+
+                self.restore.restored = None;
+                self.restore.data = DataPhase::Idle;
+                self.restore.steps.clear();
             }
             Effect::ReloadFleet => Fleet::get(cx).update(cx, |fleet, cx| fleet.read(cx)),
-            Effect::PlatformSync { .. } => {
-                log::info!("onboarding: {effect:?} waits on the platform sync service");
-            }
+            Effect::PlatformSync { server_id } => crate::runtime::platform_sync(&server_id, cx),
         }
     }
 
@@ -618,27 +637,6 @@ impl Onboarding {
         }
 
         cx.notify();
-    }
-
-    /// No restore laid by the backups lot offers no backup: the restore step is never planned.
-    fn list_backups(&mut self, cx: &mut Context<Self>) {
-        let Some(restores) = restores(cx) else {
-            return;
-        };
-
-        let listed = restores.list(cx);
-        let sequence = self.sequence;
-
-        cx.spawn(async move |this, cx| {
-            let any = listed.await.is_ok_and(|backups| !backups.is_empty());
-
-            let _ = this.update(cx, |onboarding, cx| {
-                if onboarding.sequence == sequence {
-                    onboarding.send(Event::BackupsListed { any }, cx);
-                }
-            });
-        })
-        .detach();
     }
 
     fn reach(&self, server_id: &str, client: &AgentClient, cx: &mut Context<Self>) -> Reach {

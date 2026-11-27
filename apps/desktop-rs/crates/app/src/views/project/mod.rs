@@ -17,7 +17,7 @@ mod process_row;
 pub(crate) mod processes;
 mod screen;
 pub(crate) mod share;
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod shots;
 mod store;
 #[cfg(test)]

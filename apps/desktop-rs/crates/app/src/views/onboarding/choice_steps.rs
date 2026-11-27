@@ -4,8 +4,9 @@ use gpui::{
 
 use super::machine::{Event, Step};
 use super::store::Onboarding;
-use crate::i18n::t;
+use crate::i18n::{fill, t};
 use crate::views::catalog::screen::{CatalogEvent, CatalogScreen};
+use crate::views::catalog::store::Catalog;
 use crate::views::config::screen::{ConfigEvent, ConfigScreen};
 use crate::views::install::screen::{InstallEvent, InstallScreen};
 
@@ -35,18 +36,24 @@ impl ChoiceSteps {
             .unwrap_or_default();
 
         let name = Some(server_name.clone());
-        let catalog =
-            cx.new(|cx| CatalogScreen::new(server, name.clone(), installed, probe, window, cx));
+        let catalog = cx.new(|cx| {
+            let mut screen = CatalogScreen::new(server, name.clone(), installed, probe, window, cx);
+
+            screen.set_plain();
+            screen
+        });
         let config = cx.new(|cx| {
             let mut screen = ConfigScreen::new(name.clone(), cx);
 
             screen.set_back(false);
+            screen.set_plain();
             screen
         });
         let install = cx.new(|cx| {
             let mut screen = InstallScreen::new(server, name, cx);
 
             screen.replay_through_caller();
+            screen.set_plain();
             screen
         });
 
@@ -104,15 +111,32 @@ impl ChoiceSteps {
         match step {
             Step::Catalog => self.catalog.clone().into_any_element(),
             Step::Config => {
-                let (only, label) = match (&machine.replaying, machine.remaining.is_empty()) {
-                    (Some(module), _) => {
-                        (Some(vec![module.clone()]), Some(words.config_replay_submit))
-                    }
-                    (None, false) => (
-                        Some(machine.remaining.clone()),
-                        Some(words.config_resume_submit),
+                let catalog = Catalog::get(cx);
+                let catalog = catalog.read(cx);
+                let (only, label, notice) = match (&machine.replaying, machine.remaining.is_empty())
+                {
+                    (Some(module), _) => (
+                        Some(vec![module.clone()]),
+                        Some(words.config_replay_submit),
+                        Some(fill(
+                            words.replay_notice,
+                            &[("name", &catalog.name_of(module))],
+                        )),
                     ),
-                    (None, true) => (None, None),
+                    (None, false) => {
+                        let names: Vec<String> = machine
+                            .remaining
+                            .iter()
+                            .map(|module| catalog.name_of(module))
+                            .collect();
+
+                        (
+                            Some(machine.remaining.clone()),
+                            Some(words.config_resume_submit),
+                            Some(fill(words.resume_notice, &[("modules", &names.join(", "))])),
+                        )
+                    }
+                    (None, true) => (None, None, None),
                 };
 
                 // Setting the modules reopens the first one: only a change of them may do it.
@@ -120,6 +144,7 @@ impl ChoiceSteps {
                     self.asked = Some(only.clone());
                     self.config.update(cx, |config, _| {
                         config.set_only(only);
+                        config.set_notice(notice.map(SharedString::from));
 
                         if let Some(label) = label {
                             config.set_submit_label(label);

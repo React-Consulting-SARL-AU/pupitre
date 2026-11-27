@@ -87,10 +87,6 @@ impl ModuleDraft {
         })
     }
 
-    pub fn module(&self) -> &str {
-        &self.module
-    }
-
     pub fn revision(&self) -> u64 {
         self.revision
     }

@@ -18,7 +18,7 @@ use crate::views::project::editors::editors;
 use crate::views::project::overview::overview;
 use crate::views::project::store::{Gesture, GitReading, ProjectPage, REMOVE};
 use crate::views::scaffold::{Screen, refused};
-use crate::views::terminals::{Row, Terminals};
+use crate::views::terminals::{Row, Terminals, agent_dot};
 
 impl Render for ProjectPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -285,18 +285,36 @@ impl ProjectPage {
                 ProjectTab::Agents => (strings.project.tab_agents, IconName::Bot, agents),
             };
 
-            bar = bar.child(
-                TabItem::new(
-                    gpui::ElementId::Name(format!("tab-{}", tab.slug()).into()),
-                    label,
-                )
-                .icon(icon)
-                .count(count)
-                .selected(tab == current)
-                .on_click(move |_, _, cx| {
-                    page.update(cx, |page, cx| page.set_tab(tab, cx));
-                }),
-            );
+            let row = match tab {
+                ProjectTab::Terminals => Some(Row::Shell),
+                ProjectTab::Agents => Some(Row::Agent),
+                _ => None,
+            };
+            let dot = row
+                .and_then(|row| terminals.dominant(Some(&self.name), row))
+                .map(|state| {
+                    agent_dot(
+                        gpui::ElementId::Name(format!("tab-dot-{}", tab.slug()).into()),
+                        state,
+                        strings,
+                    )
+                });
+            let mut item = TabItem::new(
+                gpui::ElementId::Name(format!("tab-{}", tab.slug()).into()),
+                label,
+            )
+            .icon(icon)
+            .count(count)
+            .selected(tab == current)
+            .on_click(move |_, _, cx| {
+                page.update(cx, |page, cx| page.set_tab(tab, cx));
+            });
+
+            if let Some(dot) = dot {
+                item = item.trailing(dot);
+            }
+
+            bar = bar.child(item);
         }
 
         bar

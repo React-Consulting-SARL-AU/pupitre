@@ -39,6 +39,7 @@ pub struct CatalogScreen {
     pub(super) store: Entity<Catalog>,
     query: Entity<InputState>,
     action: Option<Action>,
+    plain: bool,
     pub(super) asking: Option<String>,
     pub(super) choice: SharedString,
     pub(super) replacing: Option<Replacing>,
@@ -99,6 +100,7 @@ impl CatalogScreen {
             store,
             query,
             action: None,
+            plain: false,
             asking: None,
             choice: SharedString::default(),
             replacing: None,
@@ -108,6 +110,11 @@ impl CatalogScreen {
 
     pub fn set_action(&mut self, action: Action) {
         self.action = Some(action);
+    }
+
+    /// Inside the onboarding's frame: the header sits on the page, with no band of its own.
+    pub fn set_plain(&mut self) {
+        self.plain = true;
     }
 
     fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -218,6 +225,7 @@ impl Render for CatalogScreen {
         let count = self.store.read(cx).selected.len();
 
         let mut screen = Screen::new("catalog", words.screen_title)
+            .column()
             .eyebrow(eyebrow)
             .child(
                 div()
@@ -226,6 +234,10 @@ impl Render for CatalogScreen {
                     .gap(px(SPACE_SECTION))
                     .children(body),
             );
+
+        if self.plain {
+            screen = screen.plain();
+        }
 
         if let Some(action) = &self.action {
             screen = screen.action(action(window, cx));

@@ -20,6 +20,9 @@ use crate::views::backups::problem::{Problem, worded};
 use crate::views::backups::restore::{self, Restorer, Update};
 use crate::views::onboarding::restore::{RestoredSetup, Restores, provide};
 
+/// The code of the refusal that asks the passphrase again: the key taken at the setup left with a relaunch.
+pub const PASSPHRASE_NEEDED: &str = "passphrase_needed";
+
 /// The onboarding speaks the agent's refusals: ours are worded here, in the reader's language.
 fn as_call(strings: &'static Strings, problem: Problem) -> CallError {
     if let Problem::Call(error) = problem {
@@ -27,7 +30,12 @@ fn as_call(strings: &'static Strings, problem: Problem) -> CallError {
     }
 
     let (message, fix) = worded(strings, &problem);
-    let mut error = AgentError::new("bad_request", message);
+    let code = if matches!(problem, Problem::PassphraseNeeded) {
+        PASSPHRASE_NEEDED
+    } else {
+        "bad_request"
+    };
+    let mut error = AgentError::new(code, message);
 
     error.fix = fix;
     CallError::Agent(Box::new(error))

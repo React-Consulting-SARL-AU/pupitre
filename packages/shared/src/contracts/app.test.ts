@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test"
 import { requiresPrivilege } from "../agent-protocol"
 import { COMMAND_TIMEOUTS_MS } from "../agent-protocol/timeouts"
+import { KEY_APPROVAL_HEADER, KEY_APPROVAL_NAMESPACE } from "../keys"
+import { PUPITRE_ORIGINS } from "../legal"
 import { FREE_SERVERS } from "../plans"
 import { AGENT_RELEASE_PUBLIC_KEY } from "../releases"
 import { buildAppContract, renderAppContract } from "./app"
@@ -18,6 +20,7 @@ describe("the app contract", () => {
       "PrivilegeEscalations",
       "Channels",
       "ConnectionKinds",
+      "KeyApprovals",
       "Platform",
       "Releases",
     ])
@@ -37,6 +40,13 @@ describe("the app contract", () => {
     expect(constant("CommandTimeouts").commands).toEqual(COMMAND_TIMEOUTS_MS)
     expect(constant("Platform").free_servers).toBe(FREE_SERVERS)
     expect(constant("Releases").public_key).toBe(AGENT_RELEASE_PUBLIC_KEY)
+    expect(constant("KeyApprovals")).toEqual({
+      namespace: KEY_APPROVAL_NAMESPACE,
+      header: KEY_APPROVAL_HEADER,
+    })
+    expect((constant("Platform").origins as Record<string, string>).site).toBe(
+      PUPITRE_ORIGINS.site
+    )
   })
 
   it("describes privilege escalations as requiresPrivilege applies them", () => {

@@ -32,6 +32,7 @@ use crate::views::backups::restore_flow::provide_restores;
 use crate::views::connections;
 use crate::views::import::{ImportScreen, Imported};
 use crate::views::servers::{ListChanged, ServersArea};
+use crate::views::settings::LocalAgents;
 use crate::views::shell::Shell;
 
 /// What `main` decided before any window: where the servers come from, and whether to offer an import first.
@@ -325,6 +326,10 @@ fn shell(plan: Plan, window: &mut Window, cx: &mut App) -> Entity<Shell> {
         provide_updates(cx);
     }
 
+    if matches!(plan.source, Source::Own(_)) {
+        LocalAgents::resume(cx);
+    }
+
     let shell = cx.new(Shell::new);
 
     window.focus(&shell.read(cx).focus_handle(cx), cx);
@@ -420,5 +425,21 @@ pub fn open_window<V: Render + 'static>(
 
     if let Err(error) = opened {
         log::error!("the window did not open: {error:#}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use contract::compat::{Compatibility, compatibility};
+
+    #[test]
+    fn the_version_hello_says_is_accepted_by_the_agents_of_its_generation() {
+        for agent in ["2.7.0", "3.0.0"] {
+            assert_eq!(
+                compatibility(env!("CARGO_PKG_VERSION"), agent),
+                Compatibility::Ok,
+                "against agent {agent}"
+            );
+        }
     }
 }

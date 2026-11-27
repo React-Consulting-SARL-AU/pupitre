@@ -5,7 +5,7 @@ use serde_json::Value;
 include!(concat!(env!("OUT_DIR"), "/roundtrip.rs"));
 
 fn electron_fixtures() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../desktop/src/main/__tests__/fixtures")
+    PathBuf::from(pupitre_contract::schema::ELECTRON_FIXTURES_DIR)
 }
 
 fn pascal(command: &str) -> String {

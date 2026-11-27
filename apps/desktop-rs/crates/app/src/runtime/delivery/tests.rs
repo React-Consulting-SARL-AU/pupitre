@@ -301,3 +301,22 @@ fn no_refusal_carries_a_secret() {
         assert!(!said.contains(PASSWORD));
     }
 }
+
+#[test]
+fn a_build_without_a_published_release_is_refused_with_a_remedy_and_never_falls_back() {
+    let CallError::Agent(said) = enrolment_refused(&EnrollmentError::Unpublished) else {
+        panic!("an agent refusal");
+    };
+
+    assert_eq!(said.code, "release_not_found");
+    assert!(said.fix.is_some_and(|fix| !fix.is_empty()));
+}
+
+#[test]
+fn a_development_build_carries_the_rust_agent() {
+    if std::env::var_os("PUPITRE_AGENT_DIST").is_some() {
+        return;
+    }
+
+    assert!(agent_dist().is_some_and(|dist| dist.ends_with("agent-rs/dist")));
+}

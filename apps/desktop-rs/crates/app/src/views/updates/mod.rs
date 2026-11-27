@@ -3,6 +3,6 @@
 
 pub mod banner;
 pub mod modules;
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod screenshots;
 pub mod store;

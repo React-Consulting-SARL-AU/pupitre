@@ -12,19 +12,8 @@ const MODES: FileModes = FileModes {
     dir: Some(0o700),
 };
 
-/// Mirrors `CONNECTION_KINDS` in `packages/shared/src/catalog`; a kind outside it names no file.
-pub const CONNECTION_KINDS: [&str; 10] = [
-    "cloudflare",
-    "wrangler",
-    "github",
-    "1password",
-    "infisical",
-    "neon",
-    "vercel",
-    "supabase",
-    "stripe",
-    "backup",
-];
+/// The contract's kinds; a kind outside them names no file.
+pub use contract::schema::CONNECTION_KINDS;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConnectionAccount {

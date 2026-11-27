@@ -37,6 +37,7 @@ pub struct InstallScreen {
     replays_through_caller: bool,
     replaying: Option<String>,
     action: Option<Action>,
+    plain: bool,
     store: Entity<Install>,
     catalog: Entity<Catalog>,
     _subscriptions: Vec<Subscription>,
@@ -66,6 +67,7 @@ impl InstallScreen {
             replays_through_caller: false,
             replaying: None,
             action: None,
+            plain: false,
             store,
             catalog,
             _subscriptions: subscriptions,
@@ -82,6 +84,11 @@ impl InstallScreen {
 
     pub fn set_action(&mut self, action: Action) {
         self.action = Some(action);
+    }
+
+    /// Inside the onboarding's frame: the header sits on the page, with no band of its own.
+    pub fn set_plain(&mut self) {
+        self.plain = true;
     }
 
     fn asked(&self, cx: &App) -> Vec<String> {
@@ -314,13 +321,20 @@ impl Render for InstallScreen {
             .server_name
             .clone()
             .unwrap_or_else(|| words.this_server.into());
-        let mut screen = Screen::new("install", words.title).eyebrow(eyebrow).child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(SPACE_SECTION))
-                .children(body),
-        );
+        let mut screen = Screen::new("install", words.title)
+            .column()
+            .eyebrow(eyebrow)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(SPACE_SECTION))
+                    .children(body),
+            );
+
+        if self.plain {
+            screen = screen.plain();
+        }
 
         if let Some(description) = self.description(cx) {
             screen = screen.description(description);

@@ -65,11 +65,13 @@ pub type Carried = Arc<dyn Fn(&str) -> Option<CarriedRelease> + Send + Sync>;
 pub type Probe = Arc<dyn Fn(&str) -> Result<ProbeResult, ProbeFailure> + Send + Sync>;
 /// The platform's latest release for an architecture, blocking: run off the interface thread.
 pub type Published = Arc<dyn Fn(&str) -> Option<LatestAgentRelease> + Send + Sync>;
+/// By architecture: when it was last asked, and what the platform answered.
+type Fetched = Arc<Mutex<HashMap<String, (Instant, Option<LatestAgentRelease>)>>>;
 
 /// The platform's releases as last fetched: a read never waits on the network, the next beat sees the answer.
 pub struct Releases {
     fetch: Published,
-    held: Arc<Mutex<HashMap<String, (Instant, Option<LatestAgentRelease>)>>>,
+    held: Fetched,
     executor: BackgroundExecutor,
 }
 

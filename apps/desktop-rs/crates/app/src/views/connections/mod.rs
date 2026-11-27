@@ -11,9 +11,13 @@ pub mod store;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use data::backup::BACKUP_KIND;
 use gpui::{AnyElement, App, IntoElement, ParentElement, SharedString, Window};
 use ui::Panel;
 
+use crate::views::backups::card::BackupCard;
+use crate::views::backups::connection::BackupConnection;
+use crate::views::catalog::manifest::Module;
 use crate::views::config::connection_block::{self, ConnectionCards};
 use crate::views::connections::card::ConnectionCard;
 use crate::views::connections::descriptors::{CONNECTIONS, descriptor_of};
@@ -36,14 +40,31 @@ struct Cards;
 
 impl ConnectionCards for Cards {
     fn knows(&self, kind: &str) -> bool {
-        descriptor_of(kind).is_some()
+        kind == BACKUP_KIND || descriptor_of(kind).is_some()
     }
 
     fn connected(&self, kind: &str, cx: &App) -> bool {
+        if kind == BACKUP_KIND {
+            return BackupConnection::existing(cx)
+                .is_some_and(|connection| connection.read(cx).view().is_some());
+        }
+
         ConnectionsStore::existing(cx).is_some_and(|store| store.read(cx).holds(kind))
     }
 
-    fn card(&self, kind: &str, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn card(&self, kind: &str, module: &Module, window: &mut Window, cx: &mut App) -> AnyElement {
+        if kind == BACKUP_KIND {
+            let module = module.clone();
+
+            return window
+                .use_keyed_state(
+                    SharedString::from(format!("config-connection-card-{kind}")),
+                    cx,
+                    |_, cx| BackupCard::with_module(module, cx),
+                )
+                .into_any_element();
+        }
+
         let Some(descriptor) = descriptor_of(kind) else {
             return gpui::Empty.into_any_element();
         };

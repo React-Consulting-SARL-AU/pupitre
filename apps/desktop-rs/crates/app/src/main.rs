@@ -11,7 +11,7 @@ mod looks;
 mod memory;
 mod os;
 mod runtime;
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod screenshots;
 mod stores;
 #[cfg(test)]

@@ -1,11 +1,12 @@
 //! Electron's `EntryCreate` for a folder, in the folder browser of Add a project: the name, then `fs.mkdir`.
 
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Window};
-use ui::{
-    Button, ButtonSize, ButtonVariant, Dialog, Field, FieldText, IconButton, IconName, TextField,
-};
+use std::rc::Rc;
+
+use gpui::{AnyElement, Context, IntoElement, Window};
+use ui::{IconButton, IconName};
 
 use crate::i18n::t;
+use crate::views::files::create_dialog::{EntryAsk, entry_dialog};
 use crate::views::files::paths::is_entry_name;
 use crate::views::project::fields::bound;
 use crate::views::project_add::store::ProjectAdd;
@@ -48,44 +49,27 @@ pub fn folder_dialog(
         move |value, cx| typed.update(cx, |form, cx| form.name_folder(value, cx)),
     );
     let wanted = naming.name.trim();
-    let problem = match &naming.refusal {
-        Some(refusal) => Some(said(strings, refusal).0),
-        None if !wanted.is_empty() && !is_entry_name(wanted) => Some(words.name_problem.into()),
-        None => None,
-    };
-    let ready = !wanted.is_empty() && is_entry_name(wanted) && !form.making_folder();
-    let (close, cancel, submit, create) = (cx.entity(), cx.entity(), cx.entity(), cx.entity());
+    let (cancel, submit) = (cx.entity(), cx.entity());
 
     Some(
-        Dialog::new("project-new-folder-dialog", words.new_folder_title, true)
-            .on_close(move |_, cx| close.update(cx, |form, cx| form.ask_folder(false, cx)))
-            .action(
-                Button::new("project-new-folder-cancel", strings.common.cancel)
-                    .variant(ButtonVariant::Discreet)
-                    .size(ButtonSize::Sm)
-                    .on_click(move |_, _, cx| {
-                        cancel.update(cx, |form, cx| form.ask_folder(false, cx))
-                    }),
-            )
-            .action(
-                Button::new("project-new-folder-create", words.new_create)
-                    .icon(IconName::FolderPlus)
-                    .variant(ButtonVariant::Inverse)
-                    .size(ButtonSize::Sm)
-                    .disabled(!ready)
-                    .loading(form.making_folder())
-                    .on_click(move |_, _, cx| create.update(cx, |form, cx| form.make_folder(cx))),
-            )
-            .child(
-                Field::new(
-                    words.new_label,
-                    TextField::line(&input)
-                        .text(FieldText::Data)
-                        .wrong(problem.is_some())
-                        .on_submit(move |_, cx| submit.update(cx, |form, cx| form.make_folder(cx))),
-                )
-                .problem(problem),
-            )
-            .into_any_element(),
+        entry_dialog(
+            EntryAsk {
+                id: "project-new-folder",
+                title: words.new_folder_title,
+                icon: IconName::FolderPlus,
+                input: &input,
+                refusal: naming
+                    .refusal
+                    .as_ref()
+                    .map(|refusal| said(strings, refusal).0),
+                ready: !wanted.is_empty() && is_entry_name(wanted),
+                working: form.making_folder(),
+                cancel: Rc::new(move |cx| cancel.update(cx, |form, cx| form.ask_folder(false, cx))),
+                submit: Rc::new(move |cx| submit.update(cx, |form, cx| form.make_folder(cx))),
+                submits_on_enter: true,
+            },
+            cx,
+        )
+        .into_any_element(),
     )
 }

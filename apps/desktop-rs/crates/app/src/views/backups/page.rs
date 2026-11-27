@@ -66,13 +66,13 @@ impl BackupsPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let page = page.clone();
+        let (page, draft) = (page.clone(), self.draft.clone());
 
         window
             .use_keyed_state(
                 ElementId::Name(format!("backup-settings-{}-{tab:?}", self.server).into()),
                 cx,
-                move |window, cx| Settings::new(page, module, tab, window, cx),
+                move |window, cx| Settings::new(page, draft, module, tab, window, cx),
             )
             .into_any_element()
     }

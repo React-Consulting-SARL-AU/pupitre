@@ -8,7 +8,7 @@ mod phrase;
 mod reach_notice;
 mod row;
 mod row_edit;
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod screenshots;
 mod setup;
 mod store;

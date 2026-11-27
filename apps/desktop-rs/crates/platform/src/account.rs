@@ -366,7 +366,7 @@ pub struct AccountDeps {
     pub device_key: Box<dyn Fn() -> Result<String, String> + Send + Sync>,
     pub device_name: String,
     pub build: BuildKind,
-    /// The support address the refusals name, from `packages/shared/legal`.
+    /// The support address the refusals name, `address::SUPPORT_CONTACT` in the app.
     pub support: String,
     pub clock: Box<dyn Clock>,
     pub open_url: Box<dyn Fn(&str) + Send + Sync>,

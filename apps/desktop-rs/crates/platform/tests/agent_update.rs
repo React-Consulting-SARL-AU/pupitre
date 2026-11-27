@@ -22,9 +22,7 @@ const SERVER: &str = "staging";
 const SIGNATURE: &str = "c2lnbmF0dXJlLWVkMjU1MTktZGUtdGVzdA==";
 
 fn fixture(name: &str) -> Transcript {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../desktop/src/main/__tests__/fixtures")
-        .join(name);
+    let path = PathBuf::from(contract::schema::ELECTRON_FIXTURES_DIR).join(name);
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
 

@@ -364,7 +364,9 @@ fn access(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut App) -> 
     let declared = held.project.processes.clone();
     let name = held.project.name.clone();
     let keys_part = held.access.clone().filter(|_| gated).map(|store| {
-        keys(&store, Some(&name), t(cx).access.keys_title, window, cx).into_any_element()
+        let title = fill(t(cx).access.keys_project_title, &[("name", &name)]);
+
+        keys(&store, Some(&name), title, window, cx).into_any_element()
     });
     let opened = processes.iter().any(|process| {
         process.access == Access::Public || (process.access == Access::Project && !guarded)

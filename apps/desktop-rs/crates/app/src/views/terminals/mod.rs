@@ -22,8 +22,8 @@ pub use agents::{open_first_agent, project_agents};
 pub use console::ConsoleTarget;
 pub use console::Consoles;
 pub use console_view::project_console;
-pub use dot::state_word;
-pub use store::{Row, TerminalInfo, Terminals};
+pub use dot::{agent_dot, state_word};
+pub use store::{Row, Terminals};
 
 const SHELL: [TabKind; 1] = [TabKind::Shell];
 

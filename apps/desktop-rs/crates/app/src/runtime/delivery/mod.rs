@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client::agent_binary::{
-    AgentDelivery, AgentPayload, SendAgent, agent_payload, send_agent_binary,
+    AgentDelivery, AgentPayload, BinaryRefusal, SendAgent, agent_payload, send_agent_binary,
 };
 use agent_client::probe::run_shell_probe;
 use agent_client::{AgentClient, Call, CallError, SshTarget};
@@ -19,17 +19,17 @@ use futures::FutureExt;
 use futures::channel::mpsc::UnboundedSender;
 use futures::future::LocalBoxFuture;
 use gpui::{App, BackgroundExecutor, Task};
-use platform::{Account, BuildKind, EnrollmentDeps, EnrollmentSummary, prepare_agent};
+use platform::{
+    Account, BuildKind, EnrollmentDeps, EnrollmentError, EnrollmentSummary, prepare_agent,
+};
 use serde_json::{Value, json};
 
+use crate::i18n::spoken;
 use crate::runtime::Runtime;
 use crate::runtime::folder::SERVERS_FILE;
 use crate::runtime::sudo::SudoPasswords;
 use crate::stores::account::AccountArea;
 use crate::views::onboarding::delivery::{Courier, Delivered, SendPhase, provide};
-
-/// The key the release pipeline signs every published agent with (`apps/desktop/src/main/agent-release.ts`).
-const AGENT_RELEASE_PUBLIC_KEY: &str = "hs05klwUQPR+pNnh7lVme+DKN5SUNC3+OGKrEBTOr48=";
 /// The machine report the onboarding reads, the same script Electron runs.
 pub const PROBE_SCRIPT: &str = include_str!("../../../resources/probe.sh");
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -38,21 +38,43 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(180);
 const ENROL_RETRIES: usize = 4;
 const ENROL_DELAY: Duration = Duration::from_secs(2);
 
-/// The agent a development build carries: `PUPITRE_AGENT_DIST`, else the repository's `apps/agent/dist`.
-pub fn agent_dist() -> PathBuf {
-    std::env::var_os("PUPITRE_AGENT_DIST").map_or_else(
-        || PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../agent/dist")),
+/// The agent a development build carries: `PUPITRE_AGENT_DIST`, else the repository's `apps/agent-rs/dist`.
+/// A packaged app carries none and takes no word from its environment: only the platform's signed release goes.
+pub fn agent_dist() -> Option<PathBuf> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+
+    Some(std::env::var_os("PUPITRE_AGENT_DIST").map_or_else(
+        || {
+            PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../agent-rs/dist"
+            ))
+        },
         PathBuf::from,
-    )
+    ))
 }
 
-fn refused(code: &str, message: impl Into<String>) -> CallError {
+pub(crate) fn refused(code: &str, message: impl Into<String>) -> CallError {
     CallError::Agent(Box::new(AgentError::new(code, message)))
+}
+
+/// What the onboarding shows as is, in the reader's language.
+fn enrolment_refused(error: &EnrollmentError) -> CallError {
+    let words = &spoken().strings().delivery;
+
+    match error {
+        EnrollmentError::Unpublished => CallError::Agent(Box::new(
+            AgentError::new("release_not_found", words.unpublished).with_fix(words.unpublished_fix),
+        )),
+        other => refused(other.code(), other.to_string()),
+    }
 }
 
 /// The grant the install that follows asks platform-managed things by, as Electron's `noteGrant` writes it:
 /// one write of the whole grant, never a field at a time.
-fn note_grant(folder: &Path, id: &str, platform_id: &str) {
+pub(crate) fn note_grant(folder: &Path, id: &str, platform_id: &str) {
     let Ok(mut store) = ServersStore::open(folder.join(SERVERS_FILE)) else {
         return;
     };
@@ -197,7 +219,12 @@ fn prepare(
         .unwrap_or_default();
     let paths = app_ssh_paths(folder, &home);
     let dist = agent_dist();
-    let embedded = |wanted: &str| agent_payload(&dist, wanted);
+    let embedded = |wanted: &str| match &dist {
+        Some(dist) => agent_payload(dist, wanted),
+        None => Err(BinaryRefusal::Arch {
+            arch: wanted.to_owned(),
+        }),
+    };
     let bind = |id: &str, platform_id: &str| note_grant(folder, id, platform_id);
     let fingerprint =
         |held: &Server| ed25519_fingerprint(&SystemSsh, &held.host, held.port, &paths);
@@ -209,12 +236,12 @@ fn prepare(
             account,
             embedded: &embedded,
             build,
-            release_key: AGENT_RELEASE_PUBLIC_KEY,
+            release_key: contract::schema::RELEASE_PUBLIC_KEY,
             bind: &bind,
             host_fingerprint: &fingerprint,
         },
     )
-    .map_err(|error| refused(error.code(), error.to_string()))?;
+    .map_err(|error| enrolment_refused(&error))?;
 
     Ok(Prepared {
         user: server.user,

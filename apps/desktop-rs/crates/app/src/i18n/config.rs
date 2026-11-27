@@ -55,9 +55,6 @@ pub struct Config {
     pub hint_about: &'static str,
     pub hint_open: &'static str,
     pub connection_required: &'static str,
-    pub zone_label: &'static str,
-    pub zone_help: &'static str,
-    pub zone_none: &'static str,
     pub apply: &'static str,
     pub discard: &'static str,
 }
@@ -119,9 +116,6 @@ pub(super) const EN: Config = Config {
     hint_about: "About {label}",
     hint_open: "Open the page",
     connection_required: "This service needs a connected account. Connect it here, then answer its questions below.",
-    zone_label: "Zone",
-    zone_help: "The zone of your account the domain belongs to.",
-    zone_none: "This account carries no zone.",
     apply: "Apply",
     discard: "Discard the changes",
 };
@@ -183,9 +177,6 @@ pub(super) const FR: Config = Config {
     hint_about: "À propos de {label}",
     hint_open: "Ouvrir la page",
     connection_required: "Ce service a besoin d'un compte connecté. Connectez-le ici, puis répondez à ses questions ci-dessous.",
-    zone_label: "Zone",
-    zone_help: "La zone de votre compte à laquelle le domaine appartient.",
-    zone_none: "Ce compte ne porte aucune zone.",
     apply: "Appliquer",
     discard: "Annuler les modifications",
 };

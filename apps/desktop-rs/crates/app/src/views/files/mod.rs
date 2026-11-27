@@ -1,6 +1,6 @@
 mod browser;
 mod bytes;
-mod create_dialog;
+pub mod create_dialog;
 mod editor;
 #[cfg(test)]
 pub(crate) mod fake;
@@ -10,7 +10,7 @@ mod preview;
 mod problem;
 pub mod remote;
 mod row;
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod screenshots;
 mod search;
 mod store;

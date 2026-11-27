@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 
 use contract::schema::BackupContentsResult;
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Styled,
-    Subscription, Window, div,
+    AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Styled, Subscription,
+    Window, div,
 };
 use gpui_base::input::{InputEvent, InputState};
 use serde_json::Value;
@@ -536,8 +536,15 @@ pub fn bound_number<V: 'static>(
             return;
         }
 
-        if let Ok(number) = state.read(cx).value().trim().parse::<u64>() {
-            draft.update(cx, |draft, cx| draft.set_value(key, Value::from(number), cx));
+        let held = draft.read(cx).value(key, cx);
+
+        // Drawing the held number again must not count as a change of it.
+        if let Ok(number) = state.read(cx).value().trim().parse::<u64>()
+            && held.as_ref().and_then(Value::as_u64) != Some(number)
+        {
+            draft.update(cx, |draft, cx| {
+                draft.set_value(key, Value::from(number), cx)
+            });
         }
     });
 

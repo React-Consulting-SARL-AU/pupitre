@@ -9,7 +9,7 @@ use gpui::{
     App, AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable, Global, Pixels,
     ScrollHandle, Subscription, Task, Window,
 };
-use gpui_base::input::{InputEvent, InputState};
+use gpui_base::input::{InputAccessibility, InputEvent, InputState};
 use serde_json::{Value, json};
 use terminal::completion::{self, Words};
 use terminal::fake::FakeLauncher;
@@ -406,6 +406,22 @@ impl Terminals {
 
     pub fn state(&self, id: &str) -> Option<AgentState> {
         self.states.get(id).copied()
+    }
+
+    /// The most pressing state of a group, since a tab has room for one dot.
+    pub fn dominant(&self, project: Option<&str>, row: Row) -> Option<AgentState> {
+        let rank = |state: &AgentState| match state {
+            AgentState::Finished => 0,
+            AgentState::Asleep => 1,
+            AgentState::Idle => 2,
+            AgentState::Working => 3,
+            AgentState::Attention => 4,
+        };
+
+        self.group(project, row)
+            .iter()
+            .filter_map(|terminal| self.state(&terminal.id))
+            .max_by_key(rank)
     }
 
     pub fn closing(&self) -> Option<&TerminalInfo> {
@@ -876,10 +892,12 @@ impl Terminals {
         else {
             return;
         };
+        let label = fill(t(cx).terminals.rename_label, &[("title", &title)]);
         let input = cx.new(|cx| {
             let mut input = InputState::new(window, cx);
 
             input.set_value(title, window, cx);
+            input.set_accessibility(InputAccessibility::new(None).with_label(Some(label.into())));
             input
         });
         let renamed = id.to_owned();

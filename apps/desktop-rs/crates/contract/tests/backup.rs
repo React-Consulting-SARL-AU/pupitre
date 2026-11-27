@@ -6,11 +6,11 @@ use pupitre_contract::backup::{
     BACKUP_NAME_MAX, SealOptions, derive_backup_identity, draw_backup_salt, is_backup_name,
     normalize_passphrase, open_backup, recipient_of, seal_backup,
 };
+use pupitre_contract::schema::AGENT_CONTRACT_DIR;
 use serde_json::Value;
 
 fn fixtures() -> Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../agent/internal/contract/backup.fixtures.json");
+    let path = PathBuf::from(AGENT_CONTRACT_DIR).join("backup.fixtures.json");
 
     serde_json::from_str(&std::fs::read_to_string(path).unwrap_or_default()).unwrap_or_default()
 }

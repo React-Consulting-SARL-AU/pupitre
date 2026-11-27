@@ -19,7 +19,7 @@ esac
 cargo build --manifest-path "$workspace/Cargo.toml" --release --locked --bin pupitre
 
 binary="${CARGO_TARGET_DIR:-$workspace/target}/release/pupitre"
-icon="$workspace/../desktop/build/icon.png"
+icon="$workspace/packaging/icons/icon.png"
 desktop_entry="$(sed "s/@URL_SCHEME@/$url_scheme/" "$here/pupitre.desktop")"
 
 appdir="$out/Pupitre.AppDir"

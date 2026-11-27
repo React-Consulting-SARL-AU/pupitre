@@ -67,6 +67,14 @@ impl Connected for Computer {
             .contains_key(CLOUDFLARE)
             .then(|| Box::new(Reach(self.account.clone())) as Box<dyn Tunnels>)
     }
+
+    fn records(&self) -> Option<Box<dyn crate::views::project::dns::Records>> {
+        None
+    }
+
+    fn repos(&self, _: &str) -> Result<Vec<platform::GithubRepo>, String> {
+        Ok(Vec::new())
+    }
 }
 
 fn connection(token: &str, account: &str, settings: Value) -> HeldConnection {

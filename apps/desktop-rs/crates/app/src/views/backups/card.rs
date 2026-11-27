@@ -20,7 +20,7 @@ use crate::views::scaffold::refused;
 
 /// `core.backup` as the server's catalogue describes it: the bucket's fields are weighed against it.
 enum Manifest {
-    Known(Module),
+    Known(Box<Module>),
     Read(Entity<ModuleDraft>),
 }
 
@@ -34,7 +34,7 @@ pub struct BackupCard {
 impl BackupCard {
     /// Inside a configuration, whose catalogue already describes `core.backup`.
     pub fn with_module(module: Module, cx: &mut Context<Self>) -> Self {
-        Self::over(Manifest::Known(module), cx)
+        Self::over(Manifest::Known(Box::new(module)), cx)
     }
 
     /// Before any configuration: the server's catalogue is read for it.
@@ -42,7 +42,8 @@ impl BackupCard {
         let draft = ModuleDraft::open(server, BACKUP_MODULE, true, cx);
         let mut card = Self::over(Manifest::Read(draft.clone()), cx);
 
-        card._observed.push(cx.observe(&draft, |_, _, cx| cx.notify()));
+        card._observed
+            .push(cx.observe(&draft, |_, _, cx| cx.notify()));
         card
     }
 
@@ -63,8 +64,13 @@ impl BackupCard {
 
     fn module(&self, cx: &App) -> Option<Module> {
         match &self.manifest {
-            Manifest::Known(module) => Some(module.clone()),
-            Manifest::Read(draft) => draft.read(cx).answers().read(cx).module(BACKUP_MODULE).cloned(),
+            Manifest::Known(module) => Some(Module::clone(module)),
+            Manifest::Read(draft) => draft
+                .read(cx)
+                .answers()
+                .read(cx)
+                .module(BACKUP_MODULE)
+                .cloned(),
         }
     }
 
@@ -83,7 +89,9 @@ impl BackupCard {
         let ends = FormEnds {
             save_label: t(cx).backups.connection_save,
             saved: Rc::new(closed.clone()),
-            cancel: view.is_some().then(|| Rc::new(closed) as Rc<dyn Fn(&mut App)>),
+            cancel: view
+                .is_some()
+                .then(|| Rc::new(closed) as Rc<dyn Fn(&mut App)>),
         };
         let connection = self.connection.clone();
 
@@ -154,7 +162,10 @@ impl Render for BackupCard {
                 FactList::new()
                     .columns(2)
                     .child(Fact::new(words.field_bucket, view.storage.bucket.clone()))
-                    .child(Fact::new(words.field_endpoint, view.storage.endpoint.clone()))
+                    .child(Fact::new(
+                        words.field_endpoint,
+                        view.storage.endpoint.clone(),
+                    ))
                     .child(Fact::new(words.field_prefix, view.storage.prefix.clone()))
                     .child(
                         Fact::new(words.connection_fingerprint, fingerprint(&view.recipient))

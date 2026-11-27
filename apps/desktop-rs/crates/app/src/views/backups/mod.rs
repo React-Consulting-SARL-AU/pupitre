@@ -16,7 +16,7 @@ pub mod restore;
 pub mod restore_flow;
 pub mod restore_view;
 mod revert;
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod screenshots;
 mod settings;
 mod setup;

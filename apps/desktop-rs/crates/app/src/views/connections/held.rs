@@ -3,12 +3,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use data::connections::{ConnectionAccount, Connections};
 use data::import::SecretId;
+use platform::GithubRepo;
 use serde_json::{Map, Value};
 
 use crate::runtime::secrets::Secrets;
 use crate::views::connections::descriptors::CLOUDFLARE;
 use crate::views::connections::providers::{Providers, Settings};
 use crate::views::install::managed::{Connected, HeldConnection, Tunnels};
+use crate::views::project::dns::Records as DnsRecords;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Record {
@@ -151,6 +153,17 @@ impl Connected for Holder {
         let account = self.record(CLOUDFLARE).account?;
 
         Some(self.providers.tunnels(&token, &account.id))
+    }
+
+    fn records(&self) -> Option<Box<dyn DnsRecords>> {
+        let token = self.token(CLOUDFLARE)?;
+        let account = self.record(CLOUDFLARE).account?;
+
+        Some(self.providers.records(&token, &account.id))
+    }
+
+    fn repos(&self, token: &str) -> Result<Vec<GithubRepo>, String> {
+        self.providers.repos(token)
     }
 }
 

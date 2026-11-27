@@ -1,6 +1,9 @@
 mod frame;
+mod mcp_dialog;
 mod palette;
+mod restricted;
 mod server_switch;
+mod shortcuts;
 mod sidebar;
 mod sidebar_entry;
 
@@ -9,7 +12,10 @@ use gpui::{App, KeyBinding, actions};
 use crate::i18n::Strings;
 use crate::stores::navigation::View;
 
-pub use frame::{MAIN_PANEL, Shell};
+#[cfg(test)]
+pub use frame::MAIN_PANEL;
+pub use frame::Shell;
+pub use shortcuts::open_shortcuts;
 
 actions!(shell, [Back, Forward, OpenPalette]);
 

@@ -9,7 +9,7 @@ pub mod module_row;
 pub mod progress;
 mod report;
 pub mod screen;
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod screenshots;
 pub mod status;
 pub mod step_label;

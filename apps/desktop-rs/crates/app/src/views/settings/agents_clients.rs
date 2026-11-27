@@ -26,6 +26,9 @@ pub trait Clients: ClientDeps + Send + Sync {
 
     /// `names`: the SSH name each server answers to, by id.
     fn entries(&self, servers: &[Server], names: &HashMap<String, String>) -> Vec<McpEntry>;
+
+    /// Where the app listens for the `pupitre` entry; `None` when nothing here should bind a socket.
+    fn socket_path(&self) -> Option<PathBuf>;
 }
 
 fn alias(server: &Server) -> String {
@@ -221,6 +224,10 @@ impl Clients for SystemClients {
             &self.config(),
         )
     }
+
+    fn socket_path(&self) -> Option<PathBuf> {
+        self.socket().map(PathBuf::from)
+    }
 }
 
 const CLAUDE: &str = "/demo/bin/claude";
@@ -364,6 +371,10 @@ impl Clients for RunClients {
             Some("/demo/pupitre/mcp.sock".to_owned()),
             "/demo/pupitre/ssh/config",
         )
+    }
+
+    fn socket_path(&self) -> Option<PathBuf> {
+        None
     }
 }
 

@@ -19,7 +19,10 @@ use crate::views::onboarding::{self, Onboarding};
 use crate::views::router;
 use crate::views::scaffold::refused;
 use crate::views::settings::account_gate;
+use crate::views::shell::mcp_dialog::mcp_dialog;
 use crate::views::shell::palette::{Palette, palette};
+use crate::views::shell::restricted::restricted_notice;
+use crate::views::shell::shortcuts::shortcuts_dialog;
 use crate::views::shell::sidebar::sidebar;
 use crate::views::shell::{Back, Forward, OpenPalette, chord};
 use crate::views::updates::banner::banner;
@@ -183,6 +186,7 @@ impl Shell {
             unready(reading, &name, cx)
         };
         let update = read.then(|| banner(cx)).flatten();
+        let restricted = restricted_notice(cx);
 
         div()
             .debug_selector(|| MAIN_PANEL.into())
@@ -194,6 +198,9 @@ impl Shell {
             .child(window_band().px_2().child(history_arrows(cx)))
             .when_some(stale, |main, stale| {
                 main.child(div().flex_none().px_4().pb_2().child(stale))
+            })
+            .when_some(restricted, |main, restricted| {
+                main.child(div().flex_none().px_4().pb_2().child(restricted))
             })
             .when_some(update, |main, update| {
                 main.child(div().flex_none().px_4().pb_2().child(update))
@@ -215,6 +222,7 @@ impl Render for Shell {
                 .text_color(colors.ink)
                 .bg(colors.base)
                 .child(gate)
+                .children(mcp_dialog(cx))
                 .child(live_region(cx))
                 .child(toast_layer(window, cx))
                 .child(tooltip_layer(window, cx))
@@ -232,6 +240,7 @@ impl Render for Shell {
                 .text_color(colors.ink)
                 .bg(colors.base)
                 .child(onboarding::flow(window, cx))
+                .children(mcp_dialog(cx))
                 .child(live_region(cx))
                 .child(toast_layer(window, cx))
                 .child(tooltip_layer(window, cx))
@@ -268,6 +277,8 @@ impl Render for Shell {
                     .child(resizable_panel().min_w_0().child(main)),
             )
             .child(palette(cx))
+            .children(shortcuts_dialog(cx))
+            .children(mcp_dialog(cx))
             .child(live_region(cx))
             .child(toast_layer(window, cx))
             .child(tooltip_layer(window, cx))

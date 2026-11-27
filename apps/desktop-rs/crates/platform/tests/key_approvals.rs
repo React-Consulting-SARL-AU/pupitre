@@ -18,8 +18,8 @@ use serde_json::{Value, json};
 const NOW_MS: i64 = 1_790_330_400_123;
 
 fn fixtures() -> Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../agent/internal/contract/key-approval.fixtures.json");
+    let path =
+        PathBuf::from(contract::schema::AGENT_CONTRACT_DIR).join("key-approval.fixtures.json");
 
     serde_json::from_str(&std::fs::read_to_string(path).unwrap_or_default()).unwrap_or_default()
 }

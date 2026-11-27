@@ -10,6 +10,9 @@ const AGENT_CONTRACT: &str = "../../../agent/internal/contract";
 /// The app's own contract tables, exported by `packages/shared` next to this workspace.
 const APP_CONTRACT: &str = "../../contract";
 
+/// The transcripts the Electron app's tests recorded against the agent, replayed until they move here.
+const ELECTRON_FIXTURES: &str = "../../../desktop/src/main/__tests__/fixtures";
+
 const KEYWORDS: &[&str] = &[
     "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
     "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
@@ -589,10 +592,18 @@ fn constant(out: &mut String, name: &str, kind: &str, value: &Value) {
 
     match kind {
         "str" => {
-            let _ = writeln!(out, "pub const {name}: &str = {:?};", value.as_str().unwrap_or_else(|| missing()));
+            let _ = writeln!(
+                out,
+                "pub const {name}: &str = {:?};",
+                value.as_str().unwrap_or_else(|| missing())
+            );
         }
         "u32" | "u64" | "usize" => {
-            let _ = writeln!(out, "pub const {name}: {kind} = {};", value.as_u64().unwrap_or_else(|| missing()));
+            let _ = writeln!(
+                out,
+                "pub const {name}: {kind} = {};",
+                value.as_u64().unwrap_or_else(|| missing())
+            );
         }
         "list" => {
             let items: Vec<String> = value
@@ -608,9 +619,18 @@ fn constant(out: &mut String, name: &str, kind: &str, value: &Value) {
                 .as_object()
                 .unwrap_or_else(|| missing())
                 .iter()
-                .map(|(key, number)| format!("({key:?}, {})", number.as_u64().unwrap_or_else(|| missing())))
+                .map(|(key, number)| {
+                    format!(
+                        "({key:?}, {})",
+                        number.as_u64().unwrap_or_else(|| missing())
+                    )
+                })
                 .collect();
-            let _ = writeln!(out, "pub const {name}: &[(&str, u64)] = &[{}];", pairs.join(", "));
+            let _ = writeln!(
+                out,
+                "pub const {name}: &[(&str, u64)] = &[{}];",
+                pairs.join(", ")
+            );
         }
         _ => panic!("unknown constant kind {kind}"),
     }
@@ -618,50 +638,283 @@ fn constant(out: &mut String, name: &str, kind: &str, value: &Value) {
 
 /// The tables of the app contract (`app.json`) and the constants `schema.json` carries beside its definitions.
 const TABLES: &[(&str, &str, &str, &str)] = &[
-    ("app", "DEFAULT_TIMEOUT_MS", "u64", "/$defs/CommandTimeouts/const/default_ms"),
-    ("app", "COMMAND_TIMEOUTS_MS", "numbers", "/$defs/CommandTimeouts/const/commands"),
-    ("app", "FOLLOW_COMMANDS", "list", "/$defs/Channels/const/follow"),
+    (
+        "app",
+        "DEFAULT_TIMEOUT_MS",
+        "u64",
+        "/$defs/CommandTimeouts/const/default_ms",
+    ),
+    (
+        "app",
+        "COMMAND_TIMEOUTS_MS",
+        "numbers",
+        "/$defs/CommandTimeouts/const/commands",
+    ),
+    (
+        "app",
+        "FOLLOW_COMMANDS",
+        "list",
+        "/$defs/Channels/const/follow",
+    ),
     ("app", "WORK_COMMANDS", "list", "/$defs/Channels/const/work"),
-    ("app", "WORK_ABOVE_MS", "u64", "/$defs/Channels/const/work_above_ms"),
-    ("app", "RESUMABLE_COMMANDS", "list", "/$defs/Channels/const/resumable"),
-    ("app", "CREDENTIAL_COMMANDS", "list", "/$defs/Channels/const/credential"),
-    ("app", "CONNECTION_KINDS", "list", "/$defs/ConnectionKinds/const"),
-    ("app", "ORIGIN_APP", "str", "/$defs/Platform/const/origins/app"),
-    ("app", "ORIGIN_DOWNLOADS", "str", "/$defs/Platform/const/origins/downloads"),
-    ("app", "ORIGIN_DEV_TUNNEL", "str", "/$defs/Platform/const/origins/dev_tunnel"),
-    ("app", "ORIGIN_DEV_CONSOLE", "str", "/$defs/Platform/const/origins/dev_console"),
-    ("app", "PLATFORM_API_PATH", "str", "/$defs/Platform/const/api_path"),
-    ("app", "SUPPORT_CONTACT", "str", "/$defs/Platform/const/support_contact"),
-    ("app", "DESKTOP_CLIENT_ID", "str", "/$defs/Platform/const/desktop_client_id"),
-    ("app", "FREE_SERVERS", "u32", "/$defs/Platform/const/free_servers"),
-    ("app", "RELEASE_PUBLIC_KEY", "str", "/$defs/Releases/const/public_key"),
-    ("app", "SEMVER_PATTERN", "str", "/$defs/Releases/const/semver_pattern"),
-    ("app", "RELEASE_CHANNELS", "list", "/$defs/Releases/const/channels"),
-    ("app", "RELEASE_SYSTEMS", "list", "/$defs/Releases/const/systems"),
-    ("app", "RELEASE_ARCHITECTURES", "list", "/$defs/Releases/const/architectures"),
-    ("app", "UPDATE_FORMATS", "list", "/$defs/Releases/const/update_formats"),
-    ("app", "UPDATE_MANIFEST", "str", "/$defs/Releases/const/update_manifest"),
-    ("schema", "BACKUP_KDF_ALG", "str", "/$defs/Backup/const/kdf/alg"),
-    ("schema", "BACKUP_KDF_ITERATIONS", "u64", "/$defs/Backup/const/kdf/iterations"),
-    ("schema", "BACKUP_KDF_SALT_BYTES", "u64", "/$defs/Backup/const/kdf/saltBytes"),
-    ("schema", "BACKUP_KDF_KEY_BYTES", "u64", "/$defs/Backup/const/kdf/keyBytes"),
-    ("schema", "BACKUP_MAGIC", "str", "/$defs/Backup/const/container/magic"),
-    ("schema", "BACKUP_HEADER_BYTES", "u64", "/$defs/Backup/const/container/headerBytes"),
-    ("schema", "BACKUP_CHUNK_BYTES", "u64", "/$defs/Backup/const/container/chunkBytes"),
-    ("schema", "BACKUP_MIN_CHUNK_BYTES", "u64", "/$defs/Backup/const/container/minChunkBytes"),
-    ("schema", "BACKUP_MAX_CHUNK_BYTES", "u64", "/$defs/Backup/const/container/maxChunkBytes"),
-    ("schema", "BACKUP_TAG_BYTES", "u64", "/$defs/Backup/const/container/tagBytes"),
-    ("schema", "BACKUP_INFO", "str", "/$defs/Backup/const/container/info"),
-    ("schema", "BACKUP_NAME_MAX", "usize", "/$defs/Backup/const/name_max"),
-    ("schema", "BACKUP_NAME_PATTERN", "str", "/$defs/Backup/const/name_pattern"),
-    ("schema", "KEY_APPROVAL_KEY_PATTERN", "str", "/$defs/KeyApprovalRules/const/key_pattern"),
-    ("schema", "KEY_APPROVAL_FINGERPRINT_PATTERN", "str", "/$defs/KeyApprovalRules/const/fingerprint_pattern"),
-    ("schema", "KEY_APPROVAL_SERVER_ID_PATTERN", "str", "/$defs/KeyApprovalRules/const/server_id_pattern"),
-    ("schema", "KEY_APPROVAL_USER_ID_PATTERN", "str", "/$defs/KeyApproval/properties/user_id/pattern"),
-    ("schema", "KEY_APPROVAL_ISSUED_AT_PATTERN", "str", "/$defs/KeyApproval/properties/issued_at/pattern"),
-    ("schema", "KEY_APPROVAL_SIGNATURE_PATTERN", "str", "/$defs/KeyApproval/properties/signature/pattern"),
-    ("schema", "KEY_APPROVAL_KEY_MAX", "usize", "/$defs/KeyApproval/properties/public_key/maxLength"),
-    ("schema", "KEY_APPROVAL_SIGNATURE_MAX", "usize", "/$defs/KeyApproval/properties/signature/maxLength"),
+    (
+        "app",
+        "WORK_ABOVE_MS",
+        "u64",
+        "/$defs/Channels/const/work_above_ms",
+    ),
+    (
+        "app",
+        "RESUMABLE_COMMANDS",
+        "list",
+        "/$defs/Channels/const/resumable",
+    ),
+    (
+        "app",
+        "CREDENTIAL_COMMANDS",
+        "list",
+        "/$defs/Channels/const/credential",
+    ),
+    (
+        "app",
+        "CONNECTION_KINDS",
+        "list",
+        "/$defs/ConnectionKinds/const",
+    ),
+    (
+        "app",
+        "ORIGIN_APP",
+        "str",
+        "/$defs/Platform/const/origins/app",
+    ),
+    (
+        "app",
+        "ORIGIN_SITE",
+        "str",
+        "/$defs/Platform/const/origins/site",
+    ),
+    (
+        "app",
+        "KEY_APPROVAL_NAMESPACE",
+        "str",
+        "/$defs/KeyApprovals/const/namespace",
+    ),
+    (
+        "app",
+        "KEY_APPROVAL_HEADER",
+        "str",
+        "/$defs/KeyApprovals/const/header",
+    ),
+    (
+        "app",
+        "ORIGIN_DOWNLOADS",
+        "str",
+        "/$defs/Platform/const/origins/downloads",
+    ),
+    (
+        "app",
+        "ORIGIN_DEV_TUNNEL",
+        "str",
+        "/$defs/Platform/const/origins/dev_tunnel",
+    ),
+    (
+        "app",
+        "ORIGIN_DEV_CONSOLE",
+        "str",
+        "/$defs/Platform/const/origins/dev_console",
+    ),
+    (
+        "app",
+        "PLATFORM_API_PATH",
+        "str",
+        "/$defs/Platform/const/api_path",
+    ),
+    (
+        "app",
+        "SUPPORT_CONTACT",
+        "str",
+        "/$defs/Platform/const/support_contact",
+    ),
+    (
+        "app",
+        "DESKTOP_CLIENT_ID",
+        "str",
+        "/$defs/Platform/const/desktop_client_id",
+    ),
+    (
+        "app",
+        "FREE_SERVERS",
+        "u32",
+        "/$defs/Platform/const/free_servers",
+    ),
+    (
+        "app",
+        "RELEASE_PUBLIC_KEY",
+        "str",
+        "/$defs/Releases/const/public_key",
+    ),
+    (
+        "app",
+        "SEMVER_PATTERN",
+        "str",
+        "/$defs/Releases/const/semver_pattern",
+    ),
+    (
+        "app",
+        "RELEASE_CHANNELS",
+        "list",
+        "/$defs/Releases/const/channels",
+    ),
+    (
+        "app",
+        "RELEASE_SYSTEMS",
+        "list",
+        "/$defs/Releases/const/systems",
+    ),
+    (
+        "app",
+        "RELEASE_ARCHITECTURES",
+        "list",
+        "/$defs/Releases/const/architectures",
+    ),
+    (
+        "app",
+        "UPDATE_FORMATS",
+        "list",
+        "/$defs/Releases/const/update_formats",
+    ),
+    (
+        "app",
+        "UPDATE_MANIFEST",
+        "str",
+        "/$defs/Releases/const/update_manifest",
+    ),
+    (
+        "schema",
+        "BACKUP_KDF_ALG",
+        "str",
+        "/$defs/Backup/const/kdf/alg",
+    ),
+    (
+        "schema",
+        "BACKUP_KDF_ITERATIONS",
+        "u64",
+        "/$defs/Backup/const/kdf/iterations",
+    ),
+    (
+        "schema",
+        "BACKUP_KDF_SALT_BYTES",
+        "u64",
+        "/$defs/Backup/const/kdf/saltBytes",
+    ),
+    (
+        "schema",
+        "BACKUP_KDF_KEY_BYTES",
+        "u64",
+        "/$defs/Backup/const/kdf/keyBytes",
+    ),
+    (
+        "schema",
+        "BACKUP_MAGIC",
+        "str",
+        "/$defs/Backup/const/container/magic",
+    ),
+    (
+        "schema",
+        "BACKUP_HEADER_BYTES",
+        "u64",
+        "/$defs/Backup/const/container/headerBytes",
+    ),
+    (
+        "schema",
+        "BACKUP_CHUNK_BYTES",
+        "u64",
+        "/$defs/Backup/const/container/chunkBytes",
+    ),
+    (
+        "schema",
+        "BACKUP_MIN_CHUNK_BYTES",
+        "u64",
+        "/$defs/Backup/const/container/minChunkBytes",
+    ),
+    (
+        "schema",
+        "BACKUP_MAX_CHUNK_BYTES",
+        "u64",
+        "/$defs/Backup/const/container/maxChunkBytes",
+    ),
+    (
+        "schema",
+        "BACKUP_TAG_BYTES",
+        "u64",
+        "/$defs/Backup/const/container/tagBytes",
+    ),
+    (
+        "schema",
+        "BACKUP_INFO",
+        "str",
+        "/$defs/Backup/const/container/info",
+    ),
+    (
+        "schema",
+        "BACKUP_NAME_MAX",
+        "usize",
+        "/$defs/Backup/const/name_max",
+    ),
+    (
+        "schema",
+        "BACKUP_NAME_PATTERN",
+        "str",
+        "/$defs/Backup/const/name_pattern",
+    ),
+    (
+        "schema",
+        "KEY_APPROVAL_KEY_PATTERN",
+        "str",
+        "/$defs/KeyApprovalRules/const/key_pattern",
+    ),
+    (
+        "schema",
+        "KEY_APPROVAL_FINGERPRINT_PATTERN",
+        "str",
+        "/$defs/KeyApprovalRules/const/fingerprint_pattern",
+    ),
+    (
+        "schema",
+        "KEY_APPROVAL_SERVER_ID_PATTERN",
+        "str",
+        "/$defs/KeyApprovalRules/const/server_id_pattern",
+    ),
+    (
+        "schema",
+        "KEY_APPROVAL_USER_ID_PATTERN",
+        "str",
+        "/$defs/KeyApproval/properties/user_id/pattern",
+    ),
+    (
+        "schema",
+        "KEY_APPROVAL_ISSUED_AT_PATTERN",
+        "str",
+        "/$defs/KeyApproval/properties/issued_at/pattern",
+    ),
+    (
+        "schema",
+        "KEY_APPROVAL_SIGNATURE_PATTERN",
+        "str",
+        "/$defs/KeyApproval/properties/signature/pattern",
+    ),
+    (
+        "schema",
+        "KEY_APPROVAL_KEY_MAX",
+        "usize",
+        "/$defs/KeyApproval/properties/public_key/maxLength",
+    ),
+    (
+        "schema",
+        "KEY_APPROVAL_SIGNATURE_MAX",
+        "usize",
+        "/$defs/KeyApproval/properties/signature/maxLength",
+    ),
 ];
 
 fn tables(app: &Value, schema: &Value) -> String {
@@ -715,7 +968,6 @@ fn escalations(app: &Value) -> String {
         flags.join(", ")
     )
 }
-
 
 fn main() {
     let manifest =
@@ -807,9 +1059,10 @@ fn main() {
     // Tests in every crate read the fixtures beside each contract through these, never through a path of their own.
     let _ = writeln!(
         generator.out,
-        "pub const AGENT_CONTRACT_DIR: &str = {:?};\npub const APP_CONTRACT_DIR: &str = {:?};",
+        "pub const AGENT_CONTRACT_DIR: &str = {:?};\npub const APP_CONTRACT_DIR: &str = {:?};\npub const ELECTRON_FIXTURES_DIR: &str = {:?};",
         agent_contract.display().to_string(),
-        app_contract.display().to_string()
+        app_contract.display().to_string(),
+        manifest.join(ELECTRON_FIXTURES).display().to_string()
     );
 
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR"));

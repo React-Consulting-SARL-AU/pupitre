@@ -189,6 +189,14 @@ impl Connected for GithubConnected {
     fn tunnels(&self) -> Option<Box<dyn Tunnels>> {
         None
     }
+
+    fn records(&self) -> Option<Box<dyn crate::views::project::dns::Records>> {
+        None
+    }
+
+    fn repos(&self, _: &str) -> Result<Vec<platform::GithubRepo>, String> {
+        Ok(Vec::new())
+    }
 }
 
 #[test]

@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, Global, InteractiveElement, IntoElement,
@@ -15,8 +16,9 @@ use ui::{
 
 use crate::fleet::Server;
 use crate::i18n::{Strings, fill, t};
-use crate::runtime::{Runtime, Source};
+use crate::runtime::{Runtime, Source, mcp};
 use crate::stores::servers::Servers;
+use crate::views::servers::{ListChanged, ServersArea};
 use crate::views::settings::agents_clients::{Clients, RunClients, SystemClients};
 use crate::views::settings::ssh::{home, names};
 use crate::views::settings::store::SettingsStore;
@@ -28,7 +30,11 @@ pub struct LocalAgents {
     pub state: Option<LocalAgentsState>,
     /// The last gesture wins: an earlier sync still out is dropped with its answer.
     syncing: Option<Task<()>>,
+    /// A burst of server edits declares once, after the last.
+    resync: Option<Task<()>>,
 }
+
+const RESYNC_DELAY: Duration = Duration::from_millis(500);
 
 struct Held(Entity<LocalAgents>);
 
@@ -72,6 +78,7 @@ impl LocalAgents {
                 clients,
                 state: None,
                 syncing: None,
+                resync: None,
             };
 
             agents.sync(None, cx);
@@ -115,6 +122,24 @@ impl LocalAgents {
         }
     }
 
+    fn wanted(&self, cx: &App) -> Vec<McpEntry> {
+        let servers = Servers::get(cx).read(cx).list().to_vec();
+        let names = names(&servers, &home().join(".ssh").join("config"));
+
+        self.clients.entries(&servers, &names)
+    }
+
+    fn enabled(cx: &mut App) -> bool {
+        SettingsStore::get(cx).read(cx).preferences().local_agents
+    }
+
+    /// The socket the clients' `pupitre` entry names; none where this run declares no entry for real.
+    fn serve(&self, cx: &mut App) {
+        if let Some(path) = self.clients.socket_path() {
+            mcp::listen(path, cx);
+        }
+    }
+
     pub fn set(&mut self, enabled: bool, cx: &mut Context<Self>) {
         if enabled && !self.clients.supported() {
             return self.sync(None, cx);
@@ -125,15 +150,48 @@ impl LocalAgents {
         });
 
         let wanted = if enabled {
-            let servers = Servers::get(cx).read(cx).list().to_vec();
-            let names = names(&servers, &home().join(".ssh").join("config"));
-
-            self.clients.entries(&servers, &names)
+            self.serve(cx);
+            self.wanted(cx)
         } else {
+            mcp::close(cx);
             Vec::new()
         };
 
         self.sync(Some(wanted), cx);
+    }
+
+    /// At start: a switch left on listens again and declares the servers as they are now, then follows the
+    /// server list, whose names the entries carry.
+    pub fn resume(cx: &mut App) {
+        let agents = Self::get(cx);
+        let area = ServersArea::get(cx);
+
+        if Self::enabled(cx) && agents.read(cx).clients.supported() {
+            agents.update(cx, |agents, cx| {
+                agents.serve(cx);
+
+                let wanted = agents.wanted(cx);
+
+                agents.sync(Some(wanted), cx);
+            });
+        }
+
+        cx.subscribe(&area, move |_, _: &ListChanged, cx| {
+            agents.update(cx, |agents, cx| {
+                agents.resync = Some(cx.spawn(async move |agents, cx| {
+                    cx.background_executor().timer(RESYNC_DELAY).await;
+
+                    let _ = agents.update(cx, |agents, cx| {
+                        if Self::enabled(cx) {
+                            let wanted = agents.wanted(cx);
+
+                            agents.sync(Some(wanted), cx);
+                        }
+                    });
+                }));
+            });
+        })
+        .detach();
     }
 
     pub fn set_unattended(&mut self, unattended: bool, cx: &mut Context<Self>) {

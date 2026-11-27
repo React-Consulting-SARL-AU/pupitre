@@ -360,10 +360,8 @@ fn on_command(command: MenuCommand, cx: &mut App) {
         MenuCommand::HelpSupport => crate::runtime::contact_support(cx),
         MenuCommand::HelpDocs => open_help(HelpPage::Docs, cx),
         MenuCommand::HelpLegal => open_help(HelpPage::Legal, cx),
-        MenuCommand::Shortcuts
-        | MenuCommand::ResetZoom
-        | MenuCommand::ZoomIn
-        | MenuCommand::ZoomOut => {}
+        MenuCommand::Shortcuts => crate::views::shell::open_shortcuts(cx),
+        MenuCommand::ResetZoom | MenuCommand::ZoomIn | MenuCommand::ZoomOut => {}
     }
 }
 

@@ -132,11 +132,43 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// The architectures `apps/agent-rs` builds, as its `dist/pupitred-linux-<arch>` files name them.
+const BUILT_ARCHITECTURES: [&str; 2] = ["amd64", "arm64"];
+
+/// A bare `cargo build` of the agent writes its binaries and no manifest: they are placed unchecked, never offered
+/// as an update, having no version.
+fn built_manifest(dir: &Path) -> Option<AgentManifest> {
+    let binaries: BTreeMap<String, AgentBinaryEntry> = BUILT_ARCHITECTURES
+        .iter()
+        .filter_map(|arch| {
+            let file = format!("pupitred-linux-{arch}");
+            let content = std::fs::read(dir.join(&file)).ok()?;
+
+            Some((
+                (*arch).to_owned(),
+                AgentBinaryEntry {
+                    file,
+                    sha256: sha256_hex(&content),
+                    signature: None,
+                },
+            ))
+        })
+        .collect();
+
+    (!binaries.is_empty()).then_some(AgentManifest {
+        version: None,
+        notes: Vec::new(),
+        binaries,
+    })
+}
+
 pub fn agent_payload(dir: &Path, arch: &str) -> Result<AgentPayload, BinaryRefusal> {
     let absent = || BinaryRefusal::Arch {
         arch: arch.to_owned(),
     };
-    let manifest = read_agent_manifest(dir).ok_or_else(absent)?;
+    let manifest = read_agent_manifest(dir)
+        .or_else(|| built_manifest(dir))
+        .ok_or_else(absent)?;
     let entry = manifest.binaries.get(arch).ok_or_else(absent)?;
     let path: PathBuf = dir.join(&entry.file);
     let content = std::fs::read(&path).map_err(|_| absent())?;

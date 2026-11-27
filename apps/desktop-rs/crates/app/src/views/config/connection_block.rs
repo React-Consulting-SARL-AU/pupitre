@@ -83,7 +83,7 @@ impl ConfigScreen {
             let zones = cards.zones(cx);
 
             block = block.child(if zones.is_empty() {
-                note(words.zone_none)
+                note(t(cx).connections.zone_none)
                     .text_color(colors.warn)
                     .into_any_element()
             } else {
@@ -101,7 +101,7 @@ impl ConfigScreen {
         zones: &[SharedString],
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let words = &t(cx).config;
+        let words = &t(cx).connections;
         let held = self
             .store
             .read(cx)
@@ -118,6 +118,7 @@ impl ConfigScreen {
             words.zone_label,
             held,
         )
+        .placeholder(words.zone_pick)
         .text(FieldText::Data)
         .on_change(cx.listener(move |screen, picked: &SharedString, _, cx| {
             let domain = Value::String(picked.to_string());

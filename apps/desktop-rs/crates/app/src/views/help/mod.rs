@@ -1,7 +1,7 @@
 //! Electron's `HelpScreen`: reaching the server from this computer's own tools, by its name or its address.
 
 mod parts;
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod screenshots;
 
 use gpui::{
@@ -277,8 +277,14 @@ pub fn screen(_: &mut Window, cx: &mut App) -> AnyElement {
         project_path,
         words.project_placeholder,
     );
+    let guide = format!("{}{}", platform::SITE_ORIGIN, words.guide_path);
     let mut screen = Screen::new("help", words.title)
         .eyebrow(words.eyebrow)
+        .action(
+            Button::new("help-guide", words.guide)
+                .icon(IconName::ExternalLink)
+                .on_click(move |_, _, cx| cx.open_url(&guide)),
+        )
         .child(reach(&servers, shared, cx));
 
     if let Some(target) = target {

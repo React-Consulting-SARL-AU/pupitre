@@ -3,11 +3,12 @@ use std::sync::Mutex;
 
 use platform::{
     CheckError, CloudflareApi, CloudflareZone, ConnectionAccount, ConnectionCheck, Endpoints,
-    ProviderError, accounts_of_token, check_token,
+    GithubRepo, ProviderError, accounts_of_token, check_token, github_repos,
 };
 
 use crate::views::connections::descriptors::CLOUDFLARE;
 use crate::views::install::managed::Tunnels;
+use crate::views::project::dns::{MemoryRecords, Records};
 
 pub type Settings = BTreeMap<String, String>;
 
@@ -32,6 +33,11 @@ pub trait Providers: Send + Sync {
     fn zones(&self, token: &str, account: &str) -> Result<Vec<CloudflareZone>, ProviderError>;
 
     fn tunnels(&self, token: &str, account: &str) -> Box<dyn Tunnels>;
+
+    fn records(&self, token: &str, account: &str) -> Box<dyn Records>;
+
+    /// The provider's own sentence on a refusal, never the token.
+    fn repos(&self, token: &str) -> Result<Vec<GithubRepo>, String>;
 }
 
 /// The providers on the internet, or a local fake server in a test.
@@ -65,6 +71,14 @@ impl Providers for Public {
         Box::new(CloudflareTunnels(CloudflareApi::new(
             &self.0, token, account,
         )))
+    }
+
+    fn records(&self, token: &str, account: &str) -> Box<dyn Records> {
+        Box::new(CloudflareApi::new(&self.0, token, account))
+    }
+
+    fn repos(&self, token: &str) -> Result<Vec<GithubRepo>, String> {
+        github_repos(&self.0, token).map_err(|error| error.message)
     }
 }
 
@@ -161,6 +175,14 @@ impl Providers for Demo {
 
     fn tunnels(&self, _: &str, _: &str) -> Box<dyn Tunnels> {
         Box::new(DemoTunnels(self.tunnels.clone()))
+    }
+
+    fn records(&self, _: &str, _: &str) -> Box<dyn Records> {
+        Box::new(MemoryRecords::with_zone(DEMO_ZONES[0]))
+    }
+
+    fn repos(&self, _: &str) -> Result<Vec<GithubRepo>, String> {
+        Ok(Vec::new())
     }
 }
 

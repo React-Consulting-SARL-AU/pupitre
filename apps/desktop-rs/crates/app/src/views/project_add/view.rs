@@ -14,6 +14,7 @@ use crate::looks::state_word;
 use crate::stores::load::Load;
 use crate::stores::navigation::{Navigation, View};
 use crate::stores::snapshot::Snapshot;
+use crate::views::access::store::open_address;
 use crate::views::install::duration::spoken;
 use crate::views::project::fields::bound;
 use crate::views::project::process_card::{ProcessList, process_list};
@@ -537,7 +538,7 @@ impl ProjectAdd {
 
             Button::new("project-add-outcome-open", strings.project_add.outcome_open)
                 .icon(IconName::ExternalLink)
-                .on_click(move |_, _, cx| cx.open_url(&url))
+                .on_click(move |_, _, cx| open_address(&url, cx))
         });
 
         Panel::new()

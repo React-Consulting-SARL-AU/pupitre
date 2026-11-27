@@ -3,14 +3,13 @@ use std::path::PathBuf;
 use pupitre_contract::fields::{
     FieldRule, Held, ValidateOptions, matches_format, validate_config, validate_field,
 };
-use pupitre_contract::schema::Manifest;
+use pupitre_contract::schema::{AGENT_CONTRACT_DIR, Manifest};
 use serde_json::{Value, json};
 
 const MODULE: &str = "tool.demo";
 
 fn cases() -> Vec<Value> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../agent/internal/contract/fields.fixtures.json");
+    let path = PathBuf::from(AGENT_CONTRACT_DIR).join("fields.fixtures.json");
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{} unreadable: {error}", path.display()));
     let fixtures: Value = serde_json::from_str(&text).unwrap_or_else(|error| panic!("{error}"));

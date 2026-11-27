@@ -4,6 +4,7 @@ use std::path::PathBuf;
 /// Past the widest union every branch has had its turn; later enum values change no shape.
 const BRANCHES: usize = 12;
 
+use pupitre_contract::schema::AGENT_CONTRACT_DIR;
 use pupitre_contract::{
     ActionResult, HelloParams, HelloResult, LogEvent, ProjectBranchesResult,
     ProjectGitStatusResult, ProjectLogsParams, ProjectLogsResult, ProjectName, ProjectSyncResult,
@@ -14,8 +15,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 fn schema() -> Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../agent/internal/contract/schema.json");
+    let path = PathBuf::from(AGENT_CONTRACT_DIR).join("schema.json");
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{} unreadable: {error}", path.display()));
 

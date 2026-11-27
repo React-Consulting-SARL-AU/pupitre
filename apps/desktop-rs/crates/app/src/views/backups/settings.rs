@@ -16,7 +16,7 @@ use crate::views::backups::setup_fields::{
 };
 use crate::views::backups::store::{BackupsPage, Tab};
 use crate::views::catalog::manifest::Module;
-use crate::views::config::draft::DraftState;
+use crate::views::config::draft::{DraftState, ModuleDraft};
 use crate::views::config::module_config::foot;
 use crate::views::config::problem::{problem_text, stray_problems};
 use crate::views::config::screen::ConfigScreen;
@@ -24,6 +24,7 @@ use crate::views::scaffold::refused;
 
 pub struct Settings {
     page: Entity<BackupsPage>,
+    draft: Entity<ModuleDraft>,
     module: Module,
     tab: Tab,
     custom: bool,
@@ -36,14 +37,15 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// Made while the page draws: its draft is handed over, never read from it.
     pub fn new(
         page: Entity<BackupsPage>,
+        draft: Entity<ModuleDraft>,
         module: Module,
         tab: Tab,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let draft = page.read(cx).draft.clone();
         let (hours, typed_hours) = bound_number(&draft, "interval_hours", window, cx);
         let (keep, typed_keep) = bound_number(&draft, "keep", window, cx);
         let extra_paths = extra_paths_form(&draft, cx);
@@ -60,24 +62,21 @@ impl Settings {
 
         Self {
             drawn: draft.read(cx).revision(),
-            page: page.clone(),
+            draft,
+            page,
             module,
             tab,
             custom: false,
             hours,
             keep,
             extra_paths,
-            _observed: vec![
-                cx.observe(&page, |_, _, cx| cx.notify()),
-                redrawn,
-                typed_hours,
-                typed_keep,
-            ],
+            // The page draws this pane again on every change of its own: observing it back would loop.
+            _observed: vec![redrawn, typed_hours, typed_keep],
         }
     }
 
     fn redraw(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let draft = self.page.read(cx).draft.clone();
+        let draft = self.draft.clone();
 
         for (state, key) in [(&self.hours, "interval_hours"), (&self.keep, "keep")] {
             let value = number_of(draft.read(cx).value(key, cx), 0).to_string();

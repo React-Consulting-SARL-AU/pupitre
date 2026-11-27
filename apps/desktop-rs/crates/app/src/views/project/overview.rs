@@ -10,6 +10,7 @@ use ui::{
 
 use crate::i18n::{fill, t};
 use crate::stores::navigation::ProjectTab;
+use crate::views::access::store::open_address;
 use crate::views::forwards::store::{Forwards, PortForward};
 use crate::views::project::address_forward::address_forward;
 use crate::views::project::addresses::{AddressLine, address_lines};
@@ -224,7 +225,7 @@ fn address_row(
             .text_color(colors.ink)
             .cursor_pointer()
             .hover(|style| style.underline())
-            .on_click(move |_, _, cx| cx.open_url(&url))
+            .on_click(move |_, _, cx| open_address(&url, cx))
             .child(shown.clone())
             .into_any_element()
     } else {
@@ -248,7 +249,7 @@ fn address_row(
             fill(strings.project.addresses_open, &[("hostname", &shown)]),
         )
         .variant(ButtonVariant::Discreet)
-        .on_click(move |_, _, cx| cx.open_url(&url))
+        .on_click(move |_, _, cx| open_address(&url, cx))
     });
 
     let copy = {

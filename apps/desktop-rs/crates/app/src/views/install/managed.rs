@@ -8,10 +8,12 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use contract::AgentError;
 use gpui::{App, AppContext, AsyncApp, Global};
+use platform::GithubRepo;
 use serde_json::{Map, Value, json};
 
 use crate::i18n::{Install as Words, fill};
 use crate::views::catalog::manifest::{Kind, Module};
+use crate::views::project::dns::Records;
 
 pub const CLOUDFLARE_EXPOSURE: &str = "exposure.cloudflare";
 pub const BACKUP_MODULE: &str = "core.backup";
@@ -47,6 +49,10 @@ pub trait Connected: Send + Sync {
     fn held(&self, kind: &str) -> Option<HeldConnection>;
     /// `None` when no Cloudflare account is connected.
     fn tunnels(&self) -> Option<Box<dyn Tunnels>>;
+    /// The DNS records of the connected Cloudflare account; `None` when none is connected.
+    fn records(&self) -> Option<Box<dyn Records>>;
+    /// The repositories `token` reads, through the provider the connections reach.
+    fn repos(&self, token: &str) -> Result<Vec<GithubRepo>, String>;
 }
 
 struct Provided(Arc<dyn Connected>);

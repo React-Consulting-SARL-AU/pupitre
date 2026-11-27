@@ -5,12 +5,8 @@ pub use contract::schema::{PLATFORM_API_PATH, SUPPORT_CONTACT};
 
 const LOOPBACK_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 
-mod shared {
-    include!(concat!(env!("OUT_DIR"), "/shared.rs"));
-}
-
-/// `PUPITRE_ORIGINS.site`: the public docs and the legal pages.
-pub use shared::ORIGIN_SITE as SITE_ORIGIN;
+/// The public docs and the legal pages.
+pub use contract::schema::ORIGIN_SITE as SITE_ORIGIN;
 
 /// The addresses the app contract names; given by configuration, never written in this crate.
 #[derive(Debug, Clone, PartialEq, Eq)]

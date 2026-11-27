@@ -1,5 +1,6 @@
 //! Paints the terminal with GPUI's headless Metal renderer: no window is ever shown.
 //! `cargo test -p pupitre-terminal --release --test paint -- --ignored --nocapture` prints the paint costs and writes PNGs.
+#![cfg(target_os = "macos")]
 
 use std::path::PathBuf;
 use std::sync::Arc;

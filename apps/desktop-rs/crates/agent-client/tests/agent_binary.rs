@@ -260,3 +260,19 @@ fn the_carried_release_names_its_version_notes_and_signature() {
     );
     assert_eq!(carried_release(carried(false, None).path(), "amd64"), None);
 }
+
+#[test]
+fn a_bare_agent_build_is_placed_unchecked_and_never_offered_as_an_update() {
+    let dist = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+
+    std::fs::write(dist.path().join("pupitred-linux-amd64"), AMD64)
+        .unwrap_or_else(|error| panic!("{error}"));
+
+    let payload = agent_payload(dist.path(), "amd64").unwrap_or_else(|error| panic!("{error}"));
+
+    assert_eq!(payload.content, AMD64.as_bytes());
+    assert_eq!(payload.version, "0.0.0-unreleased");
+    assert_eq!(payload.signature, None);
+    assert!(agent_payload(dist.path(), "arm64").is_err());
+    assert_eq!(carried_release(dist.path(), "amd64"), None);
+}

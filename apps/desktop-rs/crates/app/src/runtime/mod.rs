@@ -2,6 +2,8 @@ pub mod crypt;
 pub mod delivery;
 pub mod folder;
 pub mod help;
+pub mod mcp;
+pub mod reenroll;
 pub mod secrets;
 pub mod sudo;
 pub mod updates;
@@ -11,7 +13,7 @@ pub use help::contact_support;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use agent_client::{AgentClient, SshTarget};
+use agent_client::{AgentClient, Call, SshTarget};
 use gpui::{App, Global};
 use platform::{Origins, PlatformAddress};
 
@@ -49,6 +51,24 @@ pub fn platform_address() -> PlatformAddress {
         asked: std::env::var("PUPITRE_PLATFORM_URL").ok(),
         asked_for_agent: std::env::var("PUPITRE_AGENT_PLATFORM_URL").ok(),
     }
+}
+
+/// The agent tells the console what it holds now; a failed sync only leaves the console stale until the daemon's
+/// next turn, so nobody waits on it.
+pub fn platform_sync(server: &str, cx: &mut App) {
+    let client = Runtime::client(cx);
+    let server = server.to_owned();
+
+    cx.background_executor()
+        .spawn(async move {
+            if let Err(error) = client
+                .request(&server, "platform.sync", None, Call::new())
+                .await
+            {
+                log::debug!("platform.sync {server}: {error}");
+            }
+        })
+        .detach();
 }
 
 impl Runtime {
