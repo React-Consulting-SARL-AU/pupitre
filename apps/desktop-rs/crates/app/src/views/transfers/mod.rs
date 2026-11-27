@@ -5,7 +5,6 @@ mod row;
 #[cfg(test)]
 mod tests;
 pub(crate) mod tools;
-pub mod weight;
 
 use std::path::PathBuf;
 use std::rc::Rc;

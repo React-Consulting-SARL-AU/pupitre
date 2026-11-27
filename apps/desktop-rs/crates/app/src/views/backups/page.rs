@@ -10,11 +10,12 @@ use crate::views::backups::list::list_section;
 use crate::views::backups::name_dialog::name_dialog;
 use crate::views::backups::outcome::outcome_section;
 use crate::views::backups::revert::{revert_dialog, revert_progress};
-use crate::views::backups::setup::{CONTENT_FIELDS, FREQUENCY_FIELDS, Setup};
+use crate::views::backups::settings::Settings;
+use crate::views::backups::setup::Setup;
 use crate::views::backups::status::status_section;
 use crate::views::backups::store::{BackupsPage, Tab};
+use crate::views::catalog::manifest::Module;
 use crate::views::config::draft::DraftState;
-use crate::views::config::module_config::ModuleConfig;
 use crate::views::scaffold::{Screen, refused};
 
 fn tab_title(strings: &Strings, tab: Tab) -> &'static str {
@@ -57,24 +58,22 @@ impl BackupsPage {
         shown
     }
 
-    /// One shared draft of `core.backup` behind both panes: an Apply sends the other pane's changes too.
-    fn settings_pane(&self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let words = &t(cx).backups;
-        let (title, fields): (&str, &[&str]) = match tab {
-            Tab::Frequency => (words.schedule_title, &FREQUENCY_FIELDS),
-            _ => (words.contents_title, &CONTENT_FIELDS),
-        };
-        let draft = self.draft.clone();
-        let keys: Vec<String> = fields.iter().map(|key| (*key).to_owned()).collect();
-        let config = window.use_keyed_state(
-            ElementId::Name(format!("backup-settings-{}-{tab:?}", self.server).into()),
-            cx,
-            move |_, cx| ModuleConfig::new(draft, Some(keys), cx),
-        );
+    fn settings_pane(
+        &self,
+        page: &Entity<Self>,
+        module: Module,
+        tab: Tab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let page = page.clone();
 
-        ui::Section::new(title)
-            .child(ui::Panel::new().inset(ui::Inset::Lg).child(config))
-            .children(crate::views::backups::setup::apply_outcome(self, cx))
+        window
+            .use_keyed_state(
+                ElementId::Name(format!("backup-settings-{}-{tab:?}", self.server).into()),
+                cx,
+                move |window, cx| Settings::new(page, module, tab, window, cx),
+            )
             .into_any_element()
     }
 
@@ -94,7 +93,7 @@ impl BackupsPage {
 
         match self.tab {
             Tab::Destination => destination(page, self, &module, window, cx),
-            tab => vec![self.settings_pane(tab, window, cx)],
+            tab => vec![self.settings_pane(page, module, tab, window, cx)],
         }
     }
 }

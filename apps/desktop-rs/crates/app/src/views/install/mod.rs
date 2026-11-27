@@ -3,9 +3,9 @@
 
 pub mod duration;
 pub mod flow;
-mod journal;
+pub mod journal;
 pub mod managed;
-mod module_row;
+pub mod module_row;
 pub mod progress;
 mod report;
 pub mod screen;

@@ -6,7 +6,7 @@ use contract::instant::{millis_of, parse_millis};
 use serde_json::{Map, Value, json};
 
 /// `harden` writes no report, so resuming it would read the install's report in its place.
-pub(crate) const RESUMABLE: [&str; 2] = ["install", "upgrade"];
+pub(crate) use contract::commands::RESUMABLE_COMMANDS as RESUMABLE;
 
 pub(crate) fn step_key(event: &Event) -> Option<String> {
     if event.event != "step" {

@@ -1,6 +1,8 @@
 //! Electron's `BackupsDestination`, `BackupConnectionForm` and `BackupsReset`: where this server backs up, this
 //! computer's connection applied to it, and the way back to the setup.
 
+use std::rc::Rc;
+
 use data::backup::{BackupConnectionInput, BackupStorage};
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled,
@@ -44,14 +46,23 @@ fn server_storage(page: &BackupsPage, cx: &App) -> BackupStorage {
     }
 }
 
-/// The connection changed from here: the bucket, the key, and maybe the passphrase.
+pub type Done = Rc<dyn Fn(&mut App)>;
+
+/// What the form does once the connection is kept, and where Cancel goes back to.
+pub struct FormEnds {
+    pub save_label: &'static str,
+    pub saved: Done,
+    pub cancel: Option<Done>,
+}
+
+/// Electron's `BackupConnectionForm`: the bucket, the key, and maybe the passphrase.
 pub struct ConnectionForm {
-    page: Entity<BackupsPage>,
     connection: Entity<BackupConnection>,
     module: Module,
     start: BackupStorage,
     held: bool,
     renewing: bool,
+    ends: FormEnds,
     storage: Entity<StorageForm>,
     phrase: Entity<PhraseForm>,
     _observed: Vec<Subscription>,
@@ -59,11 +70,11 @@ pub struct ConnectionForm {
 
 impl ConnectionForm {
     pub fn new(
-        page: Entity<BackupsPage>,
         connection: Entity<BackupConnection>,
         module: Module,
         start: BackupStorage,
         held: bool,
+        ends: FormEnds,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -76,12 +87,12 @@ impl ConnectionForm {
         ];
 
         Self {
-            page,
             connection,
             module,
             start,
             held,
             renewing: false,
+            ends,
             storage,
             phrase,
             _observed: observed,
@@ -126,7 +137,7 @@ impl ConnectionForm {
             passphrase: asks.then(|| self.phrase.read(cx).passphrase(cx)),
         };
         let module = self.module.clone();
-        let page = self.page.clone();
+        let saved = self.ends.saved.clone();
         let handle = window.window_handle();
         let form = cx.entity().downgrade();
 
@@ -140,11 +151,7 @@ impl ConnectionForm {
                             .update(cx, |phrase, cx| phrase.clear(window, cx));
                     });
                 });
-                // Applied at once, secret key included, so nothing waits on an Apply from another tab.
-                page.update(cx, |page, cx| {
-                    page.editing = false;
-                    page.apply_held(cx);
-                });
+                saved(cx);
             });
         });
     }
@@ -175,18 +182,14 @@ impl Render for ConnectionForm {
             cx,
         );
         let guide = words.guide_url;
-        let page = self.page.clone();
-        let cancel = Button::new("backup-connection-cancel", words.connection_cancel)
-            .icon(IconName::Undo2)
-            .size(ButtonSize::Sm)
-            .variant(ButtonVariant::Discreet)
-            .on_click(move |_, _, cx| {
-                page.update(cx, |page, cx| {
-                    page.editing = false;
-                    cx.notify();
-                });
-            });
-        let save = Button::new("backup-connection-save", words.destination_save_and_apply)
+        let cancel = self.ends.cancel.clone().map(|cancel| {
+            Button::new("backup-connection-cancel", words.connection_cancel)
+                .icon(IconName::Undo2)
+                .size(ButtonSize::Sm)
+                .variant(ButtonVariant::Discreet)
+                .on_click(move |_, _, cx| cancel(cx))
+        });
+        let save = Button::new("backup-connection-save", self.ends.save_label)
             .icon(IconName::Save)
             .size(ButtonSize::Sm)
             .variant(ButtonVariant::Inverse)
@@ -223,7 +226,7 @@ impl Render for ConnectionForm {
                     .items_center()
                     .justify_end()
                     .gap_2()
-                    .child(cancel)
+                    .children(cancel)
                     .child(save),
             )
     }
@@ -298,22 +301,30 @@ pub fn destination(
         } else {
             server.clone()
         };
-        let (page_entity, connection_entity, module) =
-            (page.clone(), held.connection.clone(), module.clone());
+        let (saved_page, cancelled_page) = (page.clone(), page.clone());
+        let ends = FormEnds {
+            save_label: words.destination_save_and_apply,
+            // Applied at once, secret key included, so nothing waits on an Apply from another tab.
+            saved: Rc::new(move |cx| {
+                saved_page.update(cx, |page, cx| {
+                    page.editing = false;
+                    page.apply_held(cx);
+                });
+            }),
+            cancel: Some(Rc::new(move |cx| {
+                cancelled_page.update(cx, |page, cx| {
+                    page.editing = false;
+                    cx.notify();
+                });
+            })),
+        };
+        let (connection, module) = (held.connection.clone(), module.clone());
         let held_key = view.is_some();
         let form = window.use_keyed_state(
             format!("backup-connection-form-{}", held.server),
             cx,
             move |window, cx| {
-                ConnectionForm::new(
-                    page_entity,
-                    connection_entity,
-                    module,
-                    start,
-                    held_key,
-                    window,
-                    cx,
-                )
+                ConnectionForm::new(connection, module, start, held_key, ends, window, cx)
             },
         );
 

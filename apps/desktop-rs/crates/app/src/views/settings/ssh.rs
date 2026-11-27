@@ -271,6 +271,7 @@ mod tests {
             user: "dev".to_owned(),
             origin: Origin::App,
             slug: Some(slug.to_owned()),
+            key_path: None,
             grant: None,
         };
 

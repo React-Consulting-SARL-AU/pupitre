@@ -1,6 +1,6 @@
 use gpui::{
     AnyElement, App, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, prelude::FluentBuilder, relative,
+    Styled, Window, div, prelude::FluentBuilder, px, relative,
 };
 
 use crate::label::Label;
@@ -77,7 +77,12 @@ impl RenderOnce for Field {
                         .child(REQUIRED),
                 )
             })
-            .children(self.hint);
+            // The hint's target is taller than the name: held in a line of no height, it leaves the name's line
+            // as tall as a neighbour's without one, so controls side by side start level.
+            .children(
+                self.hint
+                    .map(|hint| div().flex().items_center().h(px(0.)).child(hint)),
+            );
 
         div()
             .flex()
@@ -173,5 +178,41 @@ mod tests {
         cx.run_until_parked();
 
         assert!(cx.debug_bounds(PROBLEM).is_some());
+    }
+
+    const PLAIN: &str = "plain-control";
+    const HINTED: &str = "hinted-control";
+
+    struct Pair;
+
+    impl Render for Pair {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .flex()
+                .items_start()
+                .gap_4()
+                .child(Field::new(
+                    "Host",
+                    div().debug_selector(|| PLAIN.into()).h(px(36.)),
+                ))
+                .child(
+                    Field::new("Port", div().debug_selector(|| HINTED.into()).h(px(36.))).hint(
+                        crate::popover::Hint::new(
+                            "port-hint",
+                            "About the port",
+                            "Where it listens.",
+                        ),
+                    ),
+                )
+        }
+    }
+
+    #[gpui::test]
+    fn a_field_with_a_hint_starts_level_with_its_neighbour(cx: &mut TestAppContext) {
+        let (_, cx) = crate::testing::rooted(cx, |_, _| Pair);
+        let plain = cx.debug_bounds(PLAIN).expect("drawn");
+        let hinted = cx.debug_bounds(HINTED).expect("drawn");
+
+        assert_eq!(plain.top(), hinted.top());
     }
 }

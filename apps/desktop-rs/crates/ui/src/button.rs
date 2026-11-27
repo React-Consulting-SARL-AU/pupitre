@@ -160,6 +160,7 @@ pub struct Button {
     loading: bool,
     disabled: bool,
     hint: Option<SharedString>,
+    accessible: Option<SharedString>,
     look: Look,
     on_click: Option<OnClick>,
 }
@@ -176,9 +177,16 @@ impl Button {
             loading: false,
             disabled: false,
             hint: None,
+            accessible: None,
             look: Look::Live,
             on_click: None,
         }
+    }
+
+    /// What assistive readers hear when the visible word leans on its row, as "Delete" for "Delete the backup of 12 May".
+    pub fn accessible(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessible = Some(label.into());
+        self
     }
 
     pub fn icon(mut self, icon: IconName) -> Self {
@@ -285,7 +293,7 @@ impl RenderOnce for Button {
         let base = gpui_base::Button::new(self.id.clone())
             .group(group.clone())
             .disabled(blocked)
-            .accessibility_label(self.label.clone())
+            .accessibility_label(self.accessible.unwrap_or_else(|| self.label.clone()))
             .min_w_0()
             .max_w_full()
             .gap(px(gap))

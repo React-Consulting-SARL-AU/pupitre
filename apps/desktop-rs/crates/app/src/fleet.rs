@@ -21,6 +21,9 @@ pub struct Organization {
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Grant {
+    /// The console's id of this server, noted when it was enrolled.
+    #[serde(default)]
+    pub id: Option<String>,
     #[serde(default)]
     pub organization: Option<Organization>,
 }
@@ -37,6 +40,9 @@ pub struct Server {
     /// The SSH name the reader chose (`ssh <slug>` in a terminal, an editor's remote host).
     #[serde(default)]
     pub slug: Option<String>,
+    /// The private key the app's ssh block names; none for a system host.
+    #[serde(default, rename = "keyPath")]
+    pub key_path: Option<PathBuf>,
     #[serde(default)]
     pub grant: Option<Grant>,
 }
@@ -79,6 +85,10 @@ impl Server {
             .organization
             .as_ref()
             .map(|organization| organization.name.as_str())
+    }
+
+    pub fn platform_id(&self) -> Option<&str> {
+        self.grant.as_ref()?.id.as_deref()
     }
 }
 
@@ -162,7 +172,10 @@ mod tests {
         assert_eq!(fleet.revision, 4);
         assert_eq!(fleet.active.as_deref(), Some("cmabc"));
         assert_eq!(fleet.servers[0].organization(), Some("Studio"));
+        assert_eq!(fleet.servers[0].platform_id(), Some("g"));
+        assert_eq!(fleet.servers[0].key_path, Some(PathBuf::from("/k")));
         assert_eq!(fleet.servers[1].origin, Origin::System);
+        assert_eq!(fleet.servers[1].key_path, None);
     }
 
     #[test]

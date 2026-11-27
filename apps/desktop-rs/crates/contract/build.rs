@@ -4,10 +4,11 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
-const SCHEMA: &str = "../../../agent/internal/contract/schema.json";
-const TIMEOUTS: &str = "../../../../packages/shared/src/agent-protocol/timeouts.ts";
-const PLANS: &str = "../../../../packages/shared/src/plans/index.ts";
-const BACKUP: &str = "../../../../packages/shared/src/backup/index.ts";
+/// The agent's exported contract (schema and fixtures), the one place to change when it moves.
+const AGENT_CONTRACT: &str = "../../../agent/internal/contract";
+
+/// The app's own contract tables, exported by `packages/shared` next to this workspace.
+const APP_CONTRACT: &str = "../../contract";
 
 const KEYWORDS: &[&str] = &[
     "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
@@ -582,142 +583,154 @@ fn generations(schema: &Value) -> String {
     out
 }
 
-// The per-command timeouts only exist in TypeScript; read them there until they are exported as data.
-fn timeouts(manifest: &std::path::Path) -> String {
-    let path = manifest.join(TIMEOUTS);
-    println!("cargo::rerun-if-changed={}", path.display());
+/// One Rust constant per contract value: a string, a whole number, a list of strings, or a map of names to numbers.
+fn constant(out: &mut String, name: &str, kind: &str, value: &Value) {
+    let missing = || -> ! { panic!("the contract has no value of the right kind for {name}") };
 
-    let text = std::fs::read_to_string(&path).expect("timeouts.ts is readable");
-    let mut constants = std::collections::BTreeMap::new();
-    let mut entries = Vec::new();
-
-    for line in text.lines() {
-        let line = line.trim().trim_end_matches(',');
-
-        let declaration = line
-            .strip_prefix("export const ")
-            .or_else(|| line.strip_prefix("const "));
-
-        if let Some(rest) = declaration {
-            let number = rest.split_once(" = ").and_then(|(name, value)| {
-                Some((name, value.replace('_', "").parse::<u64>().ok()?))
-            });
-            if let Some((name, number)) = number {
-                constants.insert(name.to_string(), number);
-            }
-            continue;
+    match kind {
+        "str" => {
+            let _ = writeln!(out, "pub const {name}: &str = {:?};", value.as_str().unwrap_or_else(|| missing()));
         }
-
-        let entry = line.split_once(": ").filter(|(command, constant)| {
-            !command.starts_with("//")
-                && constant.chars().all(|c| c.is_ascii_uppercase() || c == '_')
-        });
-        if let Some((command, constant)) = entry {
-            entries.push((command.trim_matches('"').to_string(), constant.to_string()));
+        "u32" | "u64" | "usize" => {
+            let _ = writeln!(out, "pub const {name}: {kind} = {};", value.as_u64().unwrap_or_else(|| missing()));
         }
+        "list" => {
+            let items: Vec<String> = value
+                .as_array()
+                .unwrap_or_else(|| missing())
+                .iter()
+                .map(|item| format!("{:?}", item.as_str().unwrap_or_else(|| missing())))
+                .collect();
+            let _ = writeln!(out, "pub const {name}: &[&str] = &[{}];", items.join(", "));
+        }
+        "numbers" => {
+            let pairs: Vec<String> = value
+                .as_object()
+                .unwrap_or_else(|| missing())
+                .iter()
+                .map(|(key, number)| format!("({key:?}, {})", number.as_u64().unwrap_or_else(|| missing())))
+                .collect();
+            let _ = writeln!(out, "pub const {name}: &[(&str, u64)] = &[{}];", pairs.join(", "));
+        }
+        _ => panic!("unknown constant kind {kind}"),
     }
-
-    let default = constants["DEFAULT_TIMEOUT_MS"];
-    let mut out = format!(
-        "pub const DEFAULT_TIMEOUT_MS: u64 = {default};\npub const COMMAND_TIMEOUTS_MS: &[(&str, u64)] = &[\n"
-    );
-    for (command, constant) in entries {
-        let _ = writeln!(out, "    ({command:?}, {}),", constants[&constant]);
-    }
-    out.push_str("];\n");
-
-    out
 }
 
-/// `BACKUP_KDF` and `BACKUP_CONTAINER` only exist in TypeScript too: each `key: value` line becomes a constant.
-fn backup_constants(manifest: &std::path::Path) -> String {
-    let path = manifest.join(BACKUP);
-    println!("cargo::rerun-if-changed={}", path.display());
+/// The tables of the app contract (`app.json`) and the constants `schema.json` carries beside its definitions.
+const TABLES: &[(&str, &str, &str, &str)] = &[
+    ("app", "DEFAULT_TIMEOUT_MS", "u64", "/$defs/CommandTimeouts/const/default_ms"),
+    ("app", "COMMAND_TIMEOUTS_MS", "numbers", "/$defs/CommandTimeouts/const/commands"),
+    ("app", "FOLLOW_COMMANDS", "list", "/$defs/Channels/const/follow"),
+    ("app", "WORK_COMMANDS", "list", "/$defs/Channels/const/work"),
+    ("app", "WORK_ABOVE_MS", "u64", "/$defs/Channels/const/work_above_ms"),
+    ("app", "RESUMABLE_COMMANDS", "list", "/$defs/Channels/const/resumable"),
+    ("app", "CREDENTIAL_COMMANDS", "list", "/$defs/Channels/const/credential"),
+    ("app", "CONNECTION_KINDS", "list", "/$defs/ConnectionKinds/const"),
+    ("app", "ORIGIN_APP", "str", "/$defs/Platform/const/origins/app"),
+    ("app", "ORIGIN_DOWNLOADS", "str", "/$defs/Platform/const/origins/downloads"),
+    ("app", "ORIGIN_DEV_TUNNEL", "str", "/$defs/Platform/const/origins/dev_tunnel"),
+    ("app", "ORIGIN_DEV_CONSOLE", "str", "/$defs/Platform/const/origins/dev_console"),
+    ("app", "PLATFORM_API_PATH", "str", "/$defs/Platform/const/api_path"),
+    ("app", "SUPPORT_CONTACT", "str", "/$defs/Platform/const/support_contact"),
+    ("app", "DESKTOP_CLIENT_ID", "str", "/$defs/Platform/const/desktop_client_id"),
+    ("app", "FREE_SERVERS", "u32", "/$defs/Platform/const/free_servers"),
+    ("app", "RELEASE_PUBLIC_KEY", "str", "/$defs/Releases/const/public_key"),
+    ("app", "SEMVER_PATTERN", "str", "/$defs/Releases/const/semver_pattern"),
+    ("app", "RELEASE_CHANNELS", "list", "/$defs/Releases/const/channels"),
+    ("app", "RELEASE_SYSTEMS", "list", "/$defs/Releases/const/systems"),
+    ("app", "RELEASE_ARCHITECTURES", "list", "/$defs/Releases/const/architectures"),
+    ("app", "UPDATE_FORMATS", "list", "/$defs/Releases/const/update_formats"),
+    ("app", "UPDATE_MANIFEST", "str", "/$defs/Releases/const/update_manifest"),
+    ("schema", "BACKUP_KDF_ALG", "str", "/$defs/Backup/const/kdf/alg"),
+    ("schema", "BACKUP_KDF_ITERATIONS", "u64", "/$defs/Backup/const/kdf/iterations"),
+    ("schema", "BACKUP_KDF_SALT_BYTES", "u64", "/$defs/Backup/const/kdf/saltBytes"),
+    ("schema", "BACKUP_KDF_KEY_BYTES", "u64", "/$defs/Backup/const/kdf/keyBytes"),
+    ("schema", "BACKUP_MAGIC", "str", "/$defs/Backup/const/container/magic"),
+    ("schema", "BACKUP_HEADER_BYTES", "u64", "/$defs/Backup/const/container/headerBytes"),
+    ("schema", "BACKUP_CHUNK_BYTES", "u64", "/$defs/Backup/const/container/chunkBytes"),
+    ("schema", "BACKUP_MIN_CHUNK_BYTES", "u64", "/$defs/Backup/const/container/minChunkBytes"),
+    ("schema", "BACKUP_MAX_CHUNK_BYTES", "u64", "/$defs/Backup/const/container/maxChunkBytes"),
+    ("schema", "BACKUP_TAG_BYTES", "u64", "/$defs/Backup/const/container/tagBytes"),
+    ("schema", "BACKUP_INFO", "str", "/$defs/Backup/const/container/info"),
+    ("schema", "BACKUP_NAME_MAX", "usize", "/$defs/Backup/const/name_max"),
+    ("schema", "BACKUP_NAME_PATTERN", "str", "/$defs/Backup/const/name_pattern"),
+    ("schema", "KEY_APPROVAL_KEY_PATTERN", "str", "/$defs/KeyApprovalRules/const/key_pattern"),
+    ("schema", "KEY_APPROVAL_FINGERPRINT_PATTERN", "str", "/$defs/KeyApprovalRules/const/fingerprint_pattern"),
+    ("schema", "KEY_APPROVAL_SERVER_ID_PATTERN", "str", "/$defs/KeyApprovalRules/const/server_id_pattern"),
+    ("schema", "KEY_APPROVAL_USER_ID_PATTERN", "str", "/$defs/KeyApproval/properties/user_id/pattern"),
+    ("schema", "KEY_APPROVAL_ISSUED_AT_PATTERN", "str", "/$defs/KeyApproval/properties/issued_at/pattern"),
+    ("schema", "KEY_APPROVAL_SIGNATURE_PATTERN", "str", "/$defs/KeyApproval/properties/signature/pattern"),
+    ("schema", "KEY_APPROVAL_KEY_MAX", "usize", "/$defs/KeyApproval/properties/public_key/maxLength"),
+    ("schema", "KEY_APPROVAL_SIGNATURE_MAX", "usize", "/$defs/KeyApproval/properties/signature/maxLength"),
+];
 
-    let text = std::fs::read_to_string(&path).expect("backup/index.ts is readable");
+fn tables(app: &Value, schema: &Value) -> String {
     let mut out = String::new();
 
-    for (object, prefix) in [("BACKUP_KDF", "BACKUP_KDF"), ("BACKUP_CONTAINER", "BACKUP")] {
-        let start = text
-            .find(&format!("export const {object} = {{"))
-            .expect("backup/index.ts declares its constants");
-        let body = &text[start..];
-        let body = &body[..body.find('}').expect("the object closes")];
+    for (source, name, kind, pointer) in TABLES {
+        let root = if *source == "app" { app } else { schema };
+        let value = root
+            .pointer(pointer)
+            .unwrap_or_else(|| panic!("{source} has no {pointer}"));
 
-        for line in body.lines().skip(1) {
-            let Some((key, value)) = line.trim().trim_end_matches(',').split_once(": ") else {
-                continue;
-            };
-            let name = format!("{prefix}_{}", screaming(key));
-
-            if let Ok(number) = value.replace('_', "").parse::<u64>() {
-                let _ = writeln!(out, "pub const {name}: u64 = {number};");
-            } else if let Ok(text) = serde_json::from_str::<String>(value) {
-                let _ = writeln!(out, "pub const {name}: &str = {text:?};");
-            }
-        }
+        constant(&mut out, name, kind, value);
     }
 
-    // The name a person gives a backup: its bound and the expression it must match.
-    for name in ["BACKUP_NAME_MAX", "BACKUP_NAME_PATTERN"] {
-        let start = text
-            .find(&format!("export const {name} ="))
-            .expect("backup/index.ts names the backup name rules");
-        let value = text[start..]
-            .split_once('=')
-            .map(|(_, rest)| rest.trim_start())
-            .and_then(|rest| rest.lines().next())
-            .unwrap_or_default()
-            .trim();
-
-        if let Ok(number) = value.replace('_', "").parse::<u64>() {
-            let _ = writeln!(out, "pub const {name}: usize = {number};");
-        } else {
-            let pattern: String =
-                serde_json::from_str(value).expect("the name pattern is a string");
-            let _ = writeln!(out, "pub const {name}: &str = {pattern:?};");
-        }
-    }
-
+    out.push_str(&escalations(app));
     out
 }
 
-fn screaming(camel: &str) -> String {
-    let mut out = String::new();
+/// A limited command turns privileged when what it sends unprotects (`unprotects`: where to look) or sets a flag.
+fn escalations(app: &Value) -> String {
+    let table = app
+        .pointer("/$defs/PrivilegeEscalations/const")
+        .and_then(Value::as_object)
+        .expect("app.json has PrivilegeEscalations");
+    let mut unprotects = Vec::new();
+    let mut flags = Vec::new();
 
-    for character in camel.chars() {
-        if character.is_ascii_uppercase() {
-            out.push('_');
+    for (command, rule) in table {
+        let path = |key: &str| {
+            rule.get(key).and_then(Value::as_array).map(|parts| {
+                parts
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(|part| format!("{part:?}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+        };
+
+        if let Some(path) = path("unprotects") {
+            unprotects.push(format!("({command:?}, &[{path}])"));
         }
-        out.push(character.to_ascii_uppercase());
+        if let Some(path) = path("flag") {
+            flags.push(format!("({command:?}, &[{path}])"));
+        }
     }
 
-    out
+    format!(
+        "pub const PRIVILEGE_UNPROTECTS: &[(&str, &[&str])] = &[{}];\npub const PRIVILEGE_FLAGS: &[(&str, &[&str])] = &[{}];\n",
+        unprotects.join(", "),
+        flags.join(", ")
+    )
 }
 
-// The free servers per organization only exist in TypeScript too.
-fn free_servers(manifest: &std::path::Path) -> String {
-    let path = manifest.join(PLANS);
-    println!("cargo::rerun-if-changed={}", path.display());
-
-    let text = std::fs::read_to_string(&path).expect("plans/index.ts is readable");
-    let count = text
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("export const FREE_SERVERS = "))
-        .and_then(|value| value.trim().parse::<u32>().ok())
-        .expect("plans/index.ts names FREE_SERVERS");
-
-    format!("pub const FREE_SERVERS: u32 = {count};\n")
-}
 
 fn main() {
     let manifest =
         PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
-    let path = manifest.join(SCHEMA);
-    println!("cargo::rerun-if-changed={}", path.display());
+    let agent_contract = manifest.join(AGENT_CONTRACT);
+    let app_contract = manifest.join(APP_CONTRACT);
 
-    let text = std::fs::read_to_string(&path).expect("schema.json is readable");
-    let schema: Value = serde_json::from_str(&text).expect("schema.json is JSON");
+    let read = |path: PathBuf| -> Value {
+        println!("cargo::rerun-if-changed={}", path.display());
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{} unreadable: {error}", path.display()));
+        serde_json::from_str(&text).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+    };
+    let schema = read(agent_contract.join("schema.json"));
+    let app = read(app_contract.join("app.json"));
     let definitions = schema["$defs"].as_object().expect("schema.json has $defs");
 
     let mut generator = Generator {
@@ -789,9 +802,15 @@ fn main() {
     generator.out.push_str(&formats);
     generator.out.push_str(&command_lists(definitions));
     generator.out.push_str(&generations(&schema));
-    generator.out.push_str(&timeouts(&manifest));
-    generator.out.push_str(&free_servers(&manifest));
-    generator.out.push_str(&backup_constants(&manifest));
+    generator.out.push_str(&tables(&app, &schema));
+
+    // Tests in every crate read the fixtures beside each contract through these, never through a path of their own.
+    let _ = writeln!(
+        generator.out,
+        "pub const AGENT_CONTRACT_DIR: &str = {:?};\npub const APP_CONTRACT_DIR: &str = {:?};",
+        agent_contract.display().to_string(),
+        app_contract.display().to_string()
+    );
 
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR"));
     std::fs::write(out.join("schema.rs"), generator.out).expect("OUT_DIR is writable");

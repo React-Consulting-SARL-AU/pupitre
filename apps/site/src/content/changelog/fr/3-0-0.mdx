@@ -1,0 +1,32 @@
+---
+title: Pupitre 3, une app native et un nouvel agent
+description: L'app et l'agent du serveur sont réécrits en Rust. Installez Pupitre 3 par-dessus Pupitre 2 ; il reprend vos clés, vos serveurs et vos réglages, et vos serveurs mettent leur agent à jour comme d'habitude.
+locale: fr
+version: 3.0.0
+channel: stable
+date: 2026-11-27
+order: 34
+---
+
+Pupitre 3 remplace l'app et l'agent par des programmes natifs écrits en Rust. Les écrans, les mots et ce que fait chaque geste restent les mêmes.
+
+## Passer de Pupitre 2 à Pupitre 3
+
+- **Pupitre 2 ne se met pas à jour vers Pupitre 3.** Téléchargez Pupitre 3 sur pupitre.studio et installez-le comme la première fois : sur macOS, glissez-le dans Applications par-dessus Pupitre 2 ; sur Linux, le `.deb` remplace l'ancien paquet, et l'AppImage est un nouveau fichier.
+- **Vos clés et vos réglages vous suivent.** À son premier lancement, Pupitre 3 liste ce qu'il a trouvé dans Pupitre 2 — serveurs, clés SSH et empreintes d'hôtes, connexions, clés d'accès, ports gardés, préférences — et ne le reprend que si vous acceptez. Le système peut demander une fois le mot de passe du trousseau : c'est la clé avec laquelle Pupitre 2 scellait ses secrets. Vous pouvez aussi commencer sans, et les importer plus tard depuis les réglages.
+- **Les fichiers de Pupitre 2 restent tels quels.** Si vous revenez à Pupitre 2, il retrouve tout comme il l'avait laissé.
+
+## L'app
+
+- **Native sur les trois systèmes.** Une seule app pour les Mac Apple Silicon et Intel, un installateur pour Windows, une AppImage et un `.deb` pour Linux.
+- **Mises à jour.** L'app cherche une nouvelle version au démarrage puis toutes les quatre heures, et n'installe qu'un fichier dont la clé de publication répond. Sur macOS et Linux, une version qui n'ouvre pas sa fenêtre est remplacée par la précédente au lancement suivant.
+
+## L'agent
+
+- **Un nouvel agent sur vos serveurs.** L'app propose de mettre à jour l'agent de chaque serveur, comme pour toute version. La mise à jour ne réinstalle rien et ne change aucune configuration : projets, services et fichiers restent en place.
+- **Gradle et les autres démons sont comptés.** Un processus qu'un projet lance et qui quitte sa fenêtre — un démon Gradle et la JVM qu'il fait tourner — compte désormais dans la mémoire et les ports du projet, et l'arrêt du projet l'arrête aussi. Celui que vous lancez à la main depuis un terminal n'est pas touché.
+
+## Limites connues
+
+- Sur Windows, l'installateur n'est pas encore signé : SmartScreen peut demander une confirmation au premier lancement.
+- Sur Linux sous KDE, les secrets que Pupitre 2 gardait dans KWallet ne sont pas importés : saisissez-les à nouveau dans Pupitre 3.

@@ -19,30 +19,26 @@ const KEY_APPROVAL_HEADER: &str = "pupitre-key-approval-v1";
 
 const SIGN_TIMEOUT: Duration = Duration::from_secs(15);
 
-const APPROVED_KEY_MAX: usize = 512;
-
-const SIGNATURE_MAX: usize = 2048;
+use contract::schema::{
+    KEY_APPROVAL_FINGERPRINT_PATTERN, KEY_APPROVAL_ISSUED_AT_PATTERN, KEY_APPROVAL_KEY_MAX,
+    KEY_APPROVAL_KEY_PATTERN, KEY_APPROVAL_SERVER_ID_PATTERN, KEY_APPROVAL_SIGNATURE_MAX,
+    KEY_APPROVAL_SIGNATURE_PATTERN, KEY_APPROVAL_USER_ID_PATTERN,
+};
 
 fn pattern(text: &str) -> Option<Regex> {
     Regex::new(text).ok()
 }
 
-static SERVER_ID: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    pattern(r"^(?:c[a-z0-9]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$")
-});
-static USER_ID: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(r"^[A-Za-z0-9_-]{1,64}$"));
-static APPROVED_KEY: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    pattern(r"^(?:ssh-ed25519|ecdsa-sha2-nistp(?:256|384|521)) [A-Za-z0-9+/]+={0,2}$")
-});
+static SERVER_ID: LazyLock<Option<Regex>> =
+    LazyLock::new(|| pattern(KEY_APPROVAL_SERVER_ID_PATTERN));
+static USER_ID: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(KEY_APPROVAL_USER_ID_PATTERN));
+static APPROVED_KEY: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(KEY_APPROVAL_KEY_PATTERN));
 static FINGERPRINT: LazyLock<Option<Regex>> =
-    LazyLock::new(|| pattern(r"^SHA256:[A-Za-z0-9+/]{43}$"));
+    LazyLock::new(|| pattern(KEY_APPROVAL_FINGERPRINT_PATTERN));
 static ISSUED_AT: LazyLock<Option<Regex>> =
-    LazyLock::new(|| pattern(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$"));
-static SIGNATURE: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    pattern(
-        r"^-----BEGIN SSH SIGNATURE-----\n(?:[A-Za-z0-9+/=]{1,76}\n)+-----END SSH SIGNATURE-----\n?$",
-    )
-});
+    LazyLock::new(|| pattern(KEY_APPROVAL_ISSUED_AT_PATTERN));
+static SIGNATURE: LazyLock<Option<Regex>> =
+    LazyLock::new(|| pattern(KEY_APPROVAL_SIGNATURE_PATTERN));
 
 fn fits(regex: &LazyLock<Option<Regex>>, text: &str) -> bool {
     regex.as_ref().is_some_and(|regex| regex.is_match(text))
@@ -71,7 +67,7 @@ pub fn issued_at_of(millis: i64) -> String {
 }
 
 pub fn is_approved_key(line: &str) -> bool {
-    line.len() <= APPROVED_KEY_MAX && fits(&APPROVED_KEY, line)
+    line.len() <= KEY_APPROVAL_KEY_MAX && fits(&APPROVED_KEY, line)
 }
 
 pub fn public_key_fingerprint(line: &str) -> Option<String> {
@@ -91,7 +87,7 @@ pub fn submission_fits(submission: &KeyApprovalSubmission) -> bool {
         && fits(&USER_ID, &submission.user_id)
         && fits(&ISSUED_AT, &submission.issued_at)
         && fits(&FINGERPRINT, &submission.signer)
-        && submission.signature.len() <= SIGNATURE_MAX
+        && submission.signature.len() <= KEY_APPROVAL_SIGNATURE_MAX
         && fits(&SIGNATURE, &submission.signature)
         && !submission.device_id.is_empty()
 }

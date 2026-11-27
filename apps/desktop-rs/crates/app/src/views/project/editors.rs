@@ -239,6 +239,7 @@ mod tests {
             user: "dev".into(),
             origin,
             slug: Some("atelier".into()),
+            key_path: None,
             grant: None,
         }
     }

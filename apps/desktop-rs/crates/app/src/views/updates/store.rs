@@ -1,5 +1,6 @@
+use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use agent_client::AgentClient;
@@ -7,15 +8,16 @@ use agent_client::agent_binary::CarriedRelease;
 use agent_client::probe::ProbeFailure;
 use contract::Event;
 use contract::compat::Compatibility;
-use contract::schema::{AgentMigrateResult, ConfigState, InstallResult};
+use contract::schema::{AgentMigrateResult, ConfigState, InstallResult, ProbeResult};
 use futures::FutureExt;
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use futures::future::LocalBoxFuture;
-use gpui::{App, AppContext, Context, Entity, Global, Subscription, Task};
+use gpui::{App, AppContext, BackgroundExecutor, Context, Entity, Global, Subscription, Task};
 use platform::{
-    AgentUpdateDeps, AgentUpdateState, AgentUpgradeOutcome, UpdateError, VersionOrder,
-    owes_migration, read_agent_update, run_agent_upgrade, run_migrate, run_module_upgrade,
+    AgentUpdateDeps, AgentUpdateState, AgentUpgradeOutcome, LatestAgentRelease, UpdateError,
+    VersionOrder, owes_migration, read_agent_update, run_agent_upgrade, run_migrate,
+    run_module_upgrade,
 };
 
 use crate::runtime::{Runtime, Source};
@@ -25,6 +27,7 @@ use crate::views::install::progress::{ModuleProgress, pending, record, step_of};
 
 const AI_PREFIX: &str = "ai.";
 const BEAT: Duration = Duration::from_secs(15);
+const RELEASE_FRESH: Duration = Duration::from_secs(600);
 const DEMO_OFFER: &str = "2.8.0";
 const DEMO_NOTE: &str = "Port spans follow a project's processes across restarts.";
 const DEMO_SIGNATURE: &str = "demo";
@@ -58,12 +61,61 @@ pub trait UpdateRun {
 }
 
 pub type Carried = Arc<dyn Fn(&str) -> Option<CarriedRelease> + Send + Sync>;
+/// The shell probe of a server, blocking: run off the interface thread.
+pub type Probe = Arc<dyn Fn(&str) -> Result<ProbeResult, ProbeFailure> + Send + Sync>;
+/// The platform's latest release for an architecture, blocking: run off the interface thread.
+pub type Published = Arc<dyn Fn(&str) -> Option<LatestAgentRelease> + Send + Sync>;
+
+/// The platform's releases as last fetched: a read never waits on the network, the next beat sees the answer.
+pub struct Releases {
+    fetch: Published,
+    held: Arc<Mutex<HashMap<String, (Instant, Option<LatestAgentRelease>)>>>,
+    executor: BackgroundExecutor,
+}
+
+impl Releases {
+    pub fn new(fetch: Published, executor: BackgroundExecutor) -> Self {
+        Self {
+            fetch,
+            held: Arc::default(),
+            executor,
+        }
+    }
+
+    pub fn known(&self, arch: &str) -> Option<LatestAgentRelease> {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let entry = held.get(arch);
+        let known = entry.and_then(|(_, release)| release.clone());
+
+        if entry.is_none_or(|(at, _)| at.elapsed() > RELEASE_FRESH) {
+            held.insert(arch.to_owned(), (Instant::now(), known.clone()));
+
+            let (fetch, shared, arch) = (self.fetch.clone(), self.held.clone(), arch.to_owned());
+
+            self.executor
+                .spawn(async move {
+                    let release = fetch(&arch);
+
+                    shared
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(arch, (Instant::now(), release));
+                })
+                .detach();
+        }
+
+        known
+    }
+}
 
 /// `platform::agent_update` over the run's agent client.
 pub struct ClientRun {
     pub client: Arc<AgentClient>,
     /// The agent this app carries, by architecture.
     pub carried: Carried,
+    pub probe: Probe,
+    pub releases: Arc<Releases>,
+    pub executor: BackgroundExecutor,
     pub app_version: &'static str,
 }
 
@@ -80,8 +132,22 @@ fn demo_release(arch: &str) -> Option<CarriedRelease> {
     })
 }
 
-fn no_probe(_: &str) -> Result<contract::schema::ProbeResult, ProbeFailure> {
+fn no_probe(_: &str) -> Result<ProbeResult, ProbeFailure> {
     Err(ProbeFailure::Unreadable)
+}
+
+impl ClientRun {
+    /// The run's client with nothing probed or published: the demo's, or a run nobody provided.
+    pub fn bare(client: Arc<AgentClient>, carried: Carried, executor: BackgroundExecutor) -> Self {
+        Self {
+            client,
+            carried,
+            probe: Arc::new(no_probe),
+            releases: Arc::new(Releases::new(Arc::new(|_| None), executor.clone())),
+            executor,
+            app_version: env!("CARGO_PKG_VERSION"),
+        }
+    }
 }
 
 impl UpdateRun for ClientRun {
@@ -89,16 +155,21 @@ impl UpdateRun for ClientRun {
         &self,
         server: String,
     ) -> LocalBoxFuture<'static, Result<AgentUpdateState, UpdateError>> {
-        let (client, carried, version) =
-            (self.client.clone(), self.carried.clone(), self.app_version);
+        let (client, carried, releases, version) = (
+            self.client.clone(),
+            self.carried.clone(),
+            self.releases.clone(),
+            self.app_version,
+        );
 
         async move {
             let carried = |arch: &str| carried(arch);
+            let published = |arch: &str| releases.known(arch);
             let deps = AgentUpdateDeps {
                 client: client.as_ref(),
                 probe: &no_probe,
                 carried: &carried,
-                published: &|_| None,
+                published: &published,
                 declared: &|_| Ok(Vec::new()),
                 app_version: version,
             };
@@ -108,21 +179,36 @@ impl UpdateRun for ClientRun {
         .boxed_local()
     }
 
+    /// A server whose agent never answered this run is probed first, off the interface thread, in case it is needed.
     fn upgrade(
         &self,
         server: String,
         events: UnboundedSender<Event>,
     ) -> LocalBoxFuture<'static, Result<AgentUpgradeOutcome, UpdateError>> {
-        let (client, carried, version) =
-            (self.client.clone(), self.carried.clone(), self.app_version);
+        let (client, carried, releases, version) = (
+            self.client.clone(),
+            self.carried.clone(),
+            self.releases.clone(),
+            self.app_version,
+        );
+        let (probe, executor) = (self.probe.clone(), self.executor.clone());
 
         async move {
+            let probed = if client.session(&server).is_none() {
+                let server = server.clone();
+
+                executor.spawn(async move { probe(&server) }).await
+            } else {
+                Err(ProbeFailure::Unreadable)
+            };
+            let probe = move |_: &str| probed.clone();
             let carried = |arch: &str| carried(arch);
+            let published = |arch: &str| releases.known(arch);
             let deps = AgentUpdateDeps {
                 client: client.as_ref(),
-                probe: &no_probe,
+                probe: &probe,
                 carried: &carried,
-                published: &|_| None,
+                published: &published,
                 declared: &|_| Ok(Vec::new()),
                 app_version: version,
             };
@@ -153,17 +239,22 @@ impl UpdateRun for ClientRun {
         declared: Vec<String>,
         events: UnboundedSender<Event>,
     ) -> LocalBoxFuture<'static, Result<InstallResult, UpdateError>> {
-        let (client, carried, version) =
-            (self.client.clone(), self.carried.clone(), self.app_version);
+        let (client, carried, releases, version) = (
+            self.client.clone(),
+            self.carried.clone(),
+            self.releases.clone(),
+            self.app_version,
+        );
 
         async move {
             let carried = |arch: &str| carried(arch);
+            let published = |arch: &str| releases.known(arch);
             let declared = move |_: &str| Ok(declared.clone());
             let deps = AgentUpdateDeps {
                 client: client.as_ref(),
                 probe: &no_probe,
                 carried: &carried,
-                published: &|_| None,
+                published: &published,
                 declared: &declared,
                 app_version: version,
             };
@@ -260,15 +351,17 @@ impl AgentUpdate {
         let demo = Runtime::get(cx).source == Source::Demo;
         let run = cx.try_global::<Provided>().map_or_else(
             || {
-                Rc::new(ClientRun {
-                    client: Runtime::client(cx),
-                    carried: if demo {
-                        Arc::new(demo_release)
-                    } else {
-                        Arc::new(|_| None)
-                    },
-                    app_version: env!("CARGO_PKG_VERSION"),
-                }) as Rc<dyn UpdateRun>
+                let carried: Carried = if demo {
+                    Arc::new(demo_release)
+                } else {
+                    Arc::new(|_| None)
+                };
+
+                Rc::new(ClientRun::bare(
+                    Runtime::client(cx),
+                    carried,
+                    cx.background_executor().clone(),
+                )) as Rc<dyn UpdateRun>
             },
             |provided| provided.0.clone(),
         );

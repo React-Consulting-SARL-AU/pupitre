@@ -139,6 +139,14 @@ impl Services {
 | a journal for `ui::JournalPane` | `journal::JournalBuffer` + `journal::pane_rows(buffer, strings, locale)` | addresses become links, Pupitre's marks become rules |
 | demo events | `demo::events::{steps, file, line, pause}` on `demo.events` | a server added in `--demo` answers as a fresh machine (`fresh_recording`) |
 
+## Checks, packaging, release
+
+- **Through bun, like the other workspaces**: `bun --cwd=apps/desktop-rs run lint` (`cargo fmt --all --check`, then `cargo clippy --locked --workspace --all-targets -- -D warnings`), `test` (`cargo test --locked --workspace`), `build` (the release binary). `lint:fix` formats the whole workspace: never while other lots are at work.
+- **CI** builds and tests this workspace on macOS (with clippy), Ubuntu 22.04 and Windows Server 2025: its Linux and Windows code is compiled nowhere else. A `cfg(windows)` or `cfg(target_os = "linux")` branch is written for that job to read.
+- **The version** is `[workspace.package] version` in `Cargo.toml`, which the release writes; every crate reads it as `CARGO_PKG_VERSION`, `hello` included.
+- **Packaging**: `packaging/macos/package.sh` (universal `.app`, `.app.tar.gz`, `.dmg`; signed and notarized only when handed `APPLE_*`), `packaging/linux/package.sh` (AppImage, `.deb`; `APPIMAGETOOL`), `packaging/windows/package.ps1` (Inno Setup; Trusted Signing when handed `AZURE_SIGNING_*`). They read `PUPITRE_RELEASE_VERSION`, `PUPITRE_PACKAGE_DIR` and `CARGO_TARGET_DIR`; the build reads `PUPITRE_DOWNLOADS_URL`, `PUPITRE_UPDATE_CHANNEL`, `PUPITRE_RELEASE_PUBLIC_KEY`. `bun --cwd=apps/desktop-rs run package:macos` gives an unsigned bundle on a Mac.
+- **The contract beside the app**: `contract/app.json` and `contract/release-manifest.fixtures.json` are written by `bun run contracts:export` from `packages/shared`: the update feed's schema, its fixtures (signed with the `[7; 32]` seed the updater's tests use), and the tables `build.rs` files still parse out of TypeScript. Never edit them by hand.
+
 ## Tests
 
 - **Never `run_until_parked`, never an unbounded run**: settle with `testing::settle(&cx.executor())`, which fails a test whose tasks reschedule themselves instead of spinning a core, and run suites under a wall-clock limit (`timeout 300 <test binary>`).

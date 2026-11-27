@@ -13,6 +13,25 @@ pub fn plate_of(size: f32) -> f32 {
     (size * 1.5).round()
 }
 
+/// A module's logo alone, in its colours or in `ink` when the design draws it monochrome; none when the module has no logo.
+pub(crate) fn logo_mark(module: &str, size: f32, ink: gpui::Hsla) -> Option<gpui::AnyElement> {
+    logo(module).map(|(_, mono)| {
+        if mono {
+            svg()
+                .path(logo_path(module))
+                .size(px(size))
+                .flex_none()
+                .text_color(ink)
+                .into_any_element()
+        } else {
+            img(logo_path(module))
+                .size(px(size))
+                .flex_none()
+                .into_any_element()
+        }
+    })
+}
+
 /// A catalogue module's logo on its plate, in its colours or in ink; a box when the module has none.
 #[derive(IntoElement)]
 pub struct ServiceLogo {
@@ -44,24 +63,17 @@ impl RenderOnce for ServiceLogo {
         let colors = cx.theme().colors;
         let plate = px(plate_of(self.size));
         let size = px(self.size);
-        let found = self
+        let mark = self
             .module
             .as_deref()
-            .and_then(|module| logo(module).map(|(_, mono)| (logo_path(module), mono)));
-
-        let mark = match found {
-            Some((path, true)) => svg()
-                .path(path)
-                .size(size)
-                .text_color(colors.ink)
-                .into_any_element(),
-            Some((path, false)) => img(path).size(size).into_any_element(),
-            None => svg()
-                .path(self.fallback.path())
-                .size(size * 0.7)
-                .text_color(colors.ink_3)
-                .into_any_element(),
-        };
+            .and_then(|module| logo_mark(module, self.size, colors.ink))
+            .unwrap_or_else(|| {
+                svg()
+                    .path(self.fallback.path())
+                    .size(size * 0.7)
+                    .text_color(colors.ink_3)
+                    .into_any_element()
+            });
 
         div()
             .id(SharedString::from(format!("logo-{}", self.name)))

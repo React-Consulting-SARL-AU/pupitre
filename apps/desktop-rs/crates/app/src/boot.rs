@@ -21,12 +21,15 @@ use crate::runtime::delivery;
 use crate::runtime::folder::{app_data, fleet_of, import_offer, open_servers, own_folder};
 use crate::runtime::secrets::Secrets;
 use crate::runtime::sudo::SudoPasswords;
+use crate::runtime::updates::provide_updates;
 use crate::runtime::{Runtime, Source, platform_address};
 use crate::stores::appearance::Appearance;
 use crate::stores::channels::wire;
 use crate::stores::navigation::Navigation;
 use crate::stores::servers::Servers;
 use crate::stores::{self, Boot};
+use crate::views::backups::restore_flow::provide_restores;
+use crate::views::connections;
 use crate::views::import::{ImportScreen, Imported};
 use crate::views::servers::{ListChanged, ServersArea};
 use crate::views::shell::Shell;
@@ -314,9 +317,12 @@ fn shell(plan: Plan, window: &mut Window, cx: &mut App) -> Entity<Shell> {
     );
 
     follow_the_servers_area(cx);
+    connections::provide(cx);
+    provide_restores(cx);
 
     if plan.source != Source::Demo {
         delivery::install(cx);
+        provide_updates(cx);
     }
 
     let shell = cx.new(Shell::new);

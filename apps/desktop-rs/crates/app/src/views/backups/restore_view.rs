@@ -3,18 +3,13 @@
 use std::time::Instant;
 
 use contract::schema::BackupRestoreDataResult;
-use gpui::{AnyElement, App, FontWeight, IntoElement, ParentElement, Styled, div};
-use ui::{
-    ActiveTheme, Callout, CalloutTone, Fact, FactList, Inset, Panel, ServiceLogo, StatusDot,
-    TypeExt,
-};
+use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div};
+use ui::{ActiveTheme, Callout, CalloutTone, Fact, FactList, Inset, Panel, TypeExt};
 
 use crate::i18n::{locale, t};
+use crate::views::install::module_row::module_row;
 use crate::views::install::progress::ModuleProgress;
-use crate::views::install::status::{Wording, module_look, module_said};
-use crate::views::install::step_row::step_row;
-
-const LOGO: f32 = 20.;
+use crate::views::install::status::Wording;
 
 /// Electron's `InstallProgress`: one row per module and its steps, read as a backup, a restore or an install.
 pub fn progress(
@@ -24,58 +19,14 @@ pub fn progress(
     cx: &App,
 ) -> AnyElement {
     let now = Instant::now();
-    let colors = cx.theme().colors;
-    let words = &t(cx).install;
 
     Panel::new()
         .list()
-        .children(modules.iter().map(|module| {
-            let name = name_of(&module.id);
-            let (shape, tone) = module_look(module.status);
-
-            div()
-                .flex()
-                .gap_3()
-                .px_4()
-                .py_3()
-                .child(ServiceLogo::new(Some(&module.id), name.clone(), LOGO))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(StatusDot::new(shape, tone).size(10.))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .truncate()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(colors.ink)
-                                        .child(name),
-                                )
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .text_small()
-                                        .text_color(colors.ink_3)
-                                        .child(module_said(words, module.status, wording)),
-                                ),
-                        )
-                        .children(
-                            module
-                                .steps
-                                .iter()
-                                .map(|step| step_row(step, true, now, cx)),
-                        ),
-                )
-        }))
+        .children(
+            modules
+                .iter()
+                .map(|module| module_row(module, &name_of(&module.id), wording, now, cx)),
+        )
         .into_any_element()
 }
 

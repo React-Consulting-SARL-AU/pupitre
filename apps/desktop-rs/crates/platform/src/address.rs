@@ -1,4 +1,7 @@
-pub const PLATFORM_API_PATH: &str = "/api/v1";
+use contract::schema::{ORIGIN_APP, ORIGIN_DEV_CONSOLE, ORIGIN_DEV_TUNNEL};
+
+/// The address the refusals name, from the app contract.
+pub use contract::schema::{PLATFORM_API_PATH, SUPPORT_CONTACT};
 
 const LOOPBACK_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 
@@ -6,13 +9,10 @@ mod shared {
     include!(concat!(env!("OUT_DIR"), "/shared.rs"));
 }
 
-/// The address the refusals name, `LEGAL_CONTACTS.support` in `packages/shared`.
-pub use shared::SUPPORT_CONTACT;
-
 /// `PUPITRE_ORIGINS.site`: the public docs and the legal pages.
 pub use shared::ORIGIN_SITE as SITE_ORIGIN;
 
-/// The addresses `packages/shared` names; given by configuration, never written in this crate.
+/// The addresses the app contract names; given by configuration, never written in this crate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Origins {
     pub app: String,
@@ -22,12 +22,12 @@ pub struct Origins {
 }
 
 impl Origins {
-    /// `PUPITRE_ORIGINS`, read from `packages/shared` when the crate was built.
+    /// The origins of `app.json`, read when the contract crate was built.
     pub fn shared() -> Self {
         Self {
-            app: shared::ORIGIN_APP.to_owned(),
-            dev_tunnel: shared::ORIGIN_DEV_TUNNEL.to_owned(),
-            dev_console: shared::ORIGIN_DEV_CONSOLE.to_owned(),
+            app: ORIGIN_APP.to_owned(),
+            dev_tunnel: ORIGIN_DEV_TUNNEL.to_owned(),
+            dev_console: ORIGIN_DEV_CONSOLE.to_owned(),
         }
     }
 }

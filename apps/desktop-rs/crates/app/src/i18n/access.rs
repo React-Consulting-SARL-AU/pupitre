@@ -18,7 +18,6 @@ pub struct Access {
     pub usage_client_detail: &'static str,
     pub usage_socket: &'static str,
     pub usage_socket_detail: &'static str,
-    pub months: [&'static str; 12],
     pub keys_new: &'static str,
     pub key_device: &'static str,
     pub key_copy: &'static str,
@@ -73,9 +72,6 @@ pub(super) const EN: Access = Access {
     usage_client_detail: "Send the Pupitre-Key header. The site's own Authorization header and cookies are left alone.",
     usage_socket: "WebSocket and EventSource",
     usage_socket_detail: "Where a header cannot be set, pass the key in the address, as the pupitre_key parameter.",
-    months: [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ],
     keys_new: "New key",
     key_device: "This computer",
     key_copy: "Copy the key {name}",
@@ -130,10 +126,6 @@ pub(super) const FR: Access = Access {
     usage_client_detail: "Envoyez l'en-tête Pupitre-Key. L'en-tête Authorization et les cookies du site restent intacts.",
     usage_socket: "WebSocket et EventSource",
     usage_socket_detail: "Là où un en-tête ne se pose pas, passez la clé dans l'adresse, en paramètre pupitre_key.",
-    months: [
-        "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.",
-        "déc.",
-    ],
     keys_new: "Nouvelle clé",
     key_device: "Cet ordinateur",
     key_copy: "Copier la clé {name}",

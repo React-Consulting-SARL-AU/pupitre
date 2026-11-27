@@ -1,4 +1,4 @@
-use std::io::{BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use super::{Deadline, Paced, connection};
 use crate::handler::Gate;
 use crate::http::{Refused, read_head};
+use crate::proxy::Hangup;
 use crate::{Access, Route};
 
 /// One end of a loopback connection, and the other as the gate would hold it.
@@ -94,6 +95,32 @@ fn a_head_dripped_byte_by_byte_still_meets_its_deadline() {
 
     drop(reader);
     dripping.join().unwrap();
+}
+
+/// What the gate reads for its own answer keeps the head's budget; a body it forwards is the site's to wait for.
+#[test]
+fn only_a_forwarded_body_outlives_the_head_s_budget() {
+    for forwarded in [false, true] {
+        let (mut client, server) = pair();
+        let deadline = Deadline::default();
+        deadline.set(Some(Instant::now() + Duration::from_millis(200)));
+
+        let hangup = Hangup::new(server.try_clone().ok()).lifting(deadline.clone());
+        let mut reader = BufReader::new(Paced { stream: server, deadline });
+        if forwarded {
+            hangup.forwarding();
+        }
+
+        let late = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(400));
+            let _ = client.write_all(b"late body\n");
+        });
+
+        let mut line = String::new();
+        assert_eq!(reader.read_line(&mut line).is_ok(), forwarded, "forwarded {forwarded}: {line:?}");
+
+        late.join().unwrap();
+    }
 }
 
 #[test]

@@ -14,7 +14,7 @@ use crate::models::{
     ServerEnrollment,
 };
 
-pub const DESKTOP_CLIENT_ID: &str = "pupitre-desktop";
+pub use contract::schema::DESKTOP_CLIENT_ID;
 
 const DEVICE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const AUTH_BASE_PATH: &str = "/api/auth";

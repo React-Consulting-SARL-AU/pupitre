@@ -9,7 +9,7 @@ use gpui::{App, KeyBinding, actions};
 use crate::i18n::Strings;
 use crate::stores::navigation::View;
 
-pub use frame::Shell;
+pub use frame::{MAIN_PANEL, Shell};
 
 actions!(shell, [Back, Forward, OpenPalette]);
 

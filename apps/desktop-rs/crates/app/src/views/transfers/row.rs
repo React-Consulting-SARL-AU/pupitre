@@ -8,11 +8,10 @@ use ui::{
     TypeExt,
 };
 
-use crate::format::uptime;
+use crate::format::{rate, uptime, weight};
 use crate::i18n::{fill, locale, t};
 use crate::views::transfers::model::Transfer;
 use crate::views::transfers::queue::Transfers;
-use crate::views::transfers::weight::{rate, weight};
 
 fn look(status: Status) -> (StatusShape, Tone) {
     match status {

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use data::first_launch::{ImportPlan, Offer, Platform, pending};
 use data::servers::{ServersConfig, ServersStore};
-use data::ssh_config::{RenderOptions, SshServer, app_ssh_paths};
+use data::ssh_config::{RenderOptions, SshServer, app_ssh_paths, read_system_hosts};
 use data::ssh_files::{ensure_link, write_ssh_config};
 
 use crate::fleet::{Fleet, Grant, Organization, Origin, Server};
@@ -57,6 +57,13 @@ pub fn import_on_demand(own: &Path, app_data: &Path) -> Option<ImportPlan> {
         .next()
 }
 
+/// The hosts of `~/.ssh/config`: once it includes ours, a block of the same name would answer in their place.
+pub fn system_hosts(home: &Path) -> Vec<String> {
+    std::fs::read_to_string(home.join(".ssh").join("config"))
+        .map(|text| read_system_hosts(&text))
+        .unwrap_or_default()
+}
+
 /// The servers of our own folder, and their ssh config rendered beside them so every channel can use it.
 pub fn open_servers(folder: &Path, home: &Path) -> io::Result<(Fleet, ServersStore)> {
     let store = ServersStore::open(folder.join(SERVERS_FILE))?;
@@ -64,10 +71,11 @@ pub fn open_servers(folder: &Path, home: &Path) -> io::Result<(Fleet, ServersSto
     let paths = app_ssh_paths(folder, home);
     let link = ensure_link(&paths);
     let servers: Vec<SshServer> = config.servers.iter().map(|server| server.ssh()).collect();
+    let reserved = system_hosts(home);
     let options = RenderOptions {
         multiplexes: false,
         control: None,
-        reserved: &[],
+        reserved: &reserved,
         link: link.as_deref(),
     };
 
@@ -93,7 +101,12 @@ pub fn fleet_of(config: &ServersConfig) -> Fleet {
                 data::ssh_config::Origin::System => Origin::System,
             },
             slug: server.slug.clone(),
+            key_path: server.key_path.as_ref().map(PathBuf::from),
             grant: server.grant.as_ref().map(|grant| Grant {
+                id: grant
+                    .get("id")
+                    .and_then(|id| id.as_str())
+                    .map(str::to_owned),
                 organization: grant
                     .get("organization")
                     .and_then(|organization| organization.get("name"))

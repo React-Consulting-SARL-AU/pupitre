@@ -276,14 +276,15 @@ impl Render for StorageForm {
         };
         let secret_problem =
             (self.attempted && self.secret_missing(cx)).then_some(words.field_problem_required);
+        let token = &strings.connections.backup;
         let hint = Hint::new(
             "backup-secret-hint",
-            fill(strings.config.hint_about, &[("label", words.secret_label)]),
-            words.secret_hint,
+            fill(strings.config.hint_about, &[("label", token.token_label)]),
+            token.token_hint,
         )
         .link(strings.config.hint_open, |_, cx| cx.open_url(R2_TOKENS));
         let secret = Field::new(
-            words.secret_label,
+            token.token_label,
             TextField::line(&self.secret).wrong(secret_problem.is_some()),
         )
         .required(true)
@@ -291,7 +292,7 @@ impl Render for StorageForm {
         .help(if self.secret_kept {
             words.field_secret_kept
         } else {
-            words.secret_help
+            token.token_help
         })
         .problem(secret_problem);
 

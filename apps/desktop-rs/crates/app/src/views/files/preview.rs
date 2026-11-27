@@ -13,12 +13,11 @@ use ui::{
     RadioOption, ScrollArea, Skeleton, StatusDot, StatusShape, Tone, TypeExt, WaitingLine,
 };
 
-use crate::format::since;
+use crate::format::{since, weight};
 use crate::i18n::{fill, locale, t};
 use crate::views::files::browser::FileBrowser;
 use crate::views::files::paths::{Form, name_of, rendered_form};
 use crate::views::files::store::{Preview, View, Write};
-use crate::views::transfers::weight::weight;
 
 fn sheet(stat: &FsStatResult, cx: &App) -> impl IntoElement {
     let words = &t(cx).files;

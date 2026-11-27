@@ -1,6 +1,7 @@
 //! Electron's `useAccount`: the platform account of this computer, its sign-in and its devices.
 
 pub mod approvals;
+pub mod console;
 #[cfg(test)]
 mod tests;
 mod vault;

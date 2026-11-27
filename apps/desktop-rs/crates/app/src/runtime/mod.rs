@@ -4,6 +4,7 @@ pub mod folder;
 pub mod help;
 pub mod secrets;
 pub mod sudo;
+pub mod updates;
 
 pub use help::contact_support;
 

@@ -1,0 +1,32 @@
+---
+title: Pupitre 3, a native app and a new agent
+description: The app and the server agent are rewritten in Rust. Install Pupitre 3 over Pupitre 2; it takes over your keys, servers and settings, and your servers update their agent as usual.
+locale: en
+version: 3.0.0
+channel: stable
+date: 2026-11-27
+order: 34
+---
+
+Pupitre 3 replaces the app and the agent with native programs written in Rust. The screens, the words and what each gesture does stay the same.
+
+## Moving from Pupitre 2
+
+- **Pupitre 2 does not update itself to Pupitre 3.** Download Pupitre 3 from pupitre.studio and install it as the first time: on macOS, drag it into Applications over Pupitre 2; on Linux, the `.deb` replaces the old package, and the AppImage is a new file.
+- **Your keys and settings come with you.** At its first launch, Pupitre 3 lists what it found in Pupitre 2 — servers, SSH keys and host keys, connections, access keys, kept ports, preferences — and takes them only if you say yes. Your system may ask once for the keychain password: it is the key Pupitre 2 sealed its secrets with. You can also start without them, and import them later from the settings.
+- **Pupitre 2's files are left as they are.** If you go back to Pupitre 2, it finds everything as it left it.
+
+## The app
+
+- **Native on all three systems.** One app for Apple Silicon and Intel Macs, an installer for Windows, an AppImage and a `.deb` for Linux.
+- **Updates.** The app checks for a new version at start and every four hours, and installs only a file the release key vouches for. On macOS and Linux, a version that fails to open its window is put back by the previous one at the next launch.
+
+## The agent
+
+- **A new agent on your servers.** The app offers to update each server's agent, as for any version. The update reinstalls nothing and changes no configuration: projects, services and files stay where they are.
+- **Gradle and other daemons are counted.** A process a project starts and that leaves its window — a Gradle daemon and the JVM it runs — now counts in the project's memory and ports, and stopping the project stops it too. One you start by hand from a terminal is left alone.
+
+## Known limitations
+
+- On Windows, the installer is not code-signed yet: SmartScreen may ask you to confirm on first launch.
+- On Linux under KDE, secrets Pupitre 2 kept in KWallet are not imported: enter them again in Pupitre 3.

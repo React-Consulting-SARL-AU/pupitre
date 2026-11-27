@@ -1,11 +1,14 @@
+use std::time::Instant;
+
 use gpui::{AnyElement, App, IntoElement, ParentElement, SharedString, Styled, div, px};
 use ui::{
-    ActiveTheme, Button, ButtonSize, Callout, CalloutTone, IconName, Section, StatusDot,
+    ActiveTheme, Button, ButtonSize, Callout, CalloutTone, IconName, Panel, Section, StatusDot,
     StatusShape, Tone, TypeExt,
 };
 
 use crate::i18n::{fill, locale, t};
-use crate::views::install::status::{Wording, module_look, module_said};
+use crate::views::install::module_row::module_row;
+use crate::views::install::status::Wording;
 use crate::views::updates::banner::worded;
 use crate::views::updates::store::{AgentUpdate, Phase};
 
@@ -59,26 +62,14 @@ pub fn module_panel(
             );
     }
 
-    let steps: Vec<AnyElement> = held
-        .steps
-        .iter()
-        .map(|module| {
-            let (shape, tone) = module_look(module.status);
+    if !held.steps.is_empty() {
+        let now = Instant::now();
+        let rows = held.steps.iter().map(|module| {
+            module_row(module, &name_of(&module.id), Wording::Install, now, cx)
+        });
 
-            line(
-                shape,
-                tone,
-                format!(
-                    "{} · {}",
-                    name_of(&module.id),
-                    module_said(&strings.install, module.status, Wording::Install)
-                ),
-                cx,
-            )
-        })
-        .collect();
-
-    section = section.child(div().flex().flex_col().gap(px(6.)).children(steps));
+        section = section.child(Panel::new().list().children(rows));
+    }
 
     match &held.modules {
         Phase::Failed(error) => {

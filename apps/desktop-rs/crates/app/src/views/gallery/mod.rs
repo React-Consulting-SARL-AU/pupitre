@@ -1,5 +1,6 @@
 mod basics;
 mod data;
+mod flows;
 mod forms;
 mod overlays;
 mod parity;
@@ -115,6 +116,7 @@ impl Render for Gallery {
             self.palette(window, cx),
             self.readings(cx),
             self.readers(cx),
+            self.flows(cx),
             self.scrolling(cx),
         ];
 

@@ -1,17 +1,17 @@
 use contract::compat::Compatibility;
 use contract::schema::{AgentMigrateResult, ConfigRevision, ConfigState};
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Styled,
-    div, px, relative,
+    AnyElement, App, Entity, FontWeight, IntoElement, ParentElement, Styled, div, px, relative,
 };
 use platform::{AgentUpdateState, AgentUpgradeOutcome, UpdateError, VersionOrder, owes_migration};
 use ui::{
-    ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, Details, ErrorNotice,
-    IconButton, IconName, Inset, Panel, StatusDot, StatusShape, Tone, TypeExt,
+    ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, ErrorNotice, IconButton,
+    IconName, Inset, Panel, StatusDot, StatusShape, Tone, TypeExt,
 };
 
-use crate::i18n::{Strings, fill, locale, t};
+use crate::i18n::{Strings, fill, t};
 use crate::stores::navigation::{Navigation, View};
+use crate::views::install::journal::journal;
 use crate::views::scaffold::said;
 use crate::views::updates::store::{AgentUpdate, Phase, announces};
 
@@ -267,34 +267,6 @@ fn upgraded(upgrade: &Phase<AgentUpgradeOutcome>, cx: &App) -> Vec<AnyElement> {
     }
 
     said
-}
-
-fn journal(lines: &[String], cx: &App) -> Option<AnyElement> {
-    if lines.is_empty() {
-        return None;
-    }
-
-    let colors = cx.theme().colors;
-    let label = locale(cx).plural(t(cx).install.journal_lines, lines.len());
-
-    Some(
-        Details::new("agent-update-journal", label)
-            .child(
-                div()
-                    .debug_selector(|| "agent-update-journal".to_owned())
-                    .mt_1()
-                    .px_4()
-                    .py_3()
-                    .rounded(px(ui::tokens::RADIUS_SM))
-                    .bg(colors.sunken)
-                    .font_data()
-                    .text_small()
-                    .line_height(relative(1.625))
-                    .text_color(colors.ink_3)
-                    .child(lines.join("\n")),
-            )
-            .into_any_element(),
-    )
 }
 
 /// Electron's `AgentUpdateBanner`, above every screen of the server it reads.

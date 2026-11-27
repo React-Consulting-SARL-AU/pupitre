@@ -31,15 +31,15 @@ use crate::views::onboarding::delivery::{Courier, Delivered, SendPhase, provide}
 /// The key the release pipeline signs every published agent with (`apps/desktop/src/main/agent-release.ts`).
 const AGENT_RELEASE_PUBLIC_KEY: &str = "hs05klwUQPR+pNnh7lVme+DKN5SUNC3+OGKrEBTOr48=";
 /// The machine report the onboarding reads, the same script Electron runs.
-pub const PROBE_SCRIPT: &str = include_str!("../../../../../../desktop/resources/probe.sh");
-const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
+pub const PROBE_SCRIPT: &str = include_str!("../../../resources/probe.sh");
+pub const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 const SEND_TIMEOUT: Duration = Duration::from_secs(180);
 /// Only a dropped channel is retried: most cuts fall before the exchange, while the token is still unspent.
 const ENROL_RETRIES: usize = 4;
 const ENROL_DELAY: Duration = Duration::from_secs(2);
 
 /// The agent a development build carries: `PUPITRE_AGENT_DIST`, else the repository's `apps/agent/dist`.
-fn agent_dist() -> PathBuf {
+pub fn agent_dist() -> PathBuf {
     std::env::var_os("PUPITRE_AGENT_DIST").map_or_else(
         || PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../agent/dist")),
         PathBuf::from,

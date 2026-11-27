@@ -1,6 +1,6 @@
 use gpui::{
-    AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
-    Subscription, Window, div, px,
+    App, AppContext, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    Styled, Subscription, Window, div, px,
 };
 use ui::tokens::SPACE_GUTTER;
 use ui::{ActiveTheme, Button, ButtonSize, ButtonVariant, IconName};
@@ -59,13 +59,53 @@ impl ModuleConfig {
     }
 }
 
+/// Electron's `ServiceConfigFooter`: Discard once something changed, Apply when there is something to send.
+/// `applicable` enables Apply with nothing changed: a connection to resend.
+pub fn foot(draft: &Entity<ModuleDraft>, applicable: bool, cx: &App) -> Div {
+    let words = &t(cx).config;
+    let colors = cx.theme().colors;
+    let held = draft.read(cx);
+    let dirty = held.dirty(cx);
+    let applying = held.applying(cx);
+    let mut foot = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .justify_end()
+        .gap_2()
+        .border_t_1()
+        .border_color(colors.line)
+        .pt_4();
+
+    if dirty {
+        let discard = draft.clone();
+
+        foot = foot.child(
+            Button::new("module-config-discard", words.discard)
+                .icon(IconName::Undo2)
+                .size(ButtonSize::Sm)
+                .variant(ButtonVariant::Discreet)
+                .disabled(applying)
+                .on_click(move |_, _, cx| discard.update(cx, |draft, cx| draft.discard(cx))),
+        );
+    }
+
+    let apply = draft.clone();
+
+    foot.child(
+        Button::new("module-config-apply", words.apply)
+            .icon(IconName::RefreshCw)
+            .size(ButtonSize::Sm)
+            .variant(ButtonVariant::Inverse)
+            .disabled(applying || !(dirty || applicable))
+            .loading(applying)
+            .on_click(move |_, _, cx| apply.update(cx, |draft, cx| draft.reconfigure(cx))),
+    )
+}
+
 impl Render for ModuleConfig {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let words = &t(cx).config;
-        let colors = cx.theme().colors;
-        let draft = self.draft.read(cx);
-
-        match &draft.state {
+        match &self.draft.read(cx).state {
             DraftState::Reading => return div().into_any_element(),
             DraftState::Failed(error) => {
                 return refused("module-config-refused", error, cx).into_any_element();
@@ -73,50 +113,13 @@ impl Render for ModuleConfig {
             DraftState::Ready => {}
         }
 
-        let dirty = draft.dirty(cx);
-        let applying = draft.applying(cx);
-        let mut foot = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_end()
-            .gap_2()
-            .border_t_1()
-            .border_color(colors.line)
-            .pt_4();
-
-        if dirty {
-            foot = foot.child(
-                Button::new("module-config-discard", words.discard)
-                    .icon(IconName::Undo2)
-                    .size(ButtonSize::Sm)
-                    .variant(ButtonVariant::Discreet)
-                    .disabled(applying)
-                    .on_click(cx.listener(|config, _, _, cx| {
-                        config.draft.update(cx, |draft, cx| draft.discard(cx));
-                    })),
-            );
-        }
-
-        foot = foot.child(
-            Button::new("module-config-apply", words.apply)
-                .icon(IconName::RefreshCw)
-                .size(ButtonSize::Sm)
-                .variant(ButtonVariant::Inverse)
-                .disabled(applying || !dirty)
-                .loading(applying)
-                .on_click(cx.listener(|config, _, _, cx| {
-                    config.draft.update(cx, |draft, cx| draft.reconfigure(cx));
-                })),
-        );
-
         div()
             .debug_selector(|| "module-config".to_owned())
             .flex()
             .flex_col()
             .gap(px(SPACE_GUTTER))
             .child(self.form.clone())
-            .child(foot)
+            .child(foot(&self.draft, false, cx))
             .into_any_element()
     }
 }

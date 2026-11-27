@@ -382,6 +382,7 @@ mod tests {
             user: "dev".to_owned(),
             origin,
             slug: None,
+            key_path: None,
             grant: None,
         }
     }

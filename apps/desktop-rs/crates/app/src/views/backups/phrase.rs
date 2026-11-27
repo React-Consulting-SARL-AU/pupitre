@@ -11,6 +11,7 @@ use ui::{
     IconName, Skeleton, SwitchLine, TextField, TypeExt,
 };
 
+use crate::format::dated;
 use crate::i18n::{fill, locale, t};
 use crate::views::backups::connect::{
     PASSPHRASE_MIN, PassphraseProblem, draw_passphrase, passphrase_problem, phrase_ready,
@@ -19,7 +20,6 @@ use crate::views::backups::connect::{
 use crate::views::backups::connection::Identity;
 use crate::views::backups::problem::notice;
 use crate::views::backups::storage_form::grid;
-use crate::views::backups::words::dated;
 
 pub struct PhraseForm {
     passphrase: Entity<InputState>,

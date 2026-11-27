@@ -13,7 +13,7 @@ use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_SM;
 use crate::typography::TypeExt;
 
-type Toggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+pub(crate) type Toggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 /// A fold: its line names what it hides, a press shows it; held by the caller or by itself.
 #[derive(IntoElement)]
@@ -62,17 +62,49 @@ impl ParentElement for Details {
     }
 }
 
+pub(crate) type Flip = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// Whether a fold is open, and the gesture that turns it: the caller's when it holds the state, else the fold's own.
+pub(crate) fn fold_state(
+    id: &ElementId,
+    open: bool,
+    on_toggle: Option<Toggle>,
+    window: &mut Window,
+    cx: &mut App,
+) -> (bool, Flip) {
+    let held = window.use_keyed_state(child_id(id, "open"), cx, |_, _| open);
+    let open = match on_toggle {
+        Some(_) => open,
+        None => *held.read(cx),
+    };
+    let flip: Flip = Rc::new(move |window, cx| match &on_toggle {
+        Some(toggle) => toggle(!open, window, cx),
+        None => held.update(cx, |held, cx| {
+            *held = !*held;
+            cx.notify();
+        }),
+    });
+
+    (open, flip)
+}
+
+/// The chevron of a fold: right while closed, down while open.
+pub(crate) fn fold_chevron(open: bool, size: f32, color: gpui::Hsla) -> gpui::Svg {
+    svg()
+        .path(IconName::ChevronRight.path())
+        .size(px(size))
+        .flex_none()
+        .text_color(color)
+        .when(open, |chevron| {
+            chevron.with_transformation(Transformation::rotate(radians(FRAC_PI_2)))
+        })
+}
+
 impl RenderOnce for Details {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let colors = theme.colors;
-        let initially = self.open;
-        let held = window.use_keyed_state(child_id(&self.id, "open"), cx, |_, _| initially);
-        let open = match self.on_toggle {
-            Some(_) => self.open,
-            None => *held.read(cx),
-        };
-        let toggle = self.on_toggle;
+        let (open, flip) = fold_state(&self.id, self.open, self.on_toggle, window, cx);
 
         let line = gpui_base::Button::new(child_id(&self.id, "line"))
             .accessibility_label(self.label.clone())
@@ -89,23 +121,8 @@ impl RenderOnce for Details {
             .cursor_pointer()
             .hover(|style| style.bg(colors.raised).text_color(colors.ink))
             .focus_visible(|style| style.shadow(ring(&theme)))
-            .on_click(move |_: &ClickEvent, window, cx| match &toggle {
-                Some(toggle) => toggle(!open, window, cx),
-                None => held.update(cx, |held, cx| {
-                    *held = !*held;
-                    cx.notify();
-                }),
-            })
-            .child(
-                svg()
-                    .path(IconName::ChevronRight.path())
-                    .size(px(13.))
-                    .flex_none()
-                    .text_color(colors.ink_3)
-                    .when(open, |chevron| {
-                        chevron.with_transformation(Transformation::rotate(radians(FRAC_PI_2)))
-                    }),
-            )
+            .on_click(move |_: &ClickEvent, window, cx| flip(window, cx))
+            .child(fold_chevron(open, 13., colors.ink_3))
             .child(self.label)
             .children(self.summary);
 

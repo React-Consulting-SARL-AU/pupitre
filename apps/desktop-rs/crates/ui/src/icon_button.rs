@@ -9,6 +9,7 @@ use gpui::{
 use crate::button::{ButtonVariant, Paint, Paints, painted};
 use crate::focus::{Look, child_id, ring};
 use crate::icon::IconName;
+use crate::service_logo::logo_mark;
 use crate::spinner::Spinner;
 use crate::theme::{ActiveTheme, Theme};
 use crate::tokens::RADIUS_SM;
@@ -102,7 +103,9 @@ fn paints(variant: ButtonVariant, toggled: bool, theme: &Theme) -> Paints {
 pub struct IconButton {
     id: ElementId,
     icon: IconName,
+    logo: Option<SharedString>,
     label: SharedString,
+    accessible: Option<SharedString>,
     variant: ButtonVariant,
     glyph: f32,
     loading: bool,
@@ -117,7 +120,9 @@ impl IconButton {
         Self {
             id: id.into(),
             icon,
+            logo: None,
             label: label.into(),
+            accessible: None,
             variant: ButtonVariant::Default,
             glyph: 13.,
             loading: false,
@@ -126,6 +131,26 @@ impl IconButton {
             look: Look::Live,
             on_click: None,
         }
+    }
+
+    /// A module's logo as the glyph, as an editor's on its open button; `fallback` when the design has none.
+    pub fn logo(
+        id: impl Into<ElementId>,
+        module: impl Into<SharedString>,
+        fallback: IconName,
+        label: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            logo: Some(module.into()),
+            glyph: 16.,
+            ..Self::new(id, fallback, label)
+        }
+    }
+
+    /// What assistive readers hear when it says more than the bubble, as "Delete the backup of 12 May".
+    pub fn accessible(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessible = Some(label.into());
+        self
     }
 
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
@@ -186,21 +211,28 @@ impl RenderOnce for IconButton {
                 .size(self.glyph)
                 .into_any_element()
         } else {
-            svg()
-                .path(self.icon.path())
-                .size(px(self.glyph))
-                .flex_none()
-                .text_color(shown.ink)
-                .when(live, |icon| {
-                    icon.group_hover(group.clone(), |style| style.text_color(paints.hover.ink))
+            self.logo
+                .as_deref()
+                .and_then(|module| logo_mark(module, self.glyph, shown.ink))
+                .unwrap_or_else(|| {
+                    svg()
+                        .path(self.icon.path())
+                        .size(px(self.glyph))
+                        .flex_none()
+                        .text_color(shown.ink)
+                        .when(live, |icon| {
+                            icon.group_hover(group.clone(), |style| {
+                                style.text_color(paints.hover.ink)
+                            })
+                        })
+                        .into_any_element()
                 })
-                .into_any_element()
         };
 
         let button = gpui_base::Button::new(self.id.clone())
             .group(group)
             .disabled(blocked)
-            .accessibility_label(self.label.clone())
+            .accessibility_label(self.accessible.unwrap_or_else(|| self.label.clone()))
             .flex_none()
             .min_w(px(28.))
             .min_h(px(28.))

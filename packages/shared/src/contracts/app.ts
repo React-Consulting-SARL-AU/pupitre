@@ -11,6 +11,7 @@ import {
   COMMAND_TIMEOUTS_MS,
   DEFAULT_TIMEOUT_MS,
 } from "../agent-protocol/timeouts"
+import { CONNECTION_KINDS } from "../catalog"
 import { LEGAL_CONTACTS, PUPITRE_ORIGINS } from "../legal"
 import { FREE_SERVERS } from "../plans"
 import { DESKTOP_CLIENT_ID, PLATFORM_API_PATH } from "../platform-api"
@@ -63,6 +64,11 @@ export const APP_CONTRACT_CONSTANTS: Readonly<Record<string, JsonObject>> = {
       resumable: RESUMABLE_COMMANDS,
       credential: CREDENTIAL_COMMANDS,
     },
+  },
+  ConnectionKinds: {
+    type: "array",
+    items: { type: "string" },
+    const: CONNECTION_KINDS,
   },
   Platform: {
     type: "object",

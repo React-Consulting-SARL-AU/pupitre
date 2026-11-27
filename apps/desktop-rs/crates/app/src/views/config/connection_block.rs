@@ -23,8 +23,8 @@ pub trait ConnectionCards {
     /// False for a kind a newer agent names: nothing is drawn rather than a token asked for.
     fn knows(&self, kind: &str) -> bool;
     fn connected(&self, kind: &str, cx: &App) -> bool;
-    /// The compact card of this account, the bucket's own for a backup.
-    fn card(&self, kind: &str, window: &mut Window, cx: &mut App) -> AnyElement;
+    /// The compact card of the account `module` needs, the bucket's own for a backup.
+    fn card(&self, kind: &str, module: &Module, window: &mut Window, cx: &mut App) -> AnyElement;
     /// The names of the connected Cloudflare account's zones, read on the first ask.
     fn zones(&self, cx: &mut App) -> Vec<SharedString>;
 }
@@ -77,7 +77,7 @@ impl ConfigScreen {
             block = block.child(note(words.connection_required).text_color(colors.ink_2));
         }
 
-        block = block.child(cards.card(&kind, window, cx));
+        block = block.child(cards.card(&kind, module, window, cx));
 
         if picks_zone {
             let zones = cards.zones(cx);

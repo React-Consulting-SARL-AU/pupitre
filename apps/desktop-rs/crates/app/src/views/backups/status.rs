@@ -4,10 +4,11 @@ use ui::{
     ActiveTheme, Callout, CalloutTone, Fact, FactList, Inset, Panel, Section, SkeletonRows, TypeExt,
 };
 
+use crate::format::{dated, weight};
 use crate::i18n::{fill, locale, t};
 use crate::stores::load::Load;
 use crate::views::backups::store::BackupsPage;
-use crate::views::backups::words::{dated, frequency, weight};
+use crate::views::backups::words::frequency;
 use crate::views::scaffold::refused;
 
 /// Electron's `BackupsStatus`: the last backup, the next, the schedule, and what the last one could not carry.

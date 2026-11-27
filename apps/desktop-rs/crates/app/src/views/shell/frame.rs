@@ -22,11 +22,13 @@ use crate::views::settings::account_gate;
 use crate::views::shell::palette::{Palette, palette};
 use crate::views::shell::sidebar::sidebar;
 use crate::views::shell::{Back, Forward, OpenPalette, chord};
+use crate::views::updates::banner::banner;
 
 const SIDEBAR: f32 = 256.;
 const SIDEBAR_MIN: f32 = 208.;
 /// At Electron's smallest window (940 px) the page keeps 620 px, enough for a header's title and its actions.
 const SIDEBAR_MAX: f32 = 320.;
+pub const MAIN_PANEL: &str = "shell-main";
 
 /// The window: the sidebar beside the page, as wide as the reader leaves it.
 pub struct Shell {
@@ -174,13 +176,16 @@ impl Shell {
             _ => None,
         };
 
-        let body = if reading.snapshot().is_some() {
+        let read = reading.snapshot().is_some();
+        let body = if read {
             router::screen(view, window, cx)
         } else {
             unready(reading, &name, cx)
         };
+        let update = read.then(|| banner(cx)).flatten();
 
         div()
+            .debug_selector(|| MAIN_PANEL.into())
             .flex()
             .flex_col()
             .size_full()
@@ -190,7 +195,10 @@ impl Shell {
             .when_some(stale, |main, stale| {
                 main.child(div().flex_none().px_4().pb_2().child(stale))
             })
-            .child(div().relative().flex_1().min_h_0().child(body))
+            .when_some(update, |main, update| {
+                main.child(div().flex_none().px_4().pb_2().child(update))
+            })
+            .child(div().relative().flex_1().min_h_0().min_w_0().child(body))
             .into_any_element()
     }
 }
@@ -257,7 +265,7 @@ impl Render for Shell {
                             .size_range(px(SIDEBAR_MIN)..px(SIDEBAR_MAX))
                             .child(side),
                     )
-                    .child(resizable_panel().child(main)),
+                    .child(resizable_panel().min_w_0().child(main)),
             )
             .child(palette(cx))
             .child(live_region(cx))

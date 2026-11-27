@@ -2,9 +2,14 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::schema::{COMMAND_TIMEOUTS_MS, DEFAULT_TIMEOUT_MS, LIMITED_COMMANDS};
+use crate::schema::{
+    COMMAND_TIMEOUTS_MS, DEFAULT_TIMEOUT_MS, LIMITED_COMMANDS, PRIVILEGE_FLAGS, PRIVILEGE_UNPROTECTS,
+};
 
-pub use crate::schema::{MIGRATION_COMMANDS, RESTRICTED_COMMANDS, UNENROLLED_COMMANDS};
+pub use crate::schema::{
+    CREDENTIAL_COMMANDS, FOLLOW_COMMANDS, MIGRATION_COMMANDS, RESTRICTED_COMMANDS,
+    RESUMABLE_COMMANDS, UNENROLLED_COMMANDS, WORK_ABOVE_MS, WORK_COMMANDS,
+};
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(DEFAULT_TIMEOUT_MS);
 
@@ -59,18 +64,22 @@ fn unprotects(value: Option<&Value>) -> bool {
         || processes.is_some_and(|list| list.iter().any(|process| unprotects(Some(process))))
 }
 
+fn at<'a>(params: Option<&'a Value>, path: &[&str]) -> Option<&'a Value> {
+    path.iter().try_fold(params?, |value, key| value.get(key))
+}
+
 // A downgrade runs a signed but known-faulty agent as root, and a dev agent must not open a project to the web.
 pub fn requires_privilege(command: &str, params: Option<&Value>) -> bool {
     if needs_privilege(command) {
         return true;
     }
 
-    match command {
-        "project.add" => unprotects(params),
-        "project.update" => unprotects(params.and_then(|params| params.get("patch"))),
-        "agent.upgrade" => {
-            params.and_then(|params| params.get("allow_downgrade")) == Some(&Value::Bool(true))
-        }
-        _ => false,
-    }
+    let unprotected = PRIVILEGE_UNPROTECTS
+        .iter()
+        .any(|(escalating, path)| *escalating == command && unprotects(at(params, path)));
+    let flagged = PRIVILEGE_FLAGS.iter().any(|(escalating, path)| {
+        *escalating == command && at(params, path) == Some(&Value::Bool(true))
+    });
+
+    unprotected || flagged
 }

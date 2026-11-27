@@ -1,4 +1,3 @@
-use chrono::Datelike;
 use contract::Project;
 use gpui::{
     AnyElement, App, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -9,7 +8,8 @@ use ui::{
     IconName, Inset, Label, Menu, MenuItem, MenuTrigger, Panel, Section, SkeletonRows, TypeExt,
 };
 
-use crate::i18n::{Locale, Strings, fill, locale, t};
+use crate::format::dated;
+use crate::i18n::{Strings, fill, locale, t};
 use crate::stores::load::Load;
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
@@ -27,7 +27,7 @@ const LINK: &str = "link:";
 pub fn keys(
     store: &Entity<Access>,
     project: Option<&str>,
-    title: &'static str,
+    title: impl Into<SharedString>,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
@@ -140,29 +140,6 @@ fn scope(strings: &Strings, key: &AccessKey) -> String {
         Some(projects) => fill(
             strings.access.key_scope_many,
             &[("count", &projects.len().to_string())],
-        ),
-    }
-}
-
-/// Electron's `dated`: the day and the time of day, in the reader's language and clock.
-pub fn dated(locale: Locale, stamp: &str) -> String {
-    let Ok(moment) = chrono::DateTime::parse_from_rfc3339(stamp) else {
-        return stamp.to_owned();
-    };
-    let local = moment.with_timezone(&chrono::Local);
-    let month = locale.strings().access.months[local.month0() as usize];
-
-    match locale {
-        Locale::En => format!(
-            "{month} {}, {}",
-            local.format("%-d, %Y"),
-            local.format("%-I:%M %p")
-        ),
-        Locale::Fr => format!(
-            "{} {month} {}, {}",
-            local.format("%-d"),
-            local.format("%Y"),
-            local.format("%H:%M")
         ),
     }
 }
@@ -308,20 +285,4 @@ fn key_row(store: &Entity<Access>, key: &AccessKey, hostnames: &[String], cx: &A
         .child(copy_control(store, key, hostnames, held, strings))
         .child(revoke)
         .into_any_element()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_key_is_dated_in_the_readers_language() {
-        let english = dated(Locale::En, "2026-11-20T09:30:00Z");
-        let french = dated(Locale::Fr, "2026-11-20T09:30:00Z");
-
-        assert!(english.starts_with("Nov 2"), "{english}");
-        assert!(english.contains("2026"));
-        assert!(french.contains("nov. 2026"), "{french}");
-        assert_eq!(dated(Locale::En, "not a date"), "not a date");
-    }
 }

@@ -4,8 +4,11 @@
 use std::collections::BTreeSet;
 
 use contract::schema::BackupContentsResult;
-use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, Window, div};
-use gpui_base::input::InputState;
+use gpui::{
+    AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Styled,
+    Subscription, Window, div,
+};
+use gpui_base::input::{InputEvent, InputState};
 use serde_json::Value;
 use ui::{
     ActiveTheme, Callout, CalloutTone, CheckLine, Field, NumberField, Select, SkeletonRows,
@@ -20,9 +23,11 @@ use crate::views::backups::words::{
 };
 use crate::views::catalog::manifest::Module;
 use crate::views::config::draft::ModuleDraft;
+use crate::views::config::screen::ConfigScreen;
 use crate::views::scaffold::refused;
 
 const CUSTOM: &str = "custom";
+const EXTRA_PATHS: &str = "extra_paths";
 const HOURS_IN_DAY: u64 = 24;
 
 pub fn number_of(value: Option<Value>, fallback: u64) -> u64 {
@@ -242,6 +247,7 @@ pub fn content_fields(
     contents: &Load<BackupContentsResult>,
     problem_of: &dyn Fn(&str) -> Option<String>,
     on_retry: impl Fn(&mut App) + 'static,
+    extra_paths: Option<AnyElement>,
     cx: &App,
 ) -> AnyElement {
     let words = &t(cx).backups;
@@ -490,12 +496,52 @@ pub fn content_fields(
         );
     }
 
+    column.extend(extra_paths);
+
     div()
         .flex()
         .flex_col()
         .gap_6()
         .children(column)
         .into_any_element()
+}
+
+/// The extra folders are a plain list of paths: the configuration's own field draws them.
+pub fn extra_paths_form<V: 'static>(
+    draft: &Entity<ModuleDraft>,
+    cx: &mut Context<V>,
+) -> Entity<ConfigScreen> {
+    let answers = draft.read(cx).answers().clone();
+
+    cx.new(|cx| ConfigScreen::embedded(answers, Some(vec![EXTRA_PATHS.to_owned()]), cx))
+}
+
+/// A number typed into the frequency fields, written into the draft once it reads as one.
+pub fn bound_number<V: 'static>(
+    draft: &Entity<ModuleDraft>,
+    key: &'static str,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> (Entity<InputState>, Subscription) {
+    let value = number_of(draft.read(cx).value(key, cx), 0);
+    let state = cx.new(|cx| {
+        let mut state = InputState::new(window, cx);
+
+        state.set_value(value.to_string(), window, cx);
+        state
+    });
+    let draft = draft.clone();
+    let subscription = cx.subscribe(&state, move |_, state, event: &InputEvent, cx| {
+        if !matches!(event, InputEvent::Change) {
+            return;
+        }
+
+        if let Ok(number) = state.read(cx).value().trim().parse::<u64>() {
+            draft.update(cx, |draft, cx| draft.set_value(key, Value::from(number), cx));
+        }
+    });
+
+    (state, subscription)
 }
 
 fn problem_line(problem: String, cx: &App) -> AnyElement {

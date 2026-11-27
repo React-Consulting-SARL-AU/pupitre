@@ -19,7 +19,7 @@ use crate::stores::navigation::{Navigation, View};
 use crate::stores::snapshot::Snapshot;
 use crate::stores::{self, Boot};
 use crate::views::scaffold::{BAND, TITLE_MIN};
-use crate::views::shell::Shell;
+use crate::views::shell::{MAIN_PANEL, Shell};
 
 /// No ssh in a screen test: every channel is refused, and the screens are fed from the recordings.
 pub struct Nowhere;
@@ -155,7 +155,17 @@ pub fn width_matrix(view: View, cx: &mut VisualTestContext) -> Vec<String> {
         let band = cx.debug_bounds(BAND);
         let heading = cx.debug_bounds(ui::PAGE_HEADING);
         let actions = cx.debug_bounds(ui::PAGE_ACTIONS);
+        let main = cx.debug_bounds(MAIN_PANEL);
         let slug = view.slug();
+
+        match main {
+            None => problems.push(format!("{slug} at {width}: no main panel drawn")),
+            Some(main) if f32::from(main.right()) > width + SLACK => problems.push(format!(
+                "{slug} at {width}: the main panel runs past the window ({:.0} px)",
+                f32::from(main.right())
+            )),
+            Some(_) => {}
+        }
 
         let Some(band) = band else {
             problems.push(format!("{slug} at {width}: no Screen header drawn"));

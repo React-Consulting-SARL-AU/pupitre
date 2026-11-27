@@ -23,22 +23,38 @@
           }
         }
       },
-      "required": ["version", "notes", "builds"]
+      "required": [
+        "version",
+        "notes",
+        "builds"
+      ]
     },
     "AppUpdateBuild": {
       "type": "object",
       "properties": {
         "os": {
           "type": "string",
-          "enum": ["macos", "windows", "linux"]
+          "enum": [
+            "macos",
+            "windows",
+            "linux"
+          ]
         },
         "arch": {
           "type": "string",
-          "enum": ["arm64", "x64", "universal"]
+          "enum": [
+            "arm64",
+            "x64",
+            "universal"
+          ]
         },
         "format": {
           "type": "string",
-          "enum": ["tar.gz", "exe", "AppImage"]
+          "enum": [
+            "tar.gz",
+            "exe",
+            "AppImage"
+          ]
         },
         "url": {
           "type": "string",
@@ -123,22 +139,57 @@
           "unprotects": []
         },
         "project.update": {
-          "unprotects": ["patch"]
+          "unprotects": [
+            "patch"
+          ]
         },
         "agent.upgrade": {
-          "flag": ["allow_downgrade"]
+          "flag": [
+            "allow_downgrade"
+          ]
         }
       }
     },
     "Channels": {
       "type": "object",
       "const": {
-        "follow": ["project.logs", "service.logs"],
-        "work": ["fs.read", "project.git_status"],
+        "follow": [
+          "project.logs",
+          "service.logs"
+        ],
+        "work": [
+          "fs.read",
+          "project.git_status"
+        ],
         "work_above_ms": 60000,
-        "resumable": ["install", "upgrade"],
-        "credential": ["service.status", "db.url", "service.secret"]
+        "resumable": [
+          "install",
+          "upgrade"
+        ],
+        "credential": [
+          "service.status",
+          "db.url",
+          "service.secret"
+        ]
       }
+    },
+    "ConnectionKinds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "const": [
+        "cloudflare",
+        "wrangler",
+        "github",
+        "1password",
+        "infisical",
+        "neon",
+        "vercel",
+        "supabase",
+        "stripe",
+        "backup"
+      ]
     },
     "Platform": {
       "type": "object",
@@ -160,10 +211,25 @@
       "const": {
         "public_key": "hs05klwUQPR+pNnh7lVme+DKN5SUNC3+OGKrEBTOr48=",
         "semver_pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$",
-        "channels": ["stable", "beta"],
-        "systems": ["macos", "windows", "linux"],
-        "architectures": ["arm64", "x64", "universal"],
-        "update_formats": ["tar.gz", "exe", "AppImage"],
+        "channels": [
+          "stable",
+          "beta"
+        ],
+        "systems": [
+          "macos",
+          "windows",
+          "linux"
+        ],
+        "architectures": [
+          "arm64",
+          "x64",
+          "universal"
+        ],
+        "update_formats": [
+          "tar.gz",
+          "exe",
+          "AppImage"
+        ],
         "update_manifest": "release.json"
       }
     }

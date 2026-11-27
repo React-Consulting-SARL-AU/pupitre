@@ -17,12 +17,13 @@ describe("the app contract", () => {
       "CommandTimeouts",
       "PrivilegeEscalations",
       "Channels",
+      "ConnectionKinds",
       "Platform",
       "Releases",
     ])
   })
 
-  it("names its builds by reference, required and closed to nothing", () => {
+  it("requires version, notes and builds, each build by reference", () => {
     const manifest = contract.$defs.AppUpdateManifest as {
       required: string[]
       properties: { builds: { items: { $ref: string } } }

@@ -12,12 +12,11 @@ use ui::{
     MenuItem, MenuTrigger, TextField, TypeExt, with_tooltip,
 };
 
-use crate::format::since;
+use crate::format::{since, weight};
 use crate::i18n::{fill, locale, t};
 use crate::views::files::browser::{FileBrowser, Gesture};
 use crate::views::files::paths::{name_of, within};
 use crate::views::terminals::Terminals;
-use crate::views::transfers::weight::weight;
 
 pub struct Row<'a> {
     pub entry: &'a Entry,

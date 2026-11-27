@@ -1,16 +1,13 @@
-use contract::commands::{DEFAULT_TIMEOUT, requires_privilege};
+use std::time::Duration;
+
+use contract::commands::{FOLLOW_COMMANDS, WORK_ABOVE_MS, WORK_COMMANDS, requires_privilege};
 use serde_json::Value;
 
 use crate::launch::Purpose;
 
 pub use contract::commands::timeout_of;
 
-/// A followed journal holds its channel while it is read, beside the gestures that must not wait.
-const FOLLOWED: [&str; 2] = ["project.logs", "service.logs"];
-
-/// Quick to answer but channel-holding: a file transfer, or a git fetch from a far remote.
-const HOLDING: [&str; 2] = ["fs.read", "project.git_status"];
-
+/// A followed journal holds its channel while it is read; a long or channel-holding command takes the work one.
 pub fn purpose_of(cmd: &str, params: Option<&Value>, polled: bool) -> Purpose {
     if requires_privilege(cmd, params) {
         return Purpose::Privileged;
@@ -20,11 +17,11 @@ pub fn purpose_of(cmd: &str, params: Option<&Value>, polled: bool) -> Purpose {
         return Purpose::Beat;
     }
 
-    if FOLLOWED.contains(&cmd) {
+    if FOLLOW_COMMANDS.contains(&cmd) {
         return Purpose::Follow;
     }
 
-    if timeout_of(cmd) > DEFAULT_TIMEOUT || HOLDING.contains(&cmd) {
+    if timeout_of(cmd) > Duration::from_millis(WORK_ABOVE_MS) || WORK_COMMANDS.contains(&cmd) {
         Purpose::Work
     } else {
         Purpose::Control
@@ -33,8 +30,7 @@ pub fn purpose_of(cmd: &str, params: Option<&Value>, polled: bool) -> Purpose {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
+    use contract::commands::DEFAULT_TIMEOUT;
     use serde_json::json;
 
     use super::*;

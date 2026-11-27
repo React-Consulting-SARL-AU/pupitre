@@ -7,7 +7,7 @@ use gpui::{
 use gpui_base::input::{InputEvent, InputState};
 use serde_json::Value;
 use ui::tokens::SPACE_GUTTER;
-use ui::{ActionBar, Button, ButtonVariant, IconName};
+use ui::{ActionBar, Button, ButtonVariant, Callout, CalloutTone, IconName};
 
 use crate::i18n::{self, t};
 use crate::views::catalog::screen::Action;
@@ -42,6 +42,8 @@ pub struct ConfigScreen {
     submit_label: Option<SharedString>,
     back: bool,
     action: Option<Action>,
+    plain: bool,
+    notice: Option<SharedString>,
     pub(super) store: Entity<Catalog>,
     pub(super) open: Option<String>,
     /// Modules whose advanced fold the reader opened.
@@ -66,7 +68,7 @@ impl ConfigScreen {
     }
 
     /// The fields of the one service `store` holds, drawn bare for the page that embeds them.
-    pub(super) fn embedded(
+    pub fn embedded(
         store: Entity<Catalog>,
         fields: Option<Vec<String>>,
         cx: &mut Context<Self>,
@@ -93,6 +95,8 @@ impl ConfigScreen {
             submit_label: None,
             back: true,
             action: None,
+            plain: false,
+            notice: None,
             store,
             open: None,
             advanced: BTreeSet::new(),
@@ -120,6 +124,16 @@ impl ConfigScreen {
 
     pub fn set_action(&mut self, action: Action) {
         self.action = Some(action);
+    }
+
+    /// Inside the onboarding's frame: the header sits on the page, with no band of its own.
+    pub fn set_plain(&mut self) {
+        self.plain = true;
+    }
+
+    /// Why only some services are asked again, above the form.
+    pub fn set_notice(&mut self, notice: Option<SharedString>) {
+        self.notice = notice;
     }
 
     /// The services asked here, in the catalogue's order the selection keeps.
@@ -448,10 +462,20 @@ impl Render for ConfigScreen {
             .server_name
             .clone()
             .unwrap_or_else(|| words.this_server.into());
+        let notice = self
+            .notice
+            .clone()
+            .map(|notice| Callout::new(CalloutTone::Info, notice));
         let mut screen = Screen::new("config", words.title)
+            .column()
             .eyebrow(eyebrow)
+            .children(notice)
             .child(content)
             .footer(self.bar(index.unwrap_or(0), asked.len(), &left, cx));
+
+        if self.plain {
+            screen = screen.plain();
+        }
 
         if let Some(action) = &self.action {
             screen = screen.action(action(window, cx));

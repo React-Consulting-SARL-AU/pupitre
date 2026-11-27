@@ -21,7 +21,9 @@ use crate::demo::agent::Recording;
 use crate::demo::events::Emit;
 
 pub use catalog::{install, link_down};
+pub use project::declared;
 pub use services::services as live_services;
+pub use updates::agent_version;
 
 /// The agent's own refusal: its code, its sentence, and the `fix` the screen shows as is.
 pub struct Refused {

@@ -6,10 +6,11 @@ use ui::{
     Section, SkeletonRows, TypeExt,
 };
 
+use crate::format::{dated, weight};
 use crate::i18n::{fill, locale, t};
 use crate::views::backups::problem::notice;
 use crate::views::backups::store::{BackupsPage, Listing};
-use crate::views::backups::words::{backup_label, counts_label, dated, weight};
+use crate::views::backups::words::{backup_label, counts_label};
 
 /// Electron's `BackupsList`: the console's backups of this server, most recent first.
 pub fn list_section(

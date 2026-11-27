@@ -39,8 +39,6 @@ pub struct Transfers {
     pub refusal_transfer_failed_fix: &'static str,
     pub refusal_transfer_mismatch: &'static str,
     pub refusal_transfer_mismatch_fix: &'static str,
-    pub unit_byte: &'static str,
-    pub unit_kb: &'static str,
 }
 
 pub(super) const EN: Transfers = Transfers {
@@ -85,8 +83,6 @@ pub(super) const EN: Transfers = Transfers {
     refusal_transfer_failed_fix: "Resume the transfer. If it stops again, open a terminal on the server and check the destination folder.",
     refusal_transfer_mismatch: "{name} arrived, but it does not match the original.",
     refusal_transfer_mismatch_fix: "Send it again: without rsync on the server, the file goes whole and is checked at the end.",
-    unit_byte: "B",
-    unit_kb: "KB",
 };
 
 pub(super) const FR: Transfers = Transfers {
@@ -131,6 +127,4 @@ pub(super) const FR: Transfers = Transfers {
     refusal_transfer_failed_fix: "Reprenez le transfert. S'il s'arrête encore, ouvrez un terminal sur le serveur et vérifiez le dossier de destination.",
     refusal_transfer_mismatch: "{name} est arrivé, mais ne correspond pas à l'original.",
     refusal_transfer_mismatch_fix: "Renvoyez-le : sans rsync sur le serveur, le fichier part d'un bloc et se vérifie à la fin.",
-    unit_byte: "o",
-    unit_kb: "Ko",
 };

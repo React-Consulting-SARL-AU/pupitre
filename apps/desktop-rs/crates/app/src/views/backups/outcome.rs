@@ -3,10 +3,10 @@ use ui::{
     Button, ButtonSize, ButtonVariant, Callout, CalloutTone, IconName, Section, WaitingNotice,
 };
 
+use crate::format::weight;
 use crate::i18n::{fill, locale, t};
 use crate::views::backups::restore_view::progress;
 use crate::views::backups::store::{BackupsPage, Run};
-use crate::views::backups::words::weight;
 use crate::views::install::duration::spoken;
 use crate::views::install::status::Wording;
 use crate::views::scaffold::refused;

@@ -363,24 +363,32 @@ impl Agent {
         self.say(&json!({ "id": id, "event": "log", "line": line }))
     }
 
+    /// The recording's projects as this run's gestures left them, the ones added in the demo among them.
+    fn declared(&self) -> Vec<Project> {
+        areas::declared(&self.state, &self.server, &self.recording.snapshot.projects)
+    }
+
     fn projects(&self) -> Vec<Project> {
         let now = now_ms();
 
-        self.recording
-            .snapshot
-            .projects
+        self.declared()
             .iter()
             .map(|project| self.live.project(project, now))
             .collect()
     }
 
     fn recorded(&self, name: &str) -> Option<Project> {
-        self.recording
-            .snapshot
-            .projects
-            .iter()
+        self.declared()
+            .into_iter()
             .find(|project| project.name == name)
-            .cloned()
+    }
+
+    fn agent_version(&self) -> String {
+        areas::agent_version(
+            &self.state,
+            &self.server,
+            &self.recording.snapshot.machine.agent_version,
+        )
     }
 
     fn answer(&mut self, id: u64, cmd: &str, params: &Value) -> io::Result<()> {
@@ -390,7 +398,7 @@ impl Agent {
         match cmd {
             "hello" => {
                 let hello = HelloResult {
-                    agent_version: self.recording.snapshot.machine.agent_version.clone(),
+                    agent_version: self.agent_version(),
                     protocol: i64::from(contract::PROTOCOL_VERSION),
                     server_id: None,
                     license: License::Valid,
@@ -405,6 +413,7 @@ impl Agent {
                 let mut snapshot = self.recording.snapshot.clone();
 
                 snapshot.projects = self.projects();
+                snapshot.machine.agent_version = self.agent_version();
                 snapshot.services = areas::live_services(&Demo {
                     server: &self.server,
                     recording: &self.recording,
@@ -733,7 +742,10 @@ mod tests {
         assert!(fresh.snapshot.projects.is_empty());
         assert!(fresh.snapshot.services.is_empty());
         assert_eq!(fresh.snapshot.machine.hostname, "srv-new");
-        assert_eq!(fresh.snapshot.machine.agent_version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(
+            fresh.snapshot.machine.agent_version,
+            env!("CARGO_PKG_VERSION")
+        );
     }
 
     #[test]

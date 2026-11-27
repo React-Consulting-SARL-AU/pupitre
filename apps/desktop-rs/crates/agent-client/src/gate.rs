@@ -35,7 +35,7 @@ pub const SCREEN_COMMANDS: [&str; 29] = [
 ];
 
 /// Their results hold a credential, read only through the services screens' own path.
-pub const CREDENTIAL_COMMANDS: [&str; 3] = ["service.status", "db.url", "service.secret"];
+pub use contract::commands::CREDENTIAL_COMMANDS;
 
 const SERVICE_COMMANDS: [&str; 3] = ["service.start", "service.stop", "service.restart"];
 

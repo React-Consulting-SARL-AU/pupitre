@@ -173,10 +173,12 @@ impl RenderOnce for TabBar {
 
         // The line is drawn under the tabs rather than as a border: a scroller clips what hangs past its edge,
         // so the selected tab's underline could not overlap a border below it.
+        // Zero width stretched to the parent: the row asks nothing of an ancestor sized by its content,
+        // so a pane that does not clamp its children still leaves the strip to scroll.
         div()
             .relative()
-            .w_full()
-            .min_w_0()
+            .w(px(0.))
+            .min_w_full()
             .child(
                 div()
                     .absolute()
@@ -600,5 +602,71 @@ mod tests {
         cx.run_until_parked();
 
         assert!(cx.debug_bounds(crate::tooltip::BUBBLE).is_some());
+    }
+
+    const SCREEN: &str = "project-screen";
+
+    /// The project page as the shell lays it out: a sidebar beside a pane that does not clamp its content,
+    /// the tabs in the screen's band under a gutter.
+    struct ProjectPage;
+
+    impl Render for ProjectPage {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let mut bar = TabBar::new("project-tabs", "Project").selected(0);
+
+            for (index, (label, icon, count)) in [
+                ("Overview", IconName::LayoutGrid, 0),
+                ("Configuration", IconName::Settings2, 0),
+                ("Logs", IconName::ScrollText, 0),
+                ("Diff", IconName::FileDiff, 12),
+                ("Files", IconName::Files, 0),
+                ("Terminals", IconName::SquareTerminal, 3),
+                ("Agents", IconName::Bot, 2),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                bar = bar.child(
+                    Tab::new(ElementId::NamedInteger("tab".into(), index as u64), label)
+                        .icon(icon)
+                        .count(count)
+                        .selected(index == 0),
+                );
+            }
+
+            div()
+                .flex()
+                .size_full()
+                .child(div().flex_none().w(px(240.)))
+                .child(
+                    div()
+                        .debug_selector(|| SCREEN.into())
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .child(div().flex_none().pt(px(20.)).child(div().px_8().child(bar))),
+                )
+        }
+    }
+
+    #[gpui::test]
+    fn the_project_tabs_scroll_in_a_pane_that_does_not_clamp_them(cx: &mut TestAppContext) {
+        let (_, cx) = rooted(cx, |_, _| ProjectPage);
+
+        for width in [560., 720., 940.] {
+            crate::testing::at_width(width, cx);
+
+            let strip = cx.debug_bounds(TAB_STRIP).unwrap_or_default();
+            let screen = cx.debug_bounds(SCREEN).unwrap_or_default();
+
+            assert!(
+                strip.right() <= px(width) - px(31.5),
+                "the strip {strip:?} ends inside the gutter at {width}, screen {screen:?}"
+            );
+            assert!(
+                cx.debug_bounds(FADE_RIGHT).is_some(),
+                "the hidden tabs are signalled at {width}"
+            );
+        }
     }
 }

@@ -136,6 +136,7 @@ fn lock(count: &Mutex<usize>) -> MutexGuard<'_, usize> {
 }
 
 /// Go's os package lifts the soft limit on open files to the hard one at start; std leaves systemd's 1024.
+#[allow(unsafe_code)]
 fn raise_open_files() {
     let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
 
@@ -149,6 +150,7 @@ fn raise_open_files() {
 }
 
 /// std listens with a backlog of 128; Go asks for the system's maximum, which listening again sets.
+#[allow(unsafe_code)]
 fn widen_backlog(listener: &TcpListener) {
     // SAFETY: the descriptor belongs to a bound listener that outlives the call.
     unsafe {
@@ -187,6 +189,7 @@ fn read_json<T: DeserializeOwned>(path: &str) -> modules::Result<T> {
 }
 
 /// The signals are taken off every thread before any starts, so only the watcher receives them.
+#[allow(unsafe_code)]
 fn block_signals() -> libc::sigset_t {
     // SAFETY: the set is initialised by sigemptyset before any other use, and pthread_sigmask only reads it.
     unsafe {
@@ -203,6 +206,7 @@ fn block_signals() -> libc::sigset_t {
     }
 }
 
+#[allow(unsafe_code)]
 fn watch(signals: libc::sigset_t, gate: &Gate, dir: &str, stopping: &AtomicBool, wake: &str, log: &(dyn Fn(&str) + Send + Sync)) {
     loop {
         let mut received = 0;
@@ -285,16 +289,12 @@ fn serve_connection(gate: &Gate, stream: TcpStream) {
             }
         };
 
-        deadline.set(None);
-        if writer.set_read_timeout(Some(READ_HEADER_TIMEOUT)).is_err() {
-            return;
-        }
-
+        deadline.set(Some(Instant::now() + READ_HEADER_TIMEOUT));
         after_post = r.method == "POST";
-        let hangup = Hangup::new(writer.try_clone().ok());
+        let hangup = Hangup::new(writer.try_clone().ok()).lifting(deadline.clone());
 
         match exchange(gate, &mut r, &mut writer, &hangup) {
-            Ok(Forwarded::Answered { reusable }) if reusable && drained(&writer, &mut r) => {}
+            Ok(Forwarded::Answered { reusable }) if reusable && drained(&deadline, &mut r) => {}
             Ok(Forwarded::Upgraded { origin, pending }) => {
                 drop(r);
                 splice(reader.into_inner().stream, writer, origin, &pending);
@@ -306,8 +306,10 @@ fn serve_connection(gate: &Gate, stream: TcpStream) {
 }
 
 /// A body left unread is read away to keep the connection, never waited on for long.
-fn drained(client: &TcpStream, r: &mut Request<'_>) -> bool {
-    client.set_read_timeout(Some(READ_HEADER_TIMEOUT)).is_ok() && r.body.drain(DISCARDED_BODY)
+fn drained(deadline: &Deadline, r: &mut Request<'_>) -> bool {
+    deadline.set(Some(Instant::now() + READ_HEADER_TIMEOUT));
+
+    r.body.drain(DISCARDED_BODY)
 }
 
 /// RFC 7230 section 3 tolerance Go keeps for old clients: a few stray line ends after a POST body.
@@ -326,12 +328,12 @@ struct Paced {
     deadline: Deadline,
 }
 
-/// Shared with the connection loop, which sets it while a head is read and lifts it once the head is in.
+/// Stricter than Go, which times no body: what the gate reads for its own answers, a login form or a refused body, has the head's budget; a forwarded body lifts it.
 #[derive(Clone, Default)]
-struct Deadline(Arc<Mutex<Option<Instant>>>);
+pub(crate) struct Deadline(Arc<Mutex<Option<Instant>>>);
 
 impl Deadline {
-    fn set(&self, at: Option<Instant>) {
+    pub(crate) fn set(&self, at: Option<Instant>) {
         *self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = at;
     }
 

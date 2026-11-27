@@ -4,6 +4,8 @@ use std::os::fd::AsRawFd;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 
+use crate::serve::Deadline;
+
 const WATCHER_STACK: usize = 64 << 10;
 
 const POLL_EVERY_MS: i32 = 250;
@@ -19,13 +21,21 @@ struct Watch {
 /// Go's background read: once the request is read, a client that hangs up cancels the round trip to the origin.
 pub(crate) struct Hangup {
     client: Option<TcpStream>,
+    deadline: Option<Deadline>,
     watch: Arc<Mutex<Watch>>,
 }
 
 impl Hangup {
     /// No client socket, as in the tests, watches nothing.
     pub(crate) fn new(client: Option<TcpStream>) -> Hangup {
-        Hangup { client, watch: Arc::default() }
+        Hangup { client, deadline: None, watch: Arc::default() }
+    }
+
+    /// The client's read budget, which a forwarded request lifts.
+    pub(crate) fn lifting(mut self, deadline: Deadline) -> Hangup {
+        self.deadline = Some(deadline);
+
+        self
     }
 
     fn lock(&self) -> MutexGuard<'_, Watch> {
@@ -60,6 +70,10 @@ impl Hangup {
 
     /// A forwarded body may pause as long as the site allows, as Go's server lets it; only the gate's own answers time a body out.
     pub(crate) fn forwarding(&self) {
+        if let Some(deadline) = &self.deadline {
+            deadline.set(None);
+        }
+
         if let Some(client) = &self.client {
             let _ = client.set_read_timeout(None);
         }
@@ -106,6 +120,7 @@ fn lock(watch: &Mutex<Watch>) -> MutexGuard<'_, Watch> {
 }
 
 /// Polls rather than blocks, so the watcher ends with its exchange instead of idling beside a kept connection.
+#[allow(unsafe_code)]
 fn hung_up(client: &TcpStream, watch: &Mutex<Watch>) -> bool {
     let mut descriptor = libc::pollfd { fd: client.as_raw_fd(), events: libc::POLLIN, revents: 0 };
 

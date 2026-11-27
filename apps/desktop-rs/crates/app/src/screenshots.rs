@@ -323,7 +323,7 @@ fn gallery(cx: &mut HeadlessAppContext, width: f32, height: f32) -> AnyWindowHan
 #[ignore = "draws with Metal; run with --ignored"]
 fn screenshots_gallery() {
     let mut cx = headless();
-    let window = gallery(&mut cx, 1280., 11000.);
+    let window = gallery(&mut cx, 1280., 13000.);
 
     both_themes(&mut cx, window, "gallery");
 }

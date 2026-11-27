@@ -7,8 +7,7 @@ use gpui::{
     ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder, px,
 };
-use gpui_base::input::{InputEvent, InputState};
-use serde_json::Value;
+use gpui_base::input::InputState;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, CheckLine, Fact,
     FactList, Icon, IconName, Inset, Link, Panel, Section, TypeExt,
@@ -19,13 +18,16 @@ use crate::views::backups::connect::{fingerprint, storage_of};
 use crate::views::backups::connection::{BackupConnection, Identity};
 use crate::views::backups::phrase::{PhraseForm, identity_choice};
 use crate::views::backups::problem::notice;
-use crate::views::backups::setup_fields::{Frequency, content_fields, frequency_fields, number_of};
+use crate::views::backups::setup_fields::{
+    Frequency, bound_number, content_fields, extra_paths_form, frequency_fields,
+};
 use crate::views::backups::storage_form::StorageForm;
 use crate::views::backups::store::BackupsPage;
 use crate::views::catalog::manifest::Module;
 use crate::views::catalog::validate::Problem as FieldProblem;
 use crate::views::config::draft::ModuleDraft;
 use crate::views::config::problem::{problem_text, stray_problems};
+use crate::views::config::screen::ConfigScreen;
 use crate::views::install::store::InstallState;
 use crate::views::scaffold::refused;
 
@@ -92,16 +94,8 @@ pub struct Setup {
     phrase: Entity<PhraseForm>,
     hours: Entity<InputState>,
     keep: Entity<InputState>,
+    extra_paths: Entity<ConfigScreen>,
     _observed: Vec<Subscription>,
-}
-
-fn number_input(value: u64, window: &mut Window, cx: &mut App) -> Entity<InputState> {
-    cx.new(|cx| {
-        let mut state = InputState::new(window, cx);
-
-        state.set_value(value.to_string(), window, cx);
-        state
-    })
 }
 
 impl Setup {
@@ -125,35 +119,17 @@ impl Setup {
             )
         });
         let phrase = cx.new(|cx| PhraseForm::new(window, cx));
-        let value = |key: &str, cx: &App| number_of(draft.read(cx).value(key, cx), 0);
-        let hours = number_input(value("interval_hours", cx), window, cx);
-        let keep = number_input(value("keep", cx), window, cx);
-        let mut observed = vec![
+        let (hours, typed_hours) = bound_number(&draft, "interval_hours", window, cx);
+        let (keep, typed_keep) = bound_number(&draft, "keep", window, cx);
+        let extra_paths = extra_paths_form(&draft, cx);
+        let observed = vec![
             cx.observe(&connection, |_, _, cx| cx.notify()),
             cx.observe(&page, |setup: &mut Self, _, cx| setup.after_apply(cx)),
             cx.observe(&storage, |_, _, cx| cx.notify()),
             cx.observe(&phrase, |_, _, cx| cx.notify()),
+            typed_hours,
+            typed_keep,
         ];
-
-        for (state, key) in [(&hours, "interval_hours"), (&keep, "keep")] {
-            let draft = draft.clone();
-
-            observed.push(
-                cx.subscribe(state, move |_, state, event: &InputEvent, cx| {
-                    if !matches!(event, InputEvent::Change) {
-                        return;
-                    }
-
-                    let typed = state.read(cx).value().trim().to_owned();
-
-                    if let Ok(number) = typed.parse::<u64>() {
-                        draft.update(cx, |draft, cx| {
-                            draft.set_value(key, Value::from(number), cx)
-                        });
-                    }
-                }),
-            );
-        }
 
         Self {
             page,
@@ -169,6 +145,7 @@ impl Setup {
             phrase,
             hours,
             keep,
+            extra_paths,
             _observed: observed,
         }
     }
@@ -646,6 +623,7 @@ impl Render for Setup {
                     &page.contents,
                     &problem_of,
                     move |cx| retry.update(cx, |page, cx| page.read_contents(cx)),
+                    Some(self.extra_paths.clone().into_any_element()),
                     cx,
                 ));
 

@@ -32,7 +32,9 @@ pub fn fleet() -> Fleet {
         user: "dev".to_owned(),
         origin: Origin::App,
         slug: Some(id.trim_start_matches("demo-").to_owned()),
+        key_path: None,
         grant: organization.map(|name| Grant {
+            id: Some(id.to_owned()),
             organization: Some(Organization {
                 name: name.to_owned(),
             }),

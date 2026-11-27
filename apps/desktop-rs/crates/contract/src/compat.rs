@@ -3,9 +3,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::schema::GENERATIONS;
-
-const SEMVER_PATTERN: &str = r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$";
+use crate::schema::{GENERATIONS, SEMVER_PATTERN};
 
 static SEMVER: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(SEMVER_PATTERN).ok());
 
