@@ -1,0 +1,453 @@
+//! What the app does with the system, through `crates/integration`; only a run on our own folder gets here,
+//! never `--demo`, `--data`, `--gallery` or a test.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use futures::StreamExt;
+use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use gpui::{App, AppContext, Application, Context, Entity, EventEmitter, Global};
+use integration::{AppUpdater, Boot, BootContext, Session, SystemBootEffects, app_updater, boot};
+use system::{
+    BackgroundNeeds, MenuCommand, MenuTitle, MenuWords, Platform, SystemRole, install_hooks,
+    install_menus, menu_template,
+};
+use updater::{BuildConfig, Installed, Reopen, UpdateState};
+
+use crate::stores::navigation::{Navigation, SettingsSection, View};
+
+/// How often the timer asks whether a check is due; `CHECK_EVERY` decides whether one is.
+const TICK: Duration = Duration::from_secs(600);
+
+fn platform() -> Platform {
+    if cfg!(target_os = "macos") {
+        Platform::MacOs
+    } else if cfg!(windows) {
+        Platform::Windows
+    } else {
+        Platform::Linux
+    }
+}
+
+/// The bundle or AppImage this process runs from: anything else is a development run that never updates.
+fn installed(env: impl Fn(&str) -> Option<String>) -> (Installed, Option<PathBuf>) {
+    if let Some(image) = env("APPIMAGE") {
+        return (Installed::AppImage, Some(PathBuf::from(image)));
+    }
+
+    let bundle = std::env::current_exe().ok().and_then(|exe| {
+        exe.ancestors()
+            .find(|folder| {
+                folder
+                    .extension()
+                    .is_some_and(|extension| extension == "app")
+            })
+            .map(Path::to_path_buf)
+    });
+
+    match bundle {
+        Some(bundle) => (Installed::MacBundle, Some(bundle)),
+        None => (Installed::Development, None),
+    }
+}
+
+/// Single instance, then the rollback check: `None` when this process must end now.
+pub fn claim(
+    folder: &Path,
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<Option<Started>, String> {
+    let (kind, app_path) = installed(env);
+    let context = BootContext {
+        argv: std::env::args().collect(),
+        data_dir: folder.to_path_buf(),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        platform: platform(),
+        installed: kind,
+        app_path: app_path.clone(),
+        opened_at_login: false,
+        build: BuildConfig::from_build_env(),
+    };
+    let needs = BackgroundNeeds {
+        agents_listening: false,
+        kept_forwards: 0,
+    };
+    let effects = SystemBootEffects {
+        reopen: if kind == Installed::AppImage {
+            Reopen::Exec
+        } else {
+            Reopen::MacBundle
+        },
+    };
+
+    match boot(context, &needs, &effects).map_err(|error| error.to_string())? {
+        Boot::Forwarded | Boot::RolledBack => Ok(None),
+        Boot::Started(session) => Ok(Some(Started {
+            session,
+            folder: folder.to_path_buf(),
+            installed: kind,
+            app_path,
+        })),
+    }
+}
+
+pub struct Started {
+    session: Box<Session>,
+    folder: PathBuf,
+    installed: Installed,
+    app_path: Option<PathBuf>,
+}
+
+/// Links and second launches reach the app here, whatever thread they arrive on.
+pub struct Arrivals {
+    sender: UnboundedSender<Option<String>>,
+    receiver: UnboundedReceiver<Option<String>>,
+}
+
+impl Arrivals {
+    pub fn new() -> Self {
+        let (sender, receiver) = unbounded();
+
+        Self { sender, receiver }
+    }
+}
+
+/// Before `run`: the URL scheme and the Dock's reopen go into the same queue as a second launch.
+pub fn hook(application: &Application, arrivals: &Arrivals) {
+    let links = arrivals.sender.clone();
+    let reopened = arrivals.sender.clone();
+
+    install_hooks(
+        application,
+        move |opened| {
+            for link in opened {
+                let _ = links.unbounded_send(Some(link));
+            }
+        },
+        move |_| {
+            let _ = reopened.unbounded_send(None);
+        },
+    );
+}
+
+/// A `pupitre://` link the system handed the app; the screen that answers it subscribes here.
+pub struct OpenedLink(pub String);
+
+/// The links that arrived, kept until a screen takes them: one may come before any window exists.
+pub struct Links {
+    waiting: Vec<String>,
+}
+
+impl EventEmitter<OpenedLink> for Links {}
+
+struct HeldLinks(Entity<Links>);
+
+impl Global for HeldLinks {}
+
+impl Links {
+    pub fn get(cx: &mut App) -> Entity<Self> {
+        if let Some(held) = cx.try_global::<HeldLinks>() {
+            return held.0.clone();
+        }
+
+        let links = cx.new(|_| Self {
+            waiting: Vec::new(),
+        });
+
+        cx.set_global(HeldLinks(links.clone()));
+        links
+    }
+
+    pub fn take(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.waiting)
+    }
+
+    fn arrive(&mut self, link: String, cx: &mut Context<Self>) {
+        self.waiting.push(link.clone());
+        cx.emit(OpenedLink(link));
+        cx.notify();
+    }
+}
+
+/// The app's own update, read by the settings: its state, and the gestures that check and install.
+pub struct Updates {
+    state: UpdateState,
+    updater: Option<Arc<Mutex<AppUpdater>>>,
+    last_check: Option<Instant>,
+}
+
+struct HeldUpdates(Entity<Updates>);
+
+impl Global for HeldUpdates {}
+
+fn stamp() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+impl Updates {
+    pub fn get(cx: &App) -> Option<Entity<Self>> {
+        cx.try_global::<HeldUpdates>().map(|held| held.0.clone())
+    }
+
+    pub fn state(&self) -> &UpdateState {
+        &self.state
+    }
+
+    pub fn check(&mut self, cx: &mut Context<Self>) {
+        let Some(updater) = self.updater.clone() else {
+            return;
+        };
+
+        self.last_check = Some(Instant::now());
+
+        let work = cx.background_executor().spawn(async move {
+            let mut held = updater
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+            if let Err(refusal) = held.check(&stamp) {
+                log::warn!("update check: {refusal}");
+            }
+
+            held.state().clone()
+        });
+
+        cx.spawn(async move |this, cx| {
+            let state = work.await;
+
+            let _ = this.update(cx, |updates, cx| {
+                updates.state = state;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Swaps the verified version in and relaunches: the app ends here when it works.
+    pub fn install(&mut self, cx: &mut Context<Self>) {
+        let Some(updater) = self.updater.clone() else {
+            return;
+        };
+
+        let work = cx.background_executor().spawn(async move {
+            let mut held = updater
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+            held.install(&stamp).map(|()| held.state().clone())
+        });
+
+        cx.spawn(async move |this, cx| match work.await {
+            Ok(_) => cx.update(|cx| cx.quit()),
+            Err(refusal) => {
+                log::warn!("update install: {refusal}");
+                let _ = this.update(cx, |_, cx| cx.notify());
+            }
+        })
+        .detach();
+    }
+}
+
+struct Words;
+
+impl MenuWords for Words {
+    fn title(&self, title: MenuTitle) -> String {
+        let words = &crate::i18n::spoken().strings().menu;
+
+        match title {
+            MenuTitle::App => words.app,
+            MenuTitle::File => words.file,
+            MenuTitle::Edit => words.edit,
+            MenuTitle::View => words.view,
+            MenuTitle::Window => words.window,
+            MenuTitle::Help => words.help,
+        }
+        .to_owned()
+    }
+
+    fn command(&self, command: MenuCommand) -> String {
+        let words = &crate::i18n::spoken().strings().menu;
+
+        match command {
+            MenuCommand::About => words.about,
+            MenuCommand::CheckUpdates => words.check_updates,
+            MenuCommand::Preferences => words.preferences,
+            MenuCommand::SignOut => words.sign_out,
+            MenuCommand::NewTerminal => words.new_terminal,
+            MenuCommand::NewAgent => words.new_agent,
+            MenuCommand::GoToProject => words.go_to_project,
+            MenuCommand::CloseWindow => words.close_window,
+            MenuCommand::ResetZoom => words.reset_zoom,
+            MenuCommand::ZoomIn => words.zoom_in,
+            MenuCommand::ZoomOut => words.zoom_out,
+            MenuCommand::ToggleFullscreen => words.toggle_fullscreen,
+            MenuCommand::Minimize => words.minimize,
+            MenuCommand::Zoom => words.zoom,
+            MenuCommand::Shortcuts => words.shortcuts,
+            MenuCommand::HelpDocs => words.help_docs,
+            MenuCommand::HelpSupport => words.help_support,
+            MenuCommand::HelpLegal => words.help_legal,
+            MenuCommand::Quit => words.quit,
+        }
+        .to_owned()
+    }
+
+    fn system(&self, role: SystemRole) -> String {
+        let words = &crate::i18n::spoken().strings().menu;
+
+        match role {
+            SystemRole::Services => words.services,
+            SystemRole::Hide => words.hide,
+            SystemRole::HideOthers => words.hide_others,
+            SystemRole::ShowAll => words.show_all,
+            SystemRole::Undo => words.undo,
+            SystemRole::Redo => words.redo,
+            SystemRole::Cut => words.cut,
+            SystemRole::Copy => words.copy,
+            SystemRole::Paste => words.paste,
+            SystemRole::SelectAll => words.select_all,
+        }
+        .to_owned()
+    }
+}
+
+fn settle_on(view: View, cx: &mut App) {
+    if let Some(navigation) = Navigation::try_get(cx) {
+        navigation.update(cx, |navigation, cx| navigation.go_to(view, cx));
+    }
+}
+
+/// One handler for every menu command: what has no screen yet in this port does nothing.
+fn on_command(command: MenuCommand, cx: &mut App) {
+    match command {
+        MenuCommand::Quit => cx.quit(),
+        MenuCommand::Preferences => open_settings(SettingsSection::Appearance, cx),
+        MenuCommand::About => open_settings(SettingsSection::About, cx),
+        MenuCommand::SignOut => open_settings(SettingsSection::Account, cx),
+        MenuCommand::CheckUpdates => {
+            if let Some(updates) = Updates::get(cx) {
+                updates.update(cx, |updates, cx| updates.check(cx));
+            }
+        }
+        MenuCommand::NewTerminal => settle_on(View::Terminals, cx),
+        MenuCommand::Minimize | MenuCommand::Zoom | MenuCommand::ToggleFullscreen => {
+            if let Some(window) = cx.active_window() {
+                let _ = window.update(cx, |_, window, _| match command {
+                    MenuCommand::Minimize => window.minimize_window(),
+                    MenuCommand::Zoom => window.zoom_window(),
+                    _ => window.toggle_fullscreen(),
+                });
+            }
+        }
+        MenuCommand::CloseWindow => {
+            if let Some(window) = cx.active_window() {
+                let _ = window.update(cx, |_, window, _| window.remove_window());
+            }
+        }
+        MenuCommand::GoToProject => {
+            if let Some(window) = cx.active_window() {
+                let _ = window.update(cx, |_, window, cx| {
+                    window.dispatch_action(Box::new(crate::views::shell::OpenPalette), cx);
+                });
+            }
+        }
+        MenuCommand::NewAgent
+        | MenuCommand::Shortcuts
+        | MenuCommand::HelpDocs
+        | MenuCommand::HelpSupport
+        | MenuCommand::HelpLegal
+        | MenuCommand::ResetZoom
+        | MenuCommand::ZoomIn
+        | MenuCommand::ZoomOut => {}
+    }
+}
+
+fn open_settings(section: SettingsSection, cx: &mut App) {
+    if let Some(navigation) = Navigation::try_get(cx) {
+        navigation.update(cx, |navigation, cx| navigation.open_settings(section, cx));
+    }
+}
+
+/// In `run`: the menus, the queue of arrivals, the update timer; `window_shown` once the window is up.
+pub fn start(started: Started, arrivals: Arrivals, reopen: fn(&mut App), cx: &mut App) {
+    let Started {
+        mut session,
+        folder,
+        installed,
+        app_path,
+    } = started;
+
+    if let Err(error) = install_menus(cx, &menu_template(platform()), &Words, on_command) {
+        log::error!("the menus were not installed: {error}");
+    }
+
+    let updater = app_updater(
+        &session.plan,
+        installed,
+        app_path.as_deref(),
+        &folder,
+        env!("CARGO_PKG_VERSION"),
+    );
+    let updates = cx.new(|_| Updates {
+        state: UpdateState::initial(updater.is_some()),
+        updater: updater.map(|updater| Arc::new(Mutex::new(updater))),
+        last_check: None,
+    });
+
+    cx.set_global(HeldUpdates(updates.clone()));
+
+    let sender = arrivals.sender.clone();
+    let link = session.link.take();
+
+    if let Err(error) = session.window_shown() {
+        log::error!("the new version was not confirmed: {error}");
+    }
+
+    let session: Arc<Session> = Arc::from(session);
+    let listening = session.clone();
+
+    std::thread::spawn(move || {
+        while let Ok(arrival) = listening.instance.next() {
+            if sender.unbounded_send(arrival.link).is_err() {
+                return;
+            }
+        }
+    });
+
+    let mut queue = arrivals.receiver;
+
+    if let Some(link) = link {
+        Links::get(cx).update(cx, |links, cx| links.arrive(link, cx));
+    }
+
+    cx.spawn(async move |cx| {
+        while let Some(arrival) = queue.next().await {
+            cx.update(|cx| {
+                if cx.windows().is_empty() {
+                    reopen(cx);
+                }
+
+                cx.activate(true);
+
+                if let Some(link) = arrival {
+                    Links::get(cx).update(cx, |links, cx| links.arrive(link, cx));
+                }
+            });
+        }
+    })
+    .detach();
+
+    cx.spawn(async move |cx| {
+        loop {
+            let due =
+                cx.update(|cx| session.update_due(updates.read(cx).last_check, Instant::now()));
+
+            if due {
+                cx.update(|cx| updates.update(cx, |updates, cx| updates.check(cx)));
+            }
+
+            cx.background_executor().timer(TICK).await;
+        }
+    })
+    .detach();
+}

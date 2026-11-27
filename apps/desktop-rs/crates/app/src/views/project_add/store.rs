@@ -1,0 +1,1278 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use agent_client::{AgentClient, Call, CallError};
+use contract::schema::{
+    CompletionsResult, DbUrlResult, FsListParams, FsListResult, FsStatResultKind, ProjectAddParams,
+    ProjectAddResult, ProjectDetectParams, ProjectDetectParams0, ProjectDetectParams1,
+    ProjectDetectResult, ProjectInstallResult, ProjectPullResult,
+};
+use contract::{
+    ActionResult, AgentError, Project, ProjectLogsParams, ProjectLogsResult, ProjectName,
+    ProjectState, ProjectTarget, ProjectsList,
+};
+use gpui::{App, AppContext, Context, Entity, Global, Task};
+
+use crate::i18n::{fill, t};
+use crate::looks::state_word;
+use crate::runtime::Runtime;
+use crate::stores::load::Load;
+use crate::stores::servers::{Servers, Switched};
+use crate::stores::snapshot::Snapshot;
+use crate::views::project::ports::{FIRST_PORT, Held, RowProblem, held_by, held_subdomains};
+use crate::views::project::process_card::ProcessForm;
+use crate::views::project::processes::{
+    Edit, Exposure, ProcessDraft, ProcessProblem, SpanProblem, applied, exposure_of, first_process,
+    follow_processes, on_free_ports, process_problem, process_requests, processes_from_detection,
+    processes_from_project, processes_ready, published_subdomains, row_problems, span_problem,
+};
+
+const LOG_KEPT: usize = 500;
+const TAIL: i64 = 200;
+const SETTLE_POLL: Duration = Duration::from_secs(2);
+const PORT_SPAN_CAPABILITY: &str = "port_span";
+
+/// About a minute of polling; a slower start is not a failure, the outcome keeps following the state.
+pub const SETTLE_READS: usize = 30;
+
+pub fn name_refused(name: &str) -> bool {
+    let mut characters = name.chars();
+
+    !name.is_empty()
+        && !(characters
+            .next()
+            .is_some_and(|first| first.is_ascii_lowercase() || first.is_ascii_digit())
+            && characters.all(|rest| {
+                rest.is_ascii_lowercase() || rest.is_ascii_digit() || "._-".contains(rest)
+            }))
+}
+
+fn is_git_source(value: &str) -> bool {
+    let trimmed = value.trim();
+    let scp_like = trimmed
+        .split_once(':')
+        .is_some_and(|(head, _)| head.contains('@') && !head.contains('/') && !head.contains(' '));
+
+    ["http://", "https://", "ssh://", "git://"]
+        .iter()
+        .any(|scheme| trimmed.starts_with(scheme))
+        || scp_like
+        || trimmed.ends_with(".git")
+}
+
+/// Unfit characters become dashes rather than vanish, so two repositories never share a name.
+pub fn name_from_source(value: &str) -> String {
+    let trimmed = value.trim().trim_end_matches('/');
+    let segment = trimmed.rsplit(['/', ':']).next().unwrap_or_default();
+    let stem = segment
+        .strip_suffix(".git")
+        .or_else(|| segment.strip_suffix(".GIT"))
+        .unwrap_or(segment);
+    let mut name = String::with_capacity(stem.len());
+
+    for character in stem.to_lowercase().chars() {
+        let fit = character.is_ascii_lowercase()
+            || character.is_ascii_digit()
+            || "._-".contains(character);
+
+        if fit && !(character == '-' && name.ends_with('-')) {
+            name.push(character);
+        } else if !fit && !name.ends_with('-') {
+            name.push('-');
+        }
+    }
+
+    name.trim_start_matches(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit()))
+        .trim_end_matches(['-', '.', '_'])
+        .to_owned()
+}
+
+pub fn folder_from_source(value: &str, name: &str) -> String {
+    if is_git_source(value) {
+        return name.to_owned();
+    }
+
+    let cleaned = value.trim().trim_start_matches('/').trim_end_matches('/');
+
+    if cleaned.is_empty() || cleaned.contains("..") {
+        name.to_owned()
+    } else {
+        cleaned.to_owned()
+    }
+}
+
+fn under(path: &str, name: &str) -> String {
+    [path, name]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SourceKind {
+    Git,
+    Dir,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Source,
+    Config,
+}
+
+// "publish" follows "add" directly: a failed clone or install is no reason to leave the route unwritten.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhaseId {
+    Add,
+    Publish,
+    Sources,
+    Install,
+    Up,
+    Logs,
+}
+
+pub const PHASES: [PhaseId; 6] = [
+    PhaseId::Add,
+    PhaseId::Publish,
+    PhaseId::Sources,
+    PhaseId::Install,
+    PhaseId::Up,
+    PhaseId::Logs,
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhaseStatus {
+    Pending,
+    Running,
+    Ok,
+    Skip,
+    Fail,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Phase {
+    pub id: PhaseId,
+    pub status: PhaseStatus,
+    pub detail: Option<String>,
+    /// Refused by the agent after the row was written: the phase still stands.
+    pub warnings: Vec<String>,
+}
+
+fn pending() -> Vec<Phase> {
+    PHASES
+        .into_iter()
+        .map(|id| Phase {
+            id,
+            status: PhaseStatus::Pending,
+            detail: None,
+            warnings: Vec::new(),
+        })
+        .collect()
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Draft {
+    pub kind: SourceKind,
+    /// A repository address, or a folder relative to the projects root.
+    pub source: String,
+    /// Empty means the repository's own default branch.
+    pub branch: String,
+    pub name: String,
+    pub dir: String,
+    /// The first one is the main one.
+    pub processes: Vec<ProcessDraft>,
+    pub start_now: bool,
+    pub boot: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Edited {
+    name: bool,
+    /// Once the reader edits the list, a detection no longer replaces it.
+    processes: bool,
+}
+
+pub struct Known {
+    pub projects: Vec<Project>,
+    /// The agent announced port spans in its hello; an older one is sent none.
+    pub spans: bool,
+}
+
+pub enum Detection {
+    Idle,
+    /// No branch means the repository's default one.
+    Reading {
+        source: String,
+        branch: Option<String>,
+    },
+    Read {
+        source: String,
+        result: ProjectDetectResult,
+    },
+    Failed {
+        error: CallError,
+    },
+}
+
+/// `path` is relative to the projects root, like a project's `dir`, and browsing never leaves it.
+pub struct Folders {
+    pub path: String,
+    pub list: Load<Vec<String>>,
+}
+
+pub enum Run {
+    Idle,
+    Running,
+    Done {
+        name: String,
+        state: ProjectState,
+        url: Option<String>,
+    },
+    Failed {
+        phase: PhaseId,
+        error: CallError,
+    },
+}
+
+/// The add-a-project form and its run, one per window: a detour to the settings keeps the draft.
+pub struct ProjectAdd {
+    client: Arc<AgentClient>,
+    pub server: String,
+    pub known: Load<Known>,
+    pub draft: Draft,
+    edited: Edited,
+    /// The processes came from a project the agent already knows.
+    pub detected: bool,
+    pub detection: Detection,
+    pub step: Step,
+    pub folders: Option<Folders>,
+    /// The projects root the agent named, read once per server.
+    projects_folder: Option<String>,
+    pub exposure: Option<Exposure>,
+    pub phases: Vec<Phase>,
+    pub logs: Vec<String>,
+    pub run: Run,
+    pub settle: Duration,
+    work: Option<Task<()>>,
+    reading: Option<Task<()>>,
+}
+
+struct Shown(Entity<ProjectAdd>);
+
+impl Global for Shown {}
+
+fn empty_draft() -> Draft {
+    Draft {
+        kind: SourceKind::Git,
+        source: String::new(),
+        branch: String::new(),
+        name: String::new(),
+        dir: String::new(),
+        processes: vec![first_process(FIRST_PORT, true)],
+        start_now: true,
+        boot: false,
+    }
+}
+
+impl ProcessForm for ProjectAdd {
+    fn edit(&mut self, edit: Edit, cx: &mut Context<Self>) {
+        let touched = edit.touches_processes();
+        let next = applied(
+            &self.draft.processes,
+            edit,
+            &self.held(),
+            self.exposure.is_some(),
+        );
+
+        self.refresh(
+            Draft {
+                processes: next,
+                ..self.draft.clone()
+            },
+            Edited {
+                processes: self.edited.processes || touched,
+                ..self.edited
+            },
+            cx,
+        );
+    }
+}
+
+impl ProjectAdd {
+    /// The form of the server on screen, read again each time the screen opens on another one.
+    pub fn get(cx: &mut App) -> Option<Entity<Self>> {
+        let server = Servers::get(cx).read(cx).active()?.to_owned();
+
+        if let Some(shown) = cx.try_global::<Shown>() {
+            let form = shown.0.clone();
+
+            if form.read(cx).server == server {
+                return Some(form);
+            }
+        }
+
+        let client = Runtime::client(cx);
+        let form = cx.new(|cx| {
+            let servers = Servers::get(cx);
+
+            cx.subscribe(&servers, |form: &mut Self, _, _: &Switched, cx| {
+                form.reset(cx)
+            })
+            .detach();
+
+            Self::new(client, server, cx)
+        });
+
+        cx.set_global(Shown(form.clone()));
+
+        Some(form)
+    }
+
+    pub fn new(client: Arc<AgentClient>, server: String, cx: &mut Context<Self>) -> Self {
+        let mut form = Self {
+            client,
+            server,
+            known: Load::Loading,
+            draft: empty_draft(),
+            edited: Edited::default(),
+            detected: false,
+            detection: Detection::Idle,
+            step: Step::Source,
+            folders: None,
+            projects_folder: None,
+            exposure: None,
+            phases: pending(),
+            logs: Vec::new(),
+            run: Run::Idle,
+            settle: SETTLE_POLL,
+            work: None,
+            reading: None,
+        };
+
+        form.prepare(cx);
+        form
+    }
+
+    pub fn prepare(&mut self, cx: &mut Context<Self>) {
+        let host = Servers::get(cx)
+            .read(cx)
+            .server()
+            .map(|server| server.host.clone())
+            .unwrap_or_default();
+        let services = Snapshot::get(cx)
+            .read(cx)
+            .of(Some(&self.server))
+            .map(|snapshot| snapshot.services.clone())
+            .unwrap_or_default();
+        let client = self.client.clone();
+        let server = self.server.clone();
+
+        self.exposure = exposure_of(&services, &host);
+        self.known = Load::Loading;
+        cx.notify();
+
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            let answer = client
+                .call::<ProjectsList>(&server, "project.list", serde_json::json!({}), Call::new())
+                .await;
+            let spans = client.session(&server).is_some_and(|hello| {
+                hello
+                    .capabilities
+                    .iter()
+                    .any(|held| held == PORT_SPAN_CAPABILITY)
+            });
+
+            let _ = this.update(cx, |form, cx| {
+                form.known = Load::from_answer(answer.map(|list| Known {
+                    projects: list.projects,
+                    spans,
+                }));
+
+                if !form.edited.processes && form.known.ready().is_some() {
+                    let processes = on_free_ports(&form.draft.processes, &form.held());
+
+                    form.refresh(
+                        Draft {
+                            processes,
+                            ..form.draft.clone()
+                        },
+                        form.edited,
+                        cx,
+                    );
+                }
+
+                cx.notify();
+            });
+        }));
+    }
+
+    // Includes the declared project the draft may name again.
+    fn held(&self) -> Held {
+        self.known
+            .ready()
+            .map(|known| held_by(&known.projects, None))
+            .unwrap_or_default()
+    }
+
+    pub fn spans(&self) -> bool {
+        self.known.ready().is_some_and(|known| known.spans)
+    }
+
+    pub fn declared(&self) -> Option<Project> {
+        self.declared_at(&self.draft.name, &self.draft.dir)
+    }
+
+    fn declared_at(&self, name: &str, dir: &str) -> Option<Project> {
+        self.known
+            .ready()?
+            .projects
+            .iter()
+            .find(|project| project.dir == dir || project.name == name)
+            .cloned()
+    }
+
+    fn refresh(&mut self, next: Draft, edited: Edited, cx: &mut Context<Self>) {
+        let exposure = self.exposure.is_some();
+        let name = if edited.name {
+            next.name.clone()
+        } else {
+            name_from_source(&next.source)
+        };
+        let dir = match next.kind {
+            SourceKind::Dir => folder_from_source(&next.source, &name),
+            SourceKind::Git => name.clone(),
+        };
+        let processes = follow_processes(
+            &next.processes,
+            &name,
+            exposure,
+            &held_subdomains(&self.held().hostnames),
+        );
+        let wanted = Draft {
+            name,
+            dir,
+            processes,
+            ..next
+        };
+
+        self.edited = edited;
+
+        match self.declared_at(&wanted.name, &wanted.dir) {
+            Some(already) if !edited.processes => {
+                self.detected = true;
+                self.draft = Draft {
+                    processes: processes_from_project(&already.processes),
+                    ..wanted
+                };
+            }
+            _ => {
+                self.detected = false;
+                self.draft = wanted;
+            }
+        }
+
+        cx.notify();
+    }
+
+    fn forget_detection(&mut self, cx: &mut Context<Self>) {
+        self.detection = Detection::Idle;
+
+        if self.edited.processes {
+            return;
+        }
+
+        let port = self
+            .draft
+            .processes
+            .first()
+            .and_then(|process| process.rows.first())
+            .map_or(FIRST_PORT, |row| row.port);
+        let draft = Draft {
+            processes: vec![first_process(port, self.exposure.is_some())],
+            ..self.draft.clone()
+        };
+
+        self.refresh(draft, self.edited, cx);
+    }
+
+    pub fn set_kind(&mut self, kind: SourceKind, cx: &mut Context<Self>) {
+        if kind == self.draft.kind {
+            return;
+        }
+
+        self.forget_detection(cx);
+
+        let draft = Draft {
+            kind,
+            branch: String::new(),
+            source: String::new(),
+            ..self.draft.clone()
+        };
+
+        self.refresh(draft, self.edited, cx);
+
+        if kind == SourceKind::Dir && self.folders.is_none() {
+            self.browse(String::new(), cx);
+        }
+    }
+
+    pub fn set_source(&mut self, value: String, cx: &mut Context<Self>) {
+        if value.trim() != self.draft.source.trim() {
+            self.forget_detection(cx);
+        }
+
+        let draft = Draft {
+            source: value,
+            ..self.draft.clone()
+        };
+
+        self.refresh(draft, self.edited, cx);
+    }
+
+    pub fn set_branch(&mut self, value: String, cx: &mut Context<Self>) {
+        if value.trim() != self.draft.branch.trim() {
+            self.forget_detection(cx);
+        }
+
+        let draft = Draft {
+            branch: value,
+            ..self.draft.clone()
+        };
+
+        self.refresh(draft, self.edited, cx);
+    }
+
+    pub fn set_name(&mut self, value: String, cx: &mut Context<Self>) {
+        let draft = Draft {
+            name: value,
+            ..self.draft.clone()
+        };
+
+        self.refresh(
+            draft,
+            Edited {
+                name: true,
+                ..self.edited
+            },
+            cx,
+        );
+    }
+
+    pub fn set_start_now(&mut self, value: bool, cx: &mut Context<Self>) {
+        let draft = Draft {
+            start_now: value,
+            ..self.draft.clone()
+        };
+
+        self.refresh(draft, self.edited, cx);
+    }
+
+    pub fn set_boot(&mut self, value: bool, cx: &mut Context<Self>) {
+        let draft = Draft {
+            boot: value,
+            ..self.draft.clone()
+        };
+
+        self.refresh(draft, self.edited, cx);
+    }
+
+    /// `fs.list` counts from the projects account's home, `dir` from the projects folder `completions` names.
+    pub fn browse(&mut self, path: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        let server = self.server.clone();
+        let known = self.projects_folder.clone();
+
+        self.folders = Some(Folders {
+            path: path.clone(),
+            list: Load::Loading,
+        });
+        cx.notify();
+
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            let folder = match known {
+                Some(folder) => Ok(folder),
+                None => client
+                    .call::<CompletionsResult>(
+                        &server,
+                        "completions",
+                        serde_json::json!({}),
+                        Call::new(),
+                    )
+                    .await
+                    .map(|named| {
+                        named
+                            .root
+                            .split('/')
+                            .rfind(|part| !part.is_empty())
+                            .unwrap_or_default()
+                            .to_owned()
+                    }),
+            };
+
+            let listed = match &folder {
+                Ok(folder) => client
+                    .call::<FsListResult>(
+                        &server,
+                        "fs.list",
+                        FsListParams {
+                            path: under(folder, &path),
+                        },
+                        Call::new(),
+                    )
+                    .await
+                    .map(|listed| {
+                        let mut names: Vec<String> = listed
+                            .entries
+                            .into_iter()
+                            .filter(|entry| entry.kind == FsStatResultKind::Dir)
+                            .map(|entry| entry.name)
+                            .collect();
+
+                        names.sort();
+                        names
+                    }),
+                Err(error) => Err(error.clone()),
+            };
+
+            let _ = this.update(cx, |form, cx| {
+                form.projects_folder = folder.ok();
+                form.folders = Some(Folders {
+                    path,
+                    list: Load::from_answer(listed),
+                });
+                cx.notify();
+            });
+        }));
+    }
+
+    pub fn pick_folder(&mut self, path: String, cx: &mut Context<Self>) {
+        self.forget_detection(cx);
+
+        let draft = Draft {
+            source: path,
+            ..self.draft.clone()
+        };
+
+        self.refresh(draft, self.edited, cx);
+    }
+
+    pub fn detect(&mut self, cx: &mut Context<Self>) {
+        let source = self.draft.source.trim().to_owned();
+
+        if source.is_empty() || self.detected {
+            return;
+        }
+
+        match &self.detection {
+            Detection::Read { source: read, .. } if *read == source => {
+                self.step = Step::Config;
+                cx.notify();
+
+                return;
+            }
+            Detection::Reading {
+                source: reading, ..
+            } if *reading == source => return,
+            _ => {}
+        }
+
+        let branch = self.draft.branch.trim().to_owned();
+        let params = match self.draft.kind {
+            SourceKind::Dir => ProjectDetectParams::V1(ProjectDetectParams1 {
+                dir: self.draft.dir.clone(),
+            }),
+            SourceKind::Git => ProjectDetectParams::V0(ProjectDetectParams0 {
+                branch: (!branch.is_empty()).then(|| branch.clone()),
+                repo: source.clone(),
+            }),
+        };
+        let client = self.client.clone();
+        let server = self.server.clone();
+
+        self.detection = Detection::Reading {
+            source: source.clone(),
+            branch: (self.draft.kind == SourceKind::Git && !branch.is_empty()).then_some(branch),
+        };
+        cx.notify();
+
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            let answer = client
+                .call::<ProjectDetectResult>(&server, "project.detect", params, Call::new())
+                .await;
+
+            let _ = this.update(cx, |form, cx| form.detected_answer(source, answer, cx));
+        }));
+    }
+
+    fn detected_answer(
+        &mut self,
+        source: String,
+        answer: Result<ProjectDetectResult, CallError>,
+        cx: &mut Context<Self>,
+    ) {
+        // The reader moved on to another source while the agent was reading.
+        if self.draft.source.trim() != source {
+            return;
+        }
+
+        let result = match answer {
+            Ok(result) => result,
+            Err(error) => {
+                self.detection = Detection::Failed { error };
+                cx.notify();
+
+                return;
+            }
+        };
+
+        let processes = processes_from_detection(&result, self.exposure.is_some(), &self.held());
+
+        self.detection = Detection::Read { source, result };
+        self.step = Step::Config;
+
+        if !self.edited.processes {
+            let draft = Draft {
+                processes,
+                ..self.draft.clone()
+            };
+
+            self.refresh(draft, self.edited, cx);
+        }
+
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub fn show_known(&mut self, projects: Vec<Project>, spans: bool, cx: &mut Context<Self>) {
+        self.reading = None;
+        self.known = Load::Ready(Known { projects, spans });
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub fn show_detection(&mut self, result: ProjectDetectResult, cx: &mut Context<Self>) {
+        let source = self.draft.source.trim().to_owned();
+
+        self.detected_answer(source, Ok(result), cx);
+    }
+
+    pub fn skip_reading(&mut self, cx: &mut Context<Self>) {
+        if !self.draft.source.trim().is_empty() {
+            self.step = Step::Config;
+            cx.notify();
+        }
+    }
+
+    pub fn edit_source(&mut self, cx: &mut Context<Self>) {
+        self.step = Step::Source;
+        cx.notify();
+    }
+
+    pub fn process_problem(&self, index: usize) -> Option<ProcessProblem> {
+        process_problem(&self.draft.processes, index)
+    }
+
+    pub fn span_problem(&self, index: usize) -> Option<SpanProblem> {
+        span_problem(&self.draft.processes, index, &self.held())
+    }
+
+    // A declared project is refused as a whole: its rows are not weighed against itself.
+    pub fn row_problems(&self, index: usize) -> Vec<Option<RowProblem>> {
+        if self.declared().is_some() {
+            return self
+                .draft
+                .processes
+                .get(index)
+                .map(|process| vec![None; process.rows.len()])
+                .unwrap_or_default();
+        }
+
+        row_problems(
+            &self.draft.processes,
+            index,
+            &self.held(),
+            self.exposure.is_some(),
+        )
+    }
+
+    pub fn ready(&self) -> bool {
+        self.declared().is_none()
+            && !self.draft.name.is_empty()
+            && !name_refused(&self.draft.name)
+            && !self.draft.dir.is_empty()
+            && (self.draft.kind == SourceKind::Dir || !self.draft.source.trim().is_empty())
+            && processes_ready(&self.draft.processes, &self.held(), self.exposure.is_some())
+    }
+
+    /// Optional params at their default are left out: agents older than `boot` and `runtimes` refuse unknown keys.
+    pub fn params(&self) -> ProjectAddParams {
+        let branch = self.draft.branch.trim();
+        let git = self.draft.kind == SourceKind::Git;
+
+        ProjectAddParams {
+            boot: self.draft.boot.then_some(true),
+            branch: (git && !branch.is_empty()).then(|| branch.to_owned()),
+            dir: self.draft.dir.clone(),
+            name: self.draft.name.clone(),
+            processes: process_requests(&self.draft.processes, self.exposure.is_some()),
+            protected: None,
+            repo: git.then(|| self.draft.source.trim().to_owned()),
+            runtimes: None,
+        }
+    }
+
+    fn mark(
+        &mut self,
+        id: PhaseId,
+        status: PhaseStatus,
+        detail: Option<String>,
+        warnings: Vec<String>,
+    ) {
+        if let Some(phase) = self.phases.iter_mut().find(|phase| phase.id == id) {
+            *phase = Phase {
+                id,
+                status,
+                detail,
+                warnings,
+            };
+        }
+    }
+
+    fn fail(&mut self, phase: PhaseId, error: CallError) {
+        self.mark(phase, PhaseStatus::Fail, None, Vec::new());
+        self.run = Run::Failed { phase, error };
+    }
+
+    fn append(&mut self, lines: Vec<String>) {
+        self.logs.extend(lines);
+
+        let over = self.logs.len().saturating_sub(LOG_KEPT);
+
+        self.logs.drain(..over);
+    }
+
+    // The remedy names a free port, not the row: the first row on a held port is taken to be the one that collided.
+    fn take_port(&mut self, free: i64, cx: &mut Context<Self>) {
+        let held = self.held().ports;
+        let target = self
+            .draft
+            .processes
+            .iter()
+            .find_map(|process| {
+                process
+                    .rows
+                    .iter()
+                    .find(|row| held.contains(&row.port))
+                    .map(|row| (process.key, row.key))
+            })
+            .or_else(|| {
+                let first = self.draft.processes.first()?;
+
+                Some((first.key, first.rows.first()?.key))
+            });
+
+        if let Some((process, row)) = target {
+            self.edit(Edit::RowPort(process, row, free), cx);
+        }
+    }
+
+    pub fn launch(&mut self, cx: &mut Context<Self>) {
+        self.logs.clear();
+        self.phases = pending();
+        self.sequence(PhaseId::Add, cx);
+    }
+
+    pub fn retry(&mut self, cx: &mut Context<Self>) {
+        let from = match self.run {
+            Run::Failed { phase, .. } => phase,
+            Run::Idle | Run::Running | Run::Done { .. } => PhaseId::Add,
+        };
+
+        self.sequence(from, cx);
+    }
+
+    /// Unlike reset, keeps the draft: a reader who leaves for the settings finds the form again.
+    pub fn park(&mut self, cx: &mut Context<Self>) {
+        self.work = None;
+        self.logs.clear();
+        self.phases = pending();
+        self.run = Run::Idle;
+        cx.notify();
+    }
+
+    pub fn reset(&mut self, cx: &mut Context<Self>) {
+        self.work = None;
+        self.projects_folder = None;
+        self.server = Servers::get(cx)
+            .read(cx)
+            .active()
+            .unwrap_or_default()
+            .to_owned();
+        self.draft = empty_draft();
+        self.edited = Edited::default();
+        self.detected = false;
+        self.detection = Detection::Idle;
+        self.step = Step::Source;
+        self.folders = None;
+        self.logs.clear();
+        self.phases = pending();
+        self.run = Run::Idle;
+        self.prepare(cx);
+    }
+
+    fn sequence(&mut self, from: PhaseId, cx: &mut Context<Self>) {
+        let start = PHASES.iter().position(|id| *id == from).unwrap_or_default();
+
+        for phase in self.phases.iter_mut().skip(start) {
+            *phase = Phase {
+                id: phase.id,
+                status: PhaseStatus::Pending,
+                detail: None,
+                warnings: Vec::new(),
+            };
+        }
+
+        self.run = Run::Running;
+        cx.notify();
+
+        let client = self.client.clone();
+        let server = self.server.clone();
+        let name = self.draft.name.clone();
+        let params = self.params();
+        let published = published_subdomains(&self.draft.processes, self.exposure.is_some());
+        let dir_kind = self.draft.kind == SourceKind::Dir;
+        let source = self.draft.source.trim().to_owned();
+        let start_now = self.draft.start_now;
+        let processes: Vec<String> = self
+            .draft
+            .processes
+            .iter()
+            .map(|process| process.id.clone())
+            .collect();
+        let settle = self.settle;
+        let strings = t(cx);
+        let at = |phase: PhaseId| {
+            start
+                <= PHASES
+                    .iter()
+                    .position(|id| *id == phase)
+                    .unwrap_or_default()
+        };
+
+        let (do_add, do_publish, do_sources, do_install, do_up) = (
+            at(PhaseId::Add),
+            at(PhaseId::Publish),
+            at(PhaseId::Sources),
+            at(PhaseId::Install),
+            at(PhaseId::Up),
+        );
+
+        self.work = Some(cx.spawn(async move |this, cx| {
+            let named = || ProjectName { name: name.clone() };
+            let step = |phase: PhaseId, cx: &mut gpui::AsyncApp| {
+                let _ = this.update(cx, |form, cx| {
+                    form.mark(phase, PhaseStatus::Running, None, Vec::new());
+                    cx.notify();
+                });
+            };
+            let mark = |phase: PhaseId,
+                        status: PhaseStatus,
+                        detail: Option<String>,
+                        warnings: Vec<String>,
+                        cx: &mut gpui::AsyncApp| {
+                let _ = this.update(cx, |form, cx| {
+                    form.mark(phase, status, detail, warnings);
+                    cx.notify();
+                });
+            };
+            let fail = |phase: PhaseId, error: CallError, cx: &mut gpui::AsyncApp| {
+                let _ = this.update(cx, |form, cx| {
+                    form.fail(phase, error);
+                    cx.notify();
+                });
+            };
+
+            // Every process's journal, so a project that never started still says why.
+            let read_logs = async |cx: &mut gpui::AsyncApp| {
+                for process in &processes {
+                    let answer = client
+                        .call::<ProjectLogsResult>(
+                            &server,
+                            "project.logs",
+                            ProjectLogsParams {
+                                follow: None,
+                                lines: Some(TAIL),
+                                name: name.clone(),
+                                process: process.clone(),
+                            },
+                            Call::new(),
+                        )
+                        .await;
+
+                    if let Ok(read) = answer {
+                        let _ = this.update(cx, |form, cx| {
+                            form.append(read.lines);
+                            cx.notify();
+                        });
+                    }
+                }
+            };
+
+            if do_add {
+                step(PhaseId::Add, cx);
+
+                match client
+                    .call::<ProjectAddResult>(&server, "project.add", params, Call::new())
+                    .await
+                {
+                    Ok(added) => {
+                        let detail = format!(
+                            "{} · {}",
+                            added.dir,
+                            added
+                                .processes
+                                .iter()
+                                .map(|process| format!("{}:{}", process.id, process.port))
+                                .collect::<Vec<_>>()
+                                .join(" · ")
+                        );
+
+                        mark(
+                            PhaseId::Add,
+                            PhaseStatus::Ok,
+                            Some(detail),
+                            added.warnings.unwrap_or_default(),
+                            cx,
+                        );
+                    }
+                    Err(error) => {
+                        let free = match &error {
+                            CallError::Agent(said) => said
+                                .remedy
+                                .as_ref()
+                                .filter(|remedy| remedy["code"] == "port_taken")
+                                .and_then(|remedy| remedy["port_free"].as_i64()),
+                            CallError::Refused(_) | CallError::Shape { .. } => None,
+                        };
+                        let _ = this.update(cx, |form, cx| {
+                            if let Some(free) = free {
+                                form.take_port(free, cx);
+                            }
+
+                            form.fail(PhaseId::Add, error);
+                            cx.notify();
+                        });
+
+                        return;
+                    }
+                }
+            }
+
+            if do_publish {
+                let detail = if published.is_empty() {
+                    (
+                        PhaseStatus::Skip,
+                        strings.project_add.publish_local.to_owned(),
+                    )
+                } else {
+                    (PhaseStatus::Ok, published.join(" · "))
+                };
+
+                mark(PhaseId::Publish, detail.0, Some(detail.1), Vec::new(), cx);
+            }
+
+            if do_sources {
+                if dir_kind {
+                    mark(
+                        PhaseId::Sources,
+                        PhaseStatus::Skip,
+                        Some(strings.project_add.sources_already_present.to_owned()),
+                        Vec::new(),
+                        cx,
+                    );
+                } else {
+                    step(PhaseId::Sources, cx);
+
+                    match client
+                        .call::<ProjectPullResult>(&server, "project.pull", named(), Call::new())
+                        .await
+                    {
+                        Ok(pulled) => mark(
+                            PhaseId::Sources,
+                            PhaseStatus::Ok,
+                            pulled.pulled.then(|| source.clone()),
+                            Vec::new(),
+                            cx,
+                        ),
+                        Err(error) => return fail(PhaseId::Sources, error, cx),
+                    }
+                }
+            }
+
+            if do_install {
+                step(PhaseId::Install, cx);
+
+                match client
+                    .call::<ProjectInstallResult>(&server, "project.install", named(), Call::new())
+                    .await
+                {
+                    Ok(installed) if installed.installed.is_empty() => mark(
+                        PhaseId::Install,
+                        PhaseStatus::Skip,
+                        Some(strings.project_add.install_nothing.to_owned()),
+                        Vec::new(),
+                        cx,
+                    ),
+                    Ok(installed) => {
+                        let detail = installed
+                            .installed
+                            .iter()
+                            .map(|one| format!("{}: {}", one.process, one.command))
+                            .collect::<Vec<_>>()
+                            .join(" · ");
+
+                        mark(
+                            PhaseId::Install,
+                            PhaseStatus::Ok,
+                            Some(detail),
+                            Vec::new(),
+                            cx,
+                        );
+                    }
+                    Err(error) => {
+                        read_logs(cx).await;
+
+                        return fail(PhaseId::Install, error, cx);
+                    }
+                }
+            }
+
+            // A retry past the start assumes it was made.
+            let state = if !do_up {
+                ProjectState::Online
+            } else if !start_now {
+                mark(
+                    PhaseId::Up,
+                    PhaseStatus::Skip,
+                    Some(strings.project_add.up_not_asked.to_owned()),
+                    Vec::new(),
+                    cx,
+                );
+                ProjectState::Stopped
+            } else {
+                step(PhaseId::Up, cx);
+
+                let started = client
+                    .call::<ActionResult>(
+                        &server,
+                        "project.up",
+                        ProjectTarget {
+                            name: name.clone(),
+                            process: None,
+                        },
+                        Call::new(),
+                    )
+                    .await;
+                let mut state = match started {
+                    Ok(started) => started.state,
+                    Err(error) => {
+                        read_logs(cx).await;
+
+                        return fail(PhaseId::Up, error, cx);
+                    }
+                };
+
+                // `project.up` answers while still starting, so the state is read until it moves or the reads run out.
+                for _ in 0..SETTLE_READS {
+                    if state != ProjectState::Starting {
+                        break;
+                    }
+
+                    cx.background_executor().timer(settle).await;
+
+                    match client
+                        .call::<ProjectsList>(
+                            &server,
+                            "project.list",
+                            serde_json::json!({}),
+                            Call::new(),
+                        )
+                        .await
+                    {
+                        Ok(list) => {
+                            state = list
+                                .projects
+                                .iter()
+                                .find(|project| project.name == name)
+                                .map_or(state, |project| project.state);
+                        }
+                        Err(error) => {
+                            read_logs(cx).await;
+
+                            return fail(PhaseId::Up, error, cx);
+                        }
+                    }
+                }
+
+                // A command that dies on the spot comes back as a stopped or failed state, not an error.
+                if matches!(
+                    state,
+                    ProjectState::Failed | ProjectState::Stopped | ProjectState::Down
+                ) {
+                    read_logs(cx).await;
+
+                    let error = CallError::Agent(Box::new(AgentError {
+                        code: "internal".to_owned(),
+                        message: fill(
+                            strings.project_add.up_not_running_message,
+                            &[("name", &name), ("state", state.as_str())],
+                        ),
+                        fix: Some(strings.project_add.up_not_running_fix.to_owned()),
+                        remedy: None,
+                    }));
+
+                    return fail(PhaseId::Up, error, cx);
+                }
+
+                mark(
+                    PhaseId::Up,
+                    PhaseStatus::Ok,
+                    Some(state_word(strings, state).to_owned()),
+                    Vec::new(),
+                    cx,
+                );
+                state
+            };
+
+            step(PhaseId::Logs, cx);
+
+            match client
+                .call::<DbUrlResult>(&server, "project.url", named(), Call::new())
+                .await
+            {
+                Ok(address) => {
+                    mark(
+                        PhaseId::Logs,
+                        PhaseStatus::Ok,
+                        Some(address.url.clone()),
+                        Vec::new(),
+                        cx,
+                    );
+                    read_logs(cx).await;
+
+                    let _ = this.update(cx, |form, cx| {
+                        form.run = Run::Done {
+                            name: name.clone(),
+                            state,
+                            url: Some(address.url),
+                        };
+                        Snapshot::get(cx).update(cx, |snapshot, cx| snapshot.reread(cx));
+                        cx.notify();
+                    });
+                }
+                Err(error) => fail(PhaseId::Logs, error, cx),
+            }
+        }));
+    }
+}

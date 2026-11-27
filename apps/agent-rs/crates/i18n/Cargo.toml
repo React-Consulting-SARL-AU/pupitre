@@ -1,0 +1,17 @@
+[package]
+name = "pupitre-i18n"
+description = "Every sentence the agent says, in French and English"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "i18n"
+
+[dependencies]
+gocompat.workspace = true
+
+[lints]
+workspace = true

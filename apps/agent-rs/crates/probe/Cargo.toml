@@ -1,0 +1,30 @@
+[package]
+name = "pupitre-probe"
+description = "probe.sh (POSIX sh, embedded), its parsing and the verdict"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "probe"
+
+[dependencies]
+gocompat.workspace = true
+i18n.workspace = true
+protocol.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sys.workspace = true
+
+[dev-dependencies]
+contract.workspace = true
+modtest.workspace = true
+modules.workspace = true
+sys = { workspace = true, features = ["fake"] }
+tempfile = "3"
+
+[lints]
+workspace = true

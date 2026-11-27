@@ -1,0 +1,31 @@
+[package]
+name = "pupitre-db"
+description = "The database modules of the catalogue and the db.* commands they share"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "db"
+
+[dependencies]
+contract.workspace = true
+gocompat.workspace = true
+i18n.workspace = true
+modules.workspace = true
+protocol.workspace = true
+regex.workspace = true
+runtime.workspace = true
+serde.workspace = true
+sha2 = "0.10"
+sys.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+modtest.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

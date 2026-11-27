@@ -1,0 +1,173 @@
+use std::io;
+use std::path::{Path, PathBuf};
+
+use data::first_launch::{ImportPlan, Offer, Platform, pending};
+use data::servers::{ServersConfig, ServersStore};
+use data::ssh_config::{RenderOptions, SshServer, app_ssh_paths};
+use data::ssh_files::{ensure_link, write_ssh_config};
+
+use crate::fleet::{Fleet, Grant, Organization, Origin, Server};
+
+pub const SERVERS_FILE: &str = "servers.json";
+const DEFAULT_BUNDLE_ID: &str = "dev.pupitre.app";
+
+/// The app's own folder, named by its bundle id so it never shares the Electron app's.
+pub fn own_folder(env: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    let name = env("PUPITRE_BUNDLE_ID").unwrap_or_else(|| DEFAULT_BUNDLE_ID.to_owned());
+
+    Some(app_data(&env)?.join(name))
+}
+
+/// Where each system keeps an app's files: the Electron folders sit beside ours.
+pub fn app_data(env: &impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        return env("HOME").map(|home| {
+            PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+        });
+    }
+
+    if cfg!(target_os = "windows") {
+        return env("APPDATA").map(PathBuf::from);
+    }
+
+    env("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| env("HOME").map(|home| PathBuf::from(home).join(".config")))
+}
+
+/// A first launch: no import ran yet, our folder holds no servers, and an Electron folder has something to give.
+pub fn import_offer(own: &Path, app_data: &Path) -> Option<ImportPlan> {
+    if own.join(SERVERS_FILE).exists() {
+        return None;
+    }
+
+    pending(app_data, own, Platform::current(), Offer::AtLaunch)
+        .ok()?
+        .into_iter()
+        .next()
+}
+
+/// Asked for from the settings: the Electron folder is offered again, whether an import ran or was declined.
+pub fn import_on_demand(own: &Path, app_data: &Path) -> Option<ImportPlan> {
+    pending(app_data, own, Platform::current(), Offer::OnDemand)
+        .ok()?
+        .into_iter()
+        .next()
+}
+
+/// The servers of our own folder, and their ssh config rendered beside them so every channel can use it.
+pub fn open_servers(folder: &Path, home: &Path) -> io::Result<(Fleet, ServersStore)> {
+    let store = ServersStore::open(folder.join(SERVERS_FILE))?;
+    let config = store.read();
+    let paths = app_ssh_paths(folder, home);
+    let link = ensure_link(&paths);
+    let servers: Vec<SshServer> = config.servers.iter().map(|server| server.ssh()).collect();
+    let options = RenderOptions {
+        multiplexes: false,
+        control: None,
+        reserved: &[],
+        link: link.as_deref(),
+    };
+
+    write_ssh_config(&servers, &paths, &options)?;
+
+    let fleet = fleet_of(config);
+
+    Ok((fleet, store))
+}
+
+pub fn fleet_of(config: &ServersConfig) -> Fleet {
+    let servers = config
+        .servers
+        .iter()
+        .map(|server| Server {
+            id: server.id.clone(),
+            name: server.name.clone(),
+            host: server.host.clone(),
+            port: u16::try_from(server.port).unwrap_or(22),
+            user: server.user.clone(),
+            origin: match server.origin {
+                data::ssh_config::Origin::App => Origin::App,
+                data::ssh_config::Origin::System => Origin::System,
+            },
+            slug: server.slug.clone(),
+            grant: server.grant.as_ref().map(|grant| Grant {
+                organization: grant
+                    .get("organization")
+                    .and_then(|organization| organization.get("name"))
+                    .and_then(|name| name.as_str())
+                    .map(|name| Organization {
+                        name: name.to_owned(),
+                    }),
+            }),
+        })
+        .collect();
+
+    Fleet {
+        revision: crate::fleet::SERVERS_REVISION,
+        servers,
+        active: config.active.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn our_folder_is_named_by_the_bundle_id() {
+        let folder = own_folder(|name| match name {
+            "HOME" => Some("/Users/someone".to_owned()),
+            "APPDATA" | "XDG_CONFIG_HOME" => Some("/data".to_owned()),
+            _ => None,
+        });
+
+        assert!(folder.is_some_and(|folder| folder.ends_with(DEFAULT_BUNDLE_ID)));
+    }
+
+    #[test]
+    fn an_electron_folder_is_offered_only_while_ours_holds_no_servers() {
+        let support = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let own = support.path().join(DEFAULT_BUNDLE_ID);
+
+        let electron = support.path().join("Pupitre");
+
+        std::fs::create_dir_all(&electron).unwrap_or_else(|error| panic!("{error}"));
+        std::fs::write(electron.join(SERVERS_FILE), "{\"servers\":[]}")
+            .unwrap_or_else(|error| panic!("{error}"));
+        std::fs::create_dir_all(&own).unwrap_or_else(|error| panic!("{error}"));
+
+        assert!(import_offer(&own, support.path()).is_some());
+
+        std::fs::write(own.join(SERVERS_FILE), "{\"servers\":[]}")
+            .unwrap_or_else(|error| panic!("{error}"));
+
+        assert!(import_offer(&own, support.path()).is_none());
+    }
+
+    #[test]
+    fn our_servers_are_read_and_their_ssh_config_is_written() {
+        let root = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let folder = root.path().join("app");
+        let home = root.path().join("home");
+
+        std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
+        std::fs::create_dir_all(&home).unwrap_or_else(|error| panic!("{error}"));
+        std::fs::write(
+            folder.join(SERVERS_FILE),
+            r#"{ "version": 4, "active": "cmabc", "dismissed": [], "servers": [
+                { "id": "cmabc", "name": "Atelier", "host": "203.0.113.4", "port": 22, "user": "dev",
+                  "origin": "app", "slug": "atelier",
+                  "grant": { "id": "g", "organization": { "id": "o", "name": "Studio" } } } ] }"#,
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+
+        let (fleet, _) = open_servers(&folder, &home).unwrap_or_else(|error| panic!("{error}"));
+
+        assert_eq!(fleet.active.as_deref(), Some("cmabc"));
+        assert_eq!(fleet.servers[0].organization(), Some("Studio"));
+        assert!(folder.join("ssh").join("config").exists());
+    }
+}

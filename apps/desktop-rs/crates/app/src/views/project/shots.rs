@@ -1,0 +1,167 @@
+//! `cargo test -p pupitre-desktop project_shots -- --ignored` draws the project pages to `target/screenshots`.
+
+use std::sync::Arc;
+
+use contract::ProjectBranchesResult;
+use gpui::{Entity, HeadlessAppContext};
+use serde_json::json;
+
+use crate::demo;
+use crate::i18n::Locale;
+use crate::screenshots::{both_themes, shell_on};
+use crate::stores::load::Load;
+use crate::stores::navigation::{Navigation, ProjectTab, View};
+use crate::views::project::config::Part;
+use crate::views::project::patch::ReadDiff;
+use crate::views::project::{ProjectPage, page};
+use crate::views::project_add::ProjectAdd;
+
+fn headless() -> HeadlessAppContext {
+    HeadlessAppContext::with_platform(
+        Arc::new(gpui_apple::AppleTextSystem::new()),
+        Arc::new(ui::Assets),
+        gpui_platform::current_headless_renderer,
+    )
+}
+
+fn read<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> T {
+    serde_json::from_value(value).unwrap_or_else(|error| panic!("{error}"))
+}
+
+/// The page with what the demo agent would have answered, so no reading shows a refusal.
+fn shown(cx: &mut HeadlessAppContext, project: &str) -> Entity<ProjectPage> {
+    let git = demo::recording("demo-atelier")
+        .and_then(|recording| recording.git.get(project).cloned())
+        .unwrap_or_else(|| panic!("no git for {project}"));
+
+    let page = cx.update(|cx| {
+        Navigation::get(cx).update(cx, |navigation, cx| navigation.select(project, cx));
+
+        page(cx).unwrap_or_else(|| panic!("no page for {project}"))
+    });
+
+    // The reads the page starts are refused first, with no server: the answers go over them.
+    cx.run_until_parked();
+
+    cx.update(|cx| {
+        page.update(cx, |page, cx| {
+            page.branches = Load::Ready(ProjectBranchesResult {
+                current: git.current.clone(),
+                dirty: git.dirty,
+                local: vec![git.current.clone(), "feat/exports".into()],
+                remote: vec!["release/2.4".into()],
+                repo: git.repo,
+                root: git.root.clone(),
+            });
+            page.env = Load::Ready(read(json!({
+                "path": format!("/home/dev/projects/{project}/.env.local"),
+                "keys": ["DATABASE_URL", "REDIS_URL", "SESSION_SECRET", "STRIPE_KEY", "SENTRY_DSN"],
+                "template": true,
+                "written": false,
+            })));
+            page.show_git(git, cx);
+        });
+
+        page
+    })
+}
+
+fn tree_and_diff(cx: &mut HeadlessAppContext, page: &Entity<ProjectPage>) {
+    cx.update(|cx| page.update(cx, |page, cx| page.set_tab(ProjectTab::Diff, cx)));
+    cx.run_until_parked();
+
+    cx.update(|cx| {
+        page.update(cx, |page, cx| {
+            page.tree = Load::Ready(read(json!({
+                "repo": true, "root": "/home/dev/projects/flyleaf/api", "branch": "main", "upstream": "origin/main",
+                "ahead": 0, "behind": 0,
+                "files": [
+                    { "path": "src/routes/invoices.ts", "code": "M ", "stage": "staged", "added": 7, "removed": 2, "binary": false },
+                    { "path": "src/db/schema.prisma", "code": " M", "stage": "unstaged", "added": 3, "removed": 1, "binary": false },
+                    { "path": "docs/pagination.md", "code": "??", "stage": "untracked", "added": 18, "removed": 0, "binary": false }
+                ]
+            })));
+            page.diff = Some((
+                "src/routes/invoices.ts".into(),
+                Load::Ready(ReadDiff::new(read(json!({
+                    "path": "src/routes/invoices.ts",
+                    "binary": false,
+                    "problem": "",
+                    "patch": "diff --git a/src/routes/invoices.ts b/src/routes/invoices.ts\n--- a/src/routes/invoices.ts\n+++ b/src/routes/invoices.ts\n@@ -12,9 +12,12 @@ export const invoices\n   .get(\"/\", async ({ query }) => {\n-    const page = Number(query.page ?? 1);\n+    const page = Math.max(1, Number(query.page ?? 1));\n+    const size = Math.min(100, Number(query.size ?? 25));\n \n-    return db.invoice.findMany({ skip: (page - 1) * 25, take: 25 });\n+    return db.invoice.findMany({\n+      skip: (page - 1) * size,\n+      take: size,\n+    });\n   })\n"
+                })))),
+            ));
+            cx.notify();
+        });
+    });
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn project_shots_overview_and_tabs() {
+    let mut cx = headless();
+    let window = shell_on(&mut cx, Locale::En, View::Dashboard);
+
+    shown(&mut cx, "intranet");
+    both_themes(&mut cx, window, "project-overview-intranet");
+
+    let page = shown(&mut cx, "flyleaf-api");
+
+    both_themes(&mut cx, window, "project-overview-flyleaf-api");
+
+    tree_and_diff(&mut cx, &page);
+    both_themes(&mut cx, window, "project-diff");
+
+    cx.update(|cx| page.update(cx, |page, cx| page.set_tab(ProjectTab::Agents, cx)));
+    both_themes(&mut cx, window, "project-agents");
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn project_shots_configuration() {
+    let mut cx = headless();
+    let window = shell_on(&mut cx, Locale::Fr, View::Dashboard);
+    let page = shown(&mut cx, "intranet");
+
+    for (part, name) in [
+        (Part::General, "project-config-general"),
+        (Part::Processes, "project-config-processes"),
+        (Part::Access, "project-config-access"),
+    ] {
+        cx.update(|cx| {
+            page.update(cx, |page, cx| {
+                page.open_tab(ProjectTab::Configuration, part, cx)
+            })
+        });
+        both_themes(&mut cx, window, name);
+    }
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn project_shots_add() {
+    let mut cx = headless();
+    let window = shell_on(&mut cx, Locale::En, View::ProjectAdd);
+
+    let form = cx.update(|cx| ProjectAdd::get(cx).unwrap_or_else(|| panic!("no form")));
+
+    cx.update(|cx| {
+        form.update(cx, |form, cx| {
+            form.show_known(Vec::new(), true, cx);
+            form.set_source("https://github.com/flyleaf/site.git".into(), cx);
+        });
+    });
+    both_themes(&mut cx, window, "project-add-source");
+
+    cx.update(|cx| {
+        form.update(cx, |form, cx| {
+            form.show_detection(
+                read(json!({ "processes": [
+                    { "id": "web", "dir": ".", "pkgmgr": "bun", "cmd": "bun run dev --port 3000", "port_hint": 3000 },
+                    { "id": "worker", "dir": "worker", "pkgmgr": "bun", "cmd": "bun run worker" }
+                ]})),
+                cx,
+            );
+        });
+    });
+    both_themes(&mut cx, window, "project-add-config");
+}

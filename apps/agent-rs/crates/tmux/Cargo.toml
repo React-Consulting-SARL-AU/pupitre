@@ -1,0 +1,29 @@
+[package]
+name = "pupitre-tmux"
+description = "Session, one <project>/<process> window per process, logs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "tmux"
+
+[dependencies]
+contract.workspace = true
+gocompat.workspace = true
+i18n.workspace = true
+protocol.workspace = true
+regex.workspace = true
+sha2 = "0.10"
+sys.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+libc.workspace = true
+sys = { workspace = true, features = ["fake"] }
+tempfile = "3"
+
+[lints]
+workspace = true

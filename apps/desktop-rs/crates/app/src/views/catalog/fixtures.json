@@ -1,0 +1,7 @@
+{
+  "clickhouse": {"id":"db.clickhouse","category":"database","name":"ClickHouse","summary":"Base analytique en colonnes, locale, pour les tableaux de bord.","requires":["core.system"],"conflicts":[],"resources":{"ram_mb":2048,"disk_mb":2500},"arch":["amd64","arm64"],"fields":[{"key":"app_password","kind":"secret","label":"Mot de passe applicatif","required":true,"generate":true}],"mandatory":false,"runs":true,"since":"0.5.0"},
+  "small": {"os":"ubuntu","version":"24.04","sudo":true,"ports":[{"port":22,"process":"sshd"}],"docker":false,"panel":null,"agent_version":null,"installed_modules":[],"verdict":{"level":"ready","kind":"bare","reasons":[],"fixes":[]},"arch":"amd64","ram_mb":4096,"disk_free_gb":38.4},
+  "large": {"os":"ubuntu","version":"24.04","sudo":true,"ports":[{"port":22,"process":"sshd"}],"docker":false,"panel":null,"agent_version":null,"installed_modules":[],"verdict":{"level":"ready","kind":"bare","reasons":[],"fixes":[]},"arch":"amd64","ram_mb":32768,"disk_free_gb":240},
+  "full": {"os":"ubuntu","version":"24.04","sudo":true,"ports":[{"port":22,"process":"sshd"}],"docker":false,"panel":null,"agent_version":null,"installed_modules":[],"verdict":{"level":"ready","kind":"bare","reasons":[],"fixes":[]},"arch":"amd64","ram_mb":32768,"disk_free_gb":3.5},
+  "arm": {"os":"ubuntu","version":"24.04","sudo":true,"ports":[{"port":22,"process":"sshd"}],"docker":false,"panel":null,"agent_version":null,"installed_modules":[],"verdict":{"level":"ready","kind":"bare","reasons":[],"fixes":[]},"arch":"arm64","ram_mb":16384,"disk_free_gb":120}
+}

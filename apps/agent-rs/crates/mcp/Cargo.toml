@@ -1,0 +1,23 @@
+[package]
+name = "pupitre-mcp"
+description = "pupitred mcp: the stdio MCP server that hands AI agents on the VPS the limited session's commands"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mcp"
+
+[dependencies]
+contract.workspace = true
+devcli.workspace = true
+gocompat.workspace = true
+i18n.workspace = true
+protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

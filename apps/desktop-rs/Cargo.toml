@@ -1,0 +1,44 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+license-file = "../../LICENSE"
+publish = false
+
+[workspace.dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.14" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = ["runtime_shaders", "font-kit"] }
+gpui-base = { version = "=0.11.0" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+futures = "0.3"
+async-io = "2"
+thiserror = "2"
+anyhow = "1"
+log = "0.4"
+env_logger = "0.11"
+tempfile = "3"
+
+contract = { path = "crates/contract", package = "pupitre-contract" }
+agent-client = { path = "crates/agent-client", package = "pupitre-agent-client" }
+ui = { path = "crates/ui", package = "pupitre-ui" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unwrap_used = "warn"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

@@ -1,0 +1,325 @@
+use gpui::{
+    AnyElement, App, Context, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
+};
+use gpui_base::{h_resizable, resizable_panel};
+use ui::{
+    ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, GateScreen, IconButton,
+    IconName, LiveRegion, TypeExt, WaitingLine, toast_layer, tooltip_layer,
+};
+
+use crate::i18n::{fill, t};
+use crate::stores::announcements::Announcements;
+use crate::stores::navigation::{Navigation, SettingsSection};
+use crate::stores::servers::Servers;
+use crate::stores::snapshot::{Reading, Snapshot};
+use crate::views::band::window_band;
+use crate::views::onboarding::{self, Onboarding};
+use crate::views::router;
+use crate::views::scaffold::refused;
+use crate::views::shell::palette::{Palette, palette};
+use crate::views::shell::sidebar::sidebar;
+use crate::views::shell::{Back, Forward, OpenPalette, chord};
+
+const SIDEBAR: f32 = 256.;
+const SIDEBAR_MIN: f32 = 208.;
+/// At Electron's smallest window (940 px) the page keeps 620 px, enough for a header's title and its actions.
+const SIDEBAR_MAX: f32 = 320.;
+
+/// The window: the sidebar beside the page, as wide as the reader leaves it.
+pub struct Shell {
+    focus: FocusHandle,
+}
+
+impl Shell {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        cx.observe(&Navigation::get(cx), |_, _, cx| cx.notify())
+            .detach();
+        cx.observe(&Servers::get(cx), |_, _, cx| cx.notify())
+            .detach();
+        cx.observe(&Snapshot::get(cx), |_, _, cx| cx.notify())
+            .detach();
+        let palette = Palette::get(cx);
+        let onboarding = Onboarding::get(cx);
+
+        let announcements = Announcements::get(cx);
+
+        cx.observe(&palette, |_, _, cx| cx.notify()).detach();
+        cx.observe(&onboarding, |_, _, cx| cx.notify()).detach();
+        cx.observe(&announcements, |_, _, cx| cx.notify()).detach();
+        onboarding.update(cx, |onboarding, cx| onboarding.resume(cx));
+
+        Self {
+            focus: cx.focus_handle(),
+        }
+    }
+}
+
+impl Focusable for Shell {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+fn reread_button(label: &'static str) -> Button {
+    Button::new("reading-retry", label)
+        .icon(IconName::RotateCw)
+        .size(ButtonSize::Sm)
+        .on_click(|_, _, cx| Snapshot::get(cx).update(cx, |snapshot, cx| snapshot.reread(cx)))
+}
+
+fn history_arrows(cx: &App) -> impl IntoElement {
+    let strings = t(cx);
+    let navigation = Navigation::get(cx).read(cx);
+
+    div()
+        .flex()
+        .gap(px(2.))
+        .child(
+            IconButton::new(
+                "history-back",
+                IconName::ChevronLeft,
+                fill(strings.shell.history_back, &[("shortcut", chord(true))]),
+            )
+            .variant(ButtonVariant::Discreet)
+            .glyph(15.)
+            .disabled(!navigation.can_go_back())
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(Back), cx)),
+        )
+        .child(
+            IconButton::new(
+                "history-forward",
+                IconName::ChevronRight,
+                fill(strings.shell.history_forward, &[("shortcut", chord(false))]),
+            )
+            .variant(ButtonVariant::Discreet)
+            .glyph(15.)
+            .disabled(!navigation.can_go_forward())
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(Forward), cx)),
+        )
+}
+
+/// Electron's `NoServerScreen`, before the first reading or when the server never answered: what is happening, and the way out.
+fn unready(reading: &Reading, name: &str, cx: &App) -> AnyElement {
+    let words = &t(cx).shell;
+    let manage = Button::new("unready-manage", words.unready_manage_servers)
+        .icon(IconName::Settings)
+        .variant(ButtonVariant::Discreet)
+        .on_click(|_, _, cx| {
+            Navigation::get(cx).update(cx, |navigation, cx| {
+                navigation.open_settings(SettingsSection::Servers, cx);
+            });
+        });
+
+    match reading {
+        Reading::Failed(error) => GateScreen::new(
+            "unready",
+            words.unready_eyebrow,
+            fill(words.unready_not_responding_title, &[("name", name)]),
+        )
+        .action(manage)
+        .child(
+            refused("unready-refused", error, cx).retry(t(cx).common.retry, |_, cx| {
+                Snapshot::get(cx).update(cx, |snapshot, cx| snapshot.reread(cx));
+            }),
+        )
+        .into_any_element(),
+        Reading::Waiting | Reading::Read { .. } => GateScreen::new(
+            "unready",
+            words.unready_eyebrow,
+            fill(words.unready_reaching_title, &[("name", name)]),
+        )
+        .action(manage)
+        .child(WaitingLine::new(
+            "reading",
+            fill(words.unready_reaching_title, &[("name", name)]),
+        ))
+        .into_any_element(),
+    }
+}
+
+/// What the shell says to assistive readers, mounted once so a screen that swaps whole does not drop it.
+fn live_region(cx: &mut App) -> LiveRegion {
+    let announcements = Announcements::get(cx);
+    let said = announcements.read(cx);
+
+    LiveRegion::new(said.polite.clone(), said.assertive.clone())
+}
+
+impl Shell {
+    fn main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let strings = t(cx);
+        let colors = cx.theme().colors;
+        let active = Servers::get(cx).read(cx).active().map(str::to_owned);
+        let name = Servers::get(cx)
+            .read(cx)
+            .server()
+            .map(|server| server.name.clone())
+            .unwrap_or_default();
+        let view = Navigation::get(cx).read(cx).view();
+        let snapshot = Snapshot::get(cx).read(cx);
+        let reading = snapshot.reading(active.as_deref());
+
+        let stale = match reading {
+            Reading::Read { stale: Some(_), .. } => Some(
+                Callout::new(
+                    CalloutTone::Warn,
+                    fill(strings.shell.stale_message, &[("name", &name)]),
+                )
+                .action(reread_button(strings.shell.stale_retry)),
+            ),
+            _ => None,
+        };
+
+        let body = if reading.snapshot().is_some() {
+            router::screen(view, window, cx)
+        } else {
+            unready(reading, &name, cx)
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_w_0()
+            .bg(colors.surface)
+            .child(window_band().px_2().child(history_arrows(cx)))
+            .when_some(stale, |main, stale| {
+                main.child(div().flex_none().px_4().pb_2().child(stale))
+            })
+            .child(div().relative().flex_1().min_h_0().child(body))
+            .into_any_element()
+    }
+}
+
+impl Render for Shell {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.theme().colors;
+
+        if Onboarding::get(cx).read(cx).is_open() || Servers::get(cx).read(cx).list().is_empty() {
+            if !Onboarding::get(cx).read(cx).is_open() {
+                Onboarding::get(cx).update(cx, |onboarding, cx| onboarding.open(cx));
+            }
+
+            return div()
+                .size_full()
+                .font_ui()
+                .text_color(colors.ink)
+                .bg(colors.base)
+                .child(onboarding::flow(window, cx))
+                .child(live_region(cx))
+                .child(toast_layer(window, cx))
+                .child(tooltip_layer(window, cx))
+                .into_any_element();
+        }
+
+        let side = sidebar(cx);
+        let main = self.main(window, cx);
+
+        div()
+            .key_context("Shell")
+            .track_focus(&self.focus)
+            .on_action(|_: &Back, _, cx| {
+                Navigation::get(cx).update(cx, |navigation, cx| navigation.back(cx));
+            })
+            .on_action(|_: &Forward, _, cx| {
+                Navigation::get(cx).update(cx, |navigation, cx| navigation.forward(cx));
+            })
+            .on_action(|_: &OpenPalette, window, cx| {
+                Palette::get(cx).update(cx, |palette, cx| palette.open(window, cx));
+            })
+            .size_full()
+            .font_ui()
+            .text_color(colors.ink)
+            .bg(colors.base)
+            .child(
+                h_resizable("shell")
+                    .child(
+                        resizable_panel()
+                            .size(px(SIDEBAR))
+                            .size_range(px(SIDEBAR_MIN)..px(SIDEBAR_MAX))
+                            .child(side),
+                    )
+                    .child(resizable_panel().child(main)),
+            )
+            .child(palette(cx))
+            .child(live_region(cx))
+            .child(toast_layer(window, cx))
+            .child(tooltip_layer(window, cx))
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::TestAppContext;
+
+    use super::*;
+    use crate::i18n::Locale;
+    use crate::stores::navigation::View;
+    use crate::testing::{press, settle, shell_window};
+
+    #[gpui::test]
+    fn the_palette_opens_on_its_chord_and_goes_where_it_is_told(cx: &mut TestAppContext) {
+        let cx = shell_window(Locale::En, cx);
+
+        cx.dispatch_action(OpenPalette);
+        settle(&cx.executor());
+
+        assert!(cx.update(|_, cx| Palette::get(cx).read(cx).is_open()));
+
+        cx.update(|_, cx| {
+            Palette::get(cx).update(cx, |palette, cx| palette.close(cx));
+            crate::views::shell::palette::go(
+                &crate::views::shell::palette::Target::View(View::Services),
+                cx,
+            );
+        });
+
+        assert!(!cx.update(|_, cx| Palette::get(cx).read(cx).is_open()));
+        assert_eq!(
+            cx.update(|_, cx| Navigation::get(cx).read(cx).view()),
+            View::Services
+        );
+    }
+
+    #[gpui::test]
+    fn tab_walks_the_focus_through_the_window(cx: &mut TestAppContext) {
+        let cx = shell_window(Locale::En, cx);
+        let first = cx.update(|window, cx| window.focused(cx));
+
+        press("tab", cx);
+
+        let second = cx.update(|window, cx| window.focused(cx));
+
+        press("tab", cx);
+
+        let third = cx.update(|window, cx| window.focused(cx));
+
+        assert!(second.is_some());
+        assert_ne!(first, second);
+        assert_ne!(second, third);
+    }
+
+    #[gpui::test]
+    fn the_history_keys_walk_back_and_forward(cx: &mut TestAppContext) {
+        let cx = shell_window(Locale::En, cx);
+
+        cx.update(|_, cx| {
+            Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(View::Services, cx));
+        });
+        cx.dispatch_action(Back);
+
+        assert_eq!(
+            cx.update(|_, cx| Navigation::get(cx).read(cx).view()),
+            View::Dashboard
+        );
+
+        cx.dispatch_action(Forward);
+
+        assert_eq!(
+            cx.update(|_, cx| Navigation::get(cx).read(cx).view()),
+            View::Services
+        );
+    }
+}

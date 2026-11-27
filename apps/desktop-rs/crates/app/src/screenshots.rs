@@ -1,0 +1,302 @@
+//! Draws the real screens with GPUI's headless Metal renderer: no window is ever shown.
+//! `cargo test -p pupitre-desktop screenshots -- --ignored` writes PNGs to `target/screenshots`.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gpui::{AnyWindowHandle, AppContext, Entity, HeadlessAppContext, Render, px, size};
+use terminal::settings::TerminalSettings;
+use terminal::view::TerminalView;
+use ui::{Appearance, Theme};
+
+use crate::demo;
+use crate::i18n::Locale;
+use crate::stores::navigation::{Navigation, View};
+use crate::testing;
+use crate::views::Gallery;
+use crate::views::project::{ProjectPage, page};
+use crate::views::shell::Shell;
+use crate::views::terminals::{ConsoleTarget, Consoles};
+
+const BENCHMARK_LINES: usize = 100_000;
+/// About 600 px of the default face's lines.
+const SCROLL_STEP: i32 = 36;
+
+/// CoreText measures and Metal draws, off any window: the platform itself is never created.
+fn headless() -> HeadlessAppContext {
+    HeadlessAppContext::with_platform(
+        Arc::new(gpui_apple::AppleTextSystem::new()),
+        Arc::new(ui::Assets),
+        gpui_platform::current_headless_renderer,
+    )
+}
+
+fn folder() -> PathBuf {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/screenshots");
+
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
+    folder
+}
+
+fn draw(cx: &mut HeadlessAppContext, window: AnyWindowHandle) {
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    })
+    .unwrap_or_else(|error| panic!("{error}"));
+}
+
+pub fn capture(cx: &mut HeadlessAppContext, window: AnyWindowHandle, name: &str) {
+    draw(cx, window);
+
+    let image = cx
+        .capture_screenshot(window)
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+    let path = folder().join(format!("{name}.png"));
+
+    image
+        .save(&path)
+        .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+}
+
+pub fn both_themes(cx: &mut HeadlessAppContext, window: AnyWindowHandle, name: &str) {
+    for (appearance, suffix) in [(Appearance::Light, "light"), (Appearance::Dark, "dark")] {
+        cx.update(|cx| Theme::apply(appearance, cx));
+        capture(cx, window, &format!("{name}-{suffix}"));
+    }
+}
+
+/// Under gpui-base's root, as the app's windows are.
+pub fn open<V: Render + 'static>(
+    cx: &mut HeadlessAppContext,
+    width: f32,
+    height: f32,
+    build: impl FnOnce(&mut gpui::Window, &mut gpui::App) -> Entity<V>,
+) -> AnyWindowHandle {
+    let window = cx
+        .open_window(size(px(width), px(height)), |window, cx| {
+            let view = build(window, cx);
+
+            cx.new(|cx| gpui_base::Root::new(view, window, cx))
+        })
+        .unwrap_or_else(|error| panic!("{error}"));
+
+    cx.simulate_window_scale_factor_change(window.into(), 2.);
+
+    window.into()
+}
+
+/// The whole window on the demo fleet, the atelier's recording shown, on `view`.
+pub fn shell_on(cx: &mut HeadlessAppContext, locale: Locale, view: View) -> AnyWindowHandle {
+    cx.update(|cx| {
+        testing::app(locale, cx);
+        testing::show_recording("demo-atelier", cx);
+        Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(view, cx));
+    });
+
+    open(cx, 1280., 840., |_, cx| cx.new(Shell::new))
+}
+
+fn project_page(cx: &mut HeadlessAppContext, project: &str) -> Entity<ProjectPage> {
+    let git =
+        demo::recording("demo-atelier").and_then(|recording| recording.git.get(project).cloned());
+
+    cx.update(|cx| {
+        Navigation::get(cx).update(cx, |navigation, cx| navigation.select(project, cx));
+
+        let page = page(cx).unwrap_or_else(|| panic!("no page for {project}"));
+
+        if let Some(git) = git {
+            page.update(cx, |page, cx| page.show_git(git, cx));
+        }
+
+        page
+    })
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_dashboard() {
+    let mut cx = headless();
+    let window = shell_on(&mut cx, Locale::En, View::Dashboard);
+
+    both_themes(&mut cx, window, "dashboard");
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_services() {
+    let mut cx = headless();
+    let window = shell_on(&mut cx, Locale::Fr, View::Services);
+
+    both_themes(&mut cx, window, "services");
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_project_overview() {
+    let mut cx = headless();
+    let window = shell_on(&mut cx, Locale::En, View::Dashboard);
+
+    project_page(&mut cx, "intranet");
+    both_themes(&mut cx, window, "overview-intranet");
+
+    project_page(&mut cx, "flyleaf-api");
+    both_themes(&mut cx, window, "overview-flyleaf-api");
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_project_console() {
+    let mut cx = headless();
+    let window = shell_on(&mut cx, Locale::Fr, View::Dashboard);
+    let page = project_page(&mut cx, "flyleaf-api");
+    let history = demo::recorded_history("demo-atelier", "flyleaf-api", "flyleaf-api");
+
+    assert!(history.len() > 20_000);
+
+    let console = console_view(&mut cx, window, &page, "flyleaf-api");
+
+    cx.update(|cx| console.update(cx, |view, cx| view.feed(&journal(&history), cx)));
+
+    both_themes(&mut cx, window, "console-flyleaf-api");
+
+    let rows = cx.update(|cx| console.read(cx).screen().size().rows);
+
+    assert!(rows > 20, "the console fills its pane, not {rows} rows");
+}
+
+/// The project's Console tab drawn once, so it opens its window, then the terminal it shows.
+fn console_view(
+    cx: &mut HeadlessAppContext,
+    window: AnyWindowHandle,
+    page: &Entity<ProjectPage>,
+    project: &str,
+) -> Entity<TerminalView> {
+    cx.update(|cx| page.update(cx, |page, cx| page.open_console(project, cx)));
+    draw(cx, window);
+
+    let target = ConsoleTarget {
+        server: "demo-atelier".to_owned(),
+        project: project.to_owned(),
+        process: project.to_owned(),
+    };
+
+    cx.update(|cx| {
+        let consoles = Consoles::get(cx);
+
+        consoles.update(cx, |consoles, cx| consoles.show_live(&target.id(), cx));
+        consoles
+            .read(cx)
+            .tab(&target.id())
+            .map(|tab| tab.read(cx).view().clone())
+            .unwrap_or_else(|| panic!("no console for {project}"))
+    })
+}
+
+/// A reset, then the lines as a terminal receives them.
+fn journal(lines: &[String]) -> Vec<u8> {
+    let mut bytes = b"\x1bc".to_vec();
+
+    for line in lines {
+        bytes.extend_from_slice(line.as_bytes());
+        bytes.extend_from_slice(b"\r\n");
+    }
+
+    bytes
+}
+
+/// The owner's scroll benchmark: frame cost with 100k lines kept, at the tail and scrolled into the middle.
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_journal_frame_time() {
+    let mut cx = headless();
+    let window = shell_on(&mut cx, Locale::En, View::Dashboard);
+    let page = project_page(&mut cx, "flyleaf-api");
+    let history = demo::recorded_history("demo-atelier", "flyleaf-api", "flyleaf-api");
+    let lines: Vec<String> = history
+        .iter()
+        .cycle()
+        .take(BENCHMARK_LINES)
+        .cloned()
+        .collect();
+
+    let console = console_view(&mut cx, window, &page, "flyleaf-api");
+    let settings = TerminalSettings {
+        scrollback: BENCHMARK_LINES,
+        ..TerminalSettings::default()
+    };
+
+    cx.update(|cx| console.update(cx, |view, cx| view.set_settings(settings, cx)));
+
+    let started = std::time::Instant::now();
+
+    cx.update(|cx| console.update(cx, |view, cx| view.feed(&journal(&lines), cx)));
+
+    let taken = started.elapsed();
+    let mut frames = Vec::new();
+
+    for step in 0..60 {
+        cx.update(|cx| {
+            console.update(cx, |view, _| {
+                view.screen_mut()
+                    .scroll(if step < 30 { SCROLL_STEP } else { -SCROLL_STEP })
+            });
+        });
+
+        let drawn = std::time::Instant::now();
+
+        cx.update_window(window, |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })
+        .unwrap_or_else(|error| panic!("{error}"));
+
+        frames.push(drawn.elapsed());
+    }
+
+    frames.sort();
+    eprintln!(
+        "100k lines taken in {taken:?}; frame median {:?}, worst {:?}",
+        frames[frames.len() / 2],
+        frames[frames.len() - 1]
+    );
+
+    capture(&mut cx, window, "console-100k-scrolled");
+}
+
+/// The gallery at rest, entrances already played, at one to one: twice its height passes Metal's 16384 px texture limit.
+fn gallery(cx: &mut HeadlessAppContext, width: f32, height: f32) -> AnyWindowHandle {
+    cx.update(|cx| {
+        ui::init(cx);
+        cx.set_global(Locale::En);
+        cx.set_reduce_motion(true);
+    });
+
+    let window = open(cx, width, height, |_, cx| cx.new(|_| Gallery::new()));
+
+    cx.simulate_window_scale_factor_change(window, 1.);
+    window
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_gallery() {
+    let mut cx = headless();
+    let window = gallery(&mut cx, 1280., 11000.);
+
+    both_themes(&mut cx, window, "gallery");
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_gallery_narrow() {
+    let mut cx = headless();
+
+    for width in [560., 720.] {
+        let window = gallery(&mut cx, width, 14000.);
+
+        capture(&mut cx, window, &format!("gallery-{width}-light"));
+    }
+}

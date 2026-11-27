@@ -1,0 +1,23 @@
+[package]
+name = "pupitre-login"
+description = "How a module asks a vendor CLI whether dev is signed in"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "login"
+
+[dependencies]
+contract.workspace = true
+modules.workspace = true
+runtime.workspace = true
+sys.workspace = true
+
+[dev-dependencies]
+modtest.workspace = true
+
+[lints]
+workspace = true

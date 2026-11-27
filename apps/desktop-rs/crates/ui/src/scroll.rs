@@ -1,0 +1,105 @@
+use std::time::Duration;
+
+use gpui::{
+    AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, Refineable,
+    RenderOnce, ScrollHandle, StatefulInteractiveElement, StyleRefinement, Styled, Window, div, px,
+};
+use gpui_base::{
+    Scrollbar, ScrollbarHandle, ScrollbarMode, ScrollbarMotion, ScrollbarStyles, ScrollbarTheme,
+};
+
+use crate::focus::child_id;
+use crate::theme::Theme;
+use crate::tokens::{MOTION_EXIT, MOTION_FAST};
+
+/// A thin `line-strong` thumb that arrives with the scroll and leaves once the page rests, widening under the pointer.
+pub(crate) fn install_scrollbar(theme: &Theme, cx: &mut App) {
+    let rest = theme.colors.line_strong;
+    let held = theme.colors.ink_4;
+    let styles = ScrollbarStyles::default()
+        .track(|track| track.bg(gpui::transparent_black()).width(px(12.)))
+        .thumb(|thumb| {
+            thumb
+                .bg(rest)
+                .width(px(4.))
+                .inset(px(4.))
+                .radius(px(2.))
+                .min_length(px(32.))
+        })
+        .thumb_hover(|thumb| thumb.bg(held).width(px(6.)).inset(px(3.)).radius(px(3.)))
+        .thumb_active(|thumb| thumb.bg(held).width(px(6.)).inset(px(3.)).radius(px(3.)));
+    let motion = ScrollbarMotion::default()
+        .with_idle(Duration::from_millis(900))
+        .with_enter(Duration::from_millis(MOTION_FAST.millis))
+        .with_exit(Duration::from_millis(MOTION_EXIT.millis))
+        .with_expand(Duration::from_millis(MOTION_FAST.millis));
+
+    let base = gpui_base::Theme::global_mut(cx);
+
+    base.scrollbar = ScrollbarTheme::new()
+        .with_mode(ScrollbarMode::Scrolling)
+        .with_motion(motion)
+        .with_styles(styles);
+    base.resizable.handle = Some(theme.colors.line);
+    base.resizable.active_handle = Some(theme.colors.line_strong);
+}
+
+/// Laid over the right edge of the nearest relative parent.
+pub fn scrollbar<H: ScrollbarHandle + Clone>(id: impl Into<ElementId>, handle: &H) -> Scrollbar {
+    Scrollbar::vertical(handle).id(id)
+}
+
+/// A region that scrolls vertically under its own scrollbar; the content never jumps when the bar shows.
+#[derive(IntoElement)]
+pub struct ScrollArea {
+    id: ElementId,
+    style: StyleRefinement,
+    children: Vec<AnyElement>,
+}
+
+impl ScrollArea {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            style: StyleRefinement::default(),
+            children: Vec::new(),
+        }
+    }
+}
+
+impl Styled for ScrollArea {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl ParentElement for ScrollArea {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for ScrollArea {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let handle = window
+            .use_keyed_state(child_id(&self.id, "scroll"), cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
+
+        let mut content = div()
+            .id(self.id.clone())
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&handle)
+            .children(self.children);
+
+        content.style().refine(&self.style);
+
+        div()
+            .relative()
+            .size_full()
+            .min_h_0()
+            .child(content)
+            .child(scrollbar(child_id(&self.id, "bar"), &handle))
+    }
+}

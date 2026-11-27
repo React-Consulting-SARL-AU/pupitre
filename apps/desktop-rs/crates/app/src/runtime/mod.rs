@@ -1,0 +1,95 @@
+pub mod crypt;
+pub mod delivery;
+pub mod folder;
+pub mod secrets;
+pub mod sudo;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use agent_client::{AgentClient, SshTarget};
+use gpui::{App, Global};
+use platform::{Origins, PlatformAddress};
+
+use crate::fleet::{Server, SharedServers, ssh_config};
+
+/// Where the servers and the files come from for this run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// Recorded servers answering from inside the app; nothing is written anywhere.
+    Demo,
+    /// The Electron app's folder, read only.
+    Electron(PathBuf),
+    /// This app's own folder, read and written.
+    Own(PathBuf),
+}
+
+/// What every store reaches for and nobody owns: one agent client for every server, and where the files live.
+pub struct Runtime {
+    pub client: Arc<AgentClient>,
+    pub source: Source,
+    /// The `ssh` program to launch (`--ssh`, `PUPITRE_SSH`), `ssh` by default.
+    pub ssh: PathBuf,
+    /// The servers as every connection reads them at connect time; `Servers` keeps it current.
+    pub servers: SharedServers,
+    pub platform: PlatformAddress,
+}
+
+impl Global for Runtime {}
+
+/// As Electron's `platform-url.ts` reads it: a packaged build never takes the environment's word.
+pub fn platform_address() -> PlatformAddress {
+    PlatformAddress {
+        packaged: !cfg!(debug_assertions),
+        origins: Origins::shared(),
+        asked: std::env::var("PUPITRE_PLATFORM_URL").ok(),
+        asked_for_agent: std::env::var("PUPITRE_AGENT_PLATFORM_URL").ok(),
+    }
+}
+
+impl Runtime {
+    pub fn get(cx: &App) -> &Self {
+        cx.global::<Self>()
+    }
+
+    pub fn client(cx: &App) -> Arc<AgentClient> {
+        Self::get(cx).client.clone()
+    }
+
+    pub fn own_folder(cx: &App) -> Option<PathBuf> {
+        match &Self::get(cx).source {
+            Source::Own(folder) => Some(folder.clone()),
+            Source::Demo | Source::Electron(_) => None,
+        }
+    }
+
+    /// The folder whose `ssh/config` the app's servers are reached through.
+    pub fn data_folder(cx: &App) -> Option<PathBuf> {
+        match &Self::get(cx).source {
+            Source::Own(folder) | Source::Electron(folder) => Some(folder.clone()),
+            Source::Demo => None,
+        }
+    }
+
+    pub fn server(cx: &App, id: &str) -> Option<Server> {
+        Self::get(cx)
+            .servers
+            .read()
+            .ok()?
+            .iter()
+            .find(|server| server.id == id)
+            .cloned()
+    }
+
+    /// One way for every screen (terminal, forwards, files, editors) to reach a server with `ssh`.
+    pub fn ssh_target(cx: &App, id: &str) -> Option<SshTarget> {
+        let folder = Self::data_folder(cx)?;
+
+        Self::server(cx, id).map(|server| server.target(&ssh_config(&folder)))
+    }
+
+    /// What a person types after `ssh` for this server.
+    pub fn ssh_name(cx: &App, id: &str) -> Option<String> {
+        Self::server(cx, id).map(|server| server.ssh_name())
+    }
+}

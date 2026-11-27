@@ -1,0 +1,31 @@
+mod agent_step;
+mod choice_steps;
+pub mod delivery;
+mod demo;
+mod entry;
+mod flow;
+mod harden;
+mod harden_step;
+mod inspection_step;
+mod machine;
+mod rail;
+mod server_step;
+mod store;
+
+use gpui::{AnyElement, App, IntoElement, Window};
+
+pub use entry::entry;
+pub use flow::OnboardingFlow;
+pub use store::Onboarding;
+
+/// The window's content while an onboarding runs; the shell shows it in place of itself.
+pub fn flow(window: &mut Window, cx: &mut App) -> AnyElement {
+    window
+        .use_keyed_state("onboarding-flow", cx, |_, cx| OnboardingFlow::new(cx))
+        .into_any_element()
+}
+
+#[cfg(test)]
+mod screenshots;
+#[cfg(test)]
+mod tests;

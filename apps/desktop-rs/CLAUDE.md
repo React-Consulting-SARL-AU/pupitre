@@ -1,0 +1,152 @@
+# apps/desktop-rs — Guidelines
+
+The native rewrite of the Electron app (`apps/desktop`): same screens, same words, same files, same protocol. Monorepo → [`../../CLAUDE.md`](../../CLAUDE.md) · the app it ports → [`../desktop/CLAUDE.md`](../desktop/CLAUDE.md) · design → [`DESIGN.md`](../../docs/product/DESIGN.md). Everything `apps/desktop/CLAUDE.md` says the app never does holds here too.
+
+Stack: Rust 2024 · `gpui-pre =0.3.14` · `gpui-base =0.11.0` (behaviour, unstyled) · our `crates/ui` (the styled primitives) · the system's `ssh`.
+
+## Crates
+
+| Crate | Package | What it holds | Owner |
+| --- | --- | --- | --- |
+| `crates/app` | `pupitre-desktop` | the binary: boot, stores, screens, demo agent | shell lot (structure); one screen lot per `views/<area>/` |
+| `crates/ui` | `pupitre-ui` | tokens, theme, every control and overlay, icons, `Screen` parts (`Section`, `Panel`, `Fact`) | ui lot |
+| `crates/contract` | `pupitre-contract` | protocol types generated from `apps/agent/internal/contract/schema.json` (`schema::*`) | protocol lot |
+| `crates/agent-client` | `pupitre-agent-client` | one client for every server, five channels, refusals, gate | protocol lot |
+| `crates/platform` | `pupitre-platform` | `app.pupitre.studio` client | protocol lot |
+| `crates/data` | `pupitre-data` | versioned files, stores, ssh config, keys, secrets, the Electron importer | data lot |
+| `crates/terminal` | `pupitre-terminal` | terminals on tmux control mode | terminal lot |
+| `crates/system`, `updater`, `local-mcp` | | OS integration, self-update, the laptop MCP socket | system lot |
+
+A crate's API changes only through its owner. A need found elsewhere is written to the coordinator, never patched in passing. `views/gallery/` belongs to the ui lot.
+
+## `crates/app` layout
+
+```txt
+src/main.rs            flags, then boot
+src/boot.rs            Plan (where the servers come from), the window, Main: import stage → shell stage
+src/runtime/           Runtime global: the AgentClient, the Source (Demo | Electron(folder, read only) | Own(folder))
+src/memory.rs          memory.json in our folder (`data::memory`, imported from Electron's localStorage): each store owns its keys
+src/os.rs              the system, through `crates/integration`, own folder only: instance lock, rollback, menus,
+                       links (`os::Links`, event `OpenedLink`), app updates (`os::Updates`: state, check, install)
+src/stores/            app-wide stores: navigation, servers, snapshot, appearance, channels (Electron's `useChannel`:
+                       `state_of(server)`, event `Reconnected { server, purpose }` on lost → open, to reread by
+                       yourself); load.rs (Load<T>), pending.rs (Gestures)
+src/i18n/<subject>.rs  one file per Electron `i18n/strings/<subject>.ts`, EN and FR; `menu.rs` for the app menu
+src/views/router.rs    View → views::<area>::screen — every arm already exists
+src/views/scaffold/    Screen on `ui::PageHeader` (eyebrow, title, meta, description, actions, tabs, notices, fill,
+                       column, plain, footer pinned under the scroll and drawn bare: `ui::ActionBar` draws its own
+                       line), refused(id, error, cx) -> ui::ErrorNotice (chain .retry/.dismiss/.bare), said(),
+                       account_said(), unported(); empty states are `ui::EmptyState`
+src/views/shell/       Shell (sidebar | band + page), sidebar, server switch, palette (⌘K), keymap (key context
+                       "Shell"), view_title
+src/views/<area>/      one folder per area: mod.rs (screen()), store.rs, one file per component of substance
+src/demo/              --demo: this binary answers as the agent; recordings in demo/*.json; demo/areas/<area>.rs
+src/testing.rs         the test harness (Nowhere launcher, demo fleet, recordings)
+src/screenshots.rs     headless Metal captures
+```
+
+## Registration points (where parallel agents meet)
+
+Everything below is already declared once; a screen lot only **edits the body of its own entry**.
+
+| What | Where | What you touch |
+| --- | --- | --- |
+| a view | `stores/navigation.rs::View` (all 11 Electron views) and `views/router.rs` | nothing: write `views/<area>/mod.rs::screen` |
+| a screen | `views/<area>/mod.rs` (`access`, `activity`, `backups`, `dashboard`, `files`, `help`, `project`, `project_add`, `services`, `settings`, `terminals`) | your folder only |
+| a new area folder | `views/mod.rs` | one `pub mod <area>;` line, alphabetically, once your `mod.rs` exists |
+| the service add flow | `views/services/add.rs::add_flow` | the catalogue and install lot fills its body |
+| a `pupitre://` link | `os::Links::get(cx)`: subscribe to `OpenedLink`, or `take()` what came before the window | your subscription |
+| sidebar panels | `views/transfers/mod.rs::sidebar_panel`, `views/forwards/mod.rs::sidebar_panel` | your function only |
+| strings | `i18n/<subject>.rs`, all 35 Electron subjects + `import` + `menu` | your subject file only; add the field to the struct and to `EN` and `FR`; shared words (`cancel`, `retry`, `field_required`…) live in `common.rs` |
+| demo answers | `demo/areas/<area>.rs::answer(demo, cmd, params)` | your area file; extra recorded data in `demo/<area>/*.json` via `include_str!` |
+| icons | `crates/ui` `IconName` + `assets.rs` + `assets/icons/*.svg` (Lucide, 1.5 stroke) | ask the ui lot, or add one entry in each of the three, alphabetically |
+| remembered UI state | `memory.rs`: `recall(cx, key)` / `remember(cx, [(key, value)])` | your own keys, named as Electron's `lib/memory.ts` named them |
+
+Shared files you must not rewrite: `stores/{navigation,servers,snapshot,appearance}.rs`, `views/shell/*`, `views/scaffold/*`, `boot.rs`, `i18n/mod.rs`, `demo/recordings` shape. Ask the shell lot.
+The snapshot recordings (`demo/atelier.json`, `demo/labo.json`) are shared: add fields, never reshape, and re-run `cargo test -p pupitre-desktop demo` after.
+
+## Adding a screen, step by step
+
+1. Read the Electron screen: `apps/desktop/src/renderer/src/components/<area>/`, its store `stores/<area>.ts`, its strings `i18n/strings/<area>.ts`, and the commands it calls (`src/main/agent-bridge.ts`).
+2. Strings: copy every sentence into `i18n/<area>.rs` — field = the Electron key minus its subject, dots and camelCase to snake_case (`dashboard.machine.diskTitle` → `machine_disk_title`); `.one`/`.other` pairs become one `Plural`. Fill placeholders with `fill(text, &[("name", …)])`.
+3. Store: `views/<area>/store.rs`, an entity holding `Load<T>` per reading and `Pending` for the gestures (below). Keep it reachable as a GPUI global made on first use (`DashboardStore::get(cx)` and `ServicesStore::get(cx)` are the models), subscribe to `Servers`' `Switched` to drop the previous server's state.
+4. Screen: `views/<area>/mod.rs::screen(window, cx) -> AnyElement` returns `Screen::new(id, title).eyebrow(server name)…` with `ui::Section`s on `ui::Panel`s and `ui::Fact`s. One component per file when it has substance (`views/<area>/<thing>.rs`).
+5. Demo: answer your commands in `demo/areas/<area>.rs`, so `--demo` shows the screen working.
+6. Tests (below), then `rustfmt --edition 2024 <your files>`, `cargo clippy -p pupitre-desktop --all-targets -- -D warnings`, `cargo test -p pupitre-desktop`.
+
+## Store, pending, refusal
+
+```rust
+pub struct Services {
+    list: Load<ServiceListResult>,   // Loading | Ready(T) | Refused(CallError)
+    pending: Pending,                // the gestures waiting on an answer, by key
+}
+
+impl Gestures for Services {
+    fn pending(&mut self) -> &mut Pending { &mut self.pending }
+}
+
+impl Services {
+    pub fn stop(&mut self, server: String, id: String, cx: &mut Context<Self>) {
+        let client = Runtime::client(cx);
+        let key = format!("stop:{id}");
+        let work = async move {
+            client.call::<ActionResult>(&server, "service.stop", json!({ "id": id }), Call::new()).await
+        };
+
+        self.gesture(key, cx, work, |this, answer, cx| {
+            this.problem = answer.err();
+            Snapshot::get(cx).update(cx, |snapshot, cx| snapshot.reread(cx));
+        });
+    }
+}
+```
+
+- The button shows the wait from the store: `.loading(store.pending.is("stop:db.postgres"))`. A second press while one runs is ignored by `gesture`.
+- A refusal is shown where it happened with `scaffold::refused(id, &error, cx).retry(label, handler)`: the agent's `message` and `fix` as it wrote them; our own refusals (`Refusal::*`) are worded in `i18n/refusals.rs`.
+- Every wait says what is happening (`ui::WaitingLine`); nothing is guessed between two snapshots: after a gesture, `Snapshot::reread`.
+- Never a second model: what the agent returns is what is shown.
+
+## Screens
+
+- `Screen` → `Section` → `Panel` → `Fact`; `eyebrow` = the context (the server's name), `title` = the thing; whole-thing gestures in `Screen::action`.
+- Onboarding and Add a project read as Electron's `Screen column plain`: `Screen::new(…).column().plain()` (the centred 768 px step column, no band).
+- Every control comes from `crates/ui`. Every icon-only button is `ui::IconButton`, which carries its tooltip; an icon + label button carries none.
+- Tokens only (`cx.theme().colors.*`, `ui::tokens::*`); colour only for state. No sentence outside `i18n`. No description that narrates the screen.
+- A form ends on its button at the foot, active when something changed; a refused field carries its sentence under it.
+- **Every screen passes the width matrix** (`testing::width_matrix`, run over the router by `views::router::tests`): at 940 px (Electron's `minWidth`), 1200, 1440 and 1600, the header stays inside the window, the title block keeps `TITLE_MIN` (280 px) and the actions never overlap it — they wrap to their own line. A screen gets this by using `scaffold::Screen`; a hand-made header does not.
+- Never start a read or a write from a draw (a `render` or a `screen()` function): a refused read would start again on every frame. Read when the page opens (a store method), on a gesture, or on the beat.
+- Reach a server through `Runtime::ssh_target(cx, id)` / `Runtime::ssh_name(cx, id)` and `Runtime::get(cx).ssh` (the `ssh` program): servers are looked up at connect time, so one added or moved to `dev` is reachable at once.
+
+## App-wide services (call these, do not rebuild them)
+
+| Need | Accessor | Notes |
+| --- | --- | --- |
+| an agent call | `Runtime::client(cx)` | `Call::new().privileged()` forces the root channel; `.secrets(json)` writes the secrets line |
+| reach a server with `ssh` | `Runtime::ssh_target(cx, id)`, `Runtime::get(cx).ssh`, `Runtime::data_folder(cx)` | the demo has no folder: `None` |
+| the platform's address | `Runtime::get(cx).platform` (`PlatformAddress`: `platform_url()`, `agent_platform_url()`, `build_kind()`) | read at boot from `packages/shared` and `PUPITRE_PLATFORM_URL` / `PUPITRE_AGENT_PLATFORM_URL`; tests point at `.invalid` |
+| a secret in the keychain | `runtime::secrets::Secrets::get(cx).vault()` (`data::vault::Vault`) | keychain "dev.pupitre.app" on the own folder, memory otherwise; never put a secret in a store |
+| the sudo password of `dev` | `runtime::sudo::SudoPasswords::get(cx)`: `state(server)`, `reveal(server)` (one reveal or copy, never stored), `forget(server, cx)`; `runtime::sudo::secure(server, on_event, cx)` (`harden.sudo`), `runtime::sudo::enter(server, password, cx)` (proven by a privileged ping, then kept) | the privileged channel opens on demand with it; `SudoRefused::said(strings)` words a refusal |
+| the platform account | `stores::account::AccountArea::get(cx)`: `state` (`Option<AccountState>`), `sign_in`, `devices`; `read`, `refresh`, `sign_in(cx)`, `cancel_sign_in`, `sign_out`, `read_devices`, `revoke_device` | every call runs off the interface thread; word an `AccountError` with `scaffold::account_said` |
+| a forward to this computer | `views::forwards::store::Forwards::get(cx).open(server, port, label, Opening, cx)` | `Refused::said(strings)`; the sidebar panel shows it |
+| a sentence for screen readers | `stores::announcements::announce(text, Urgency, cx)` | the shell's `ui::LiveRegion` says it |
+| a journal for `ui::JournalPane` | `journal::JournalBuffer` + `journal::pane_rows(buffer, strings, locale)` | addresses become links, Pupitre's marks become rules |
+| demo events | `demo::events::{steps, file, line, pause}` on `demo.events` | a server added in `--demo` answers as a fresh machine (`fresh_recording`) |
+
+## Tests
+
+- **Never `run_until_parked`, never an unbounded run**: settle with `testing::settle(&cx.executor())`, which fails a test whose tasks reschedule themselves instead of spinning a core, and run suites under a wall-clock limit (`timeout 300 <test binary>`).
+
+- **Store and screen logic**: `#[gpui::test] fn …(cx: &mut TestAppContext)`; start from `cx.update(|cx| testing::app(Locale::En, cx))` then `testing::show_recording("demo-atelier", cx)`. Assert on the store, then on the drawn tree with `debug_selector` where it matters.
+- **Keyboard and focus**: windows live under `gpui_base::Root` (Tab, Shift-Tab, dialog focus traps). Use `crates/ui/src/testing.rs::rooted` as the model, `press(key)` for key down + up.
+- **Agent wiring**: `tests/demo.rs` drives `--demo-agent` through the real `SshLauncher`; the protocol lot's fake-ssh transcripts (`crates/agent-client/tests/fixtures`) replay exact channels.
+- **Screenshots**: `cargo test -p pupitre-desktop screenshots -- --ignored` writes `target/screenshots/*.png` in both themes with GPUI's headless Metal renderer (`screenshots::shell_on(cx, locale, View::X)`). Look at them before reporting a screen.
+- **By hand**: `cargo run -p pupitre-desktop -- --demo` (no server at all) or `--data "<Electron folder>"` (read only). Never point the app at a real server from an agent, never open a window on screen from a test.
+
+## Rules that keep parallel lots apart
+
+- Work in your folder; add, never reshape, at a registration point; never `cargo clean`, never `cargo fmt` the workspace: format only your files, `rustfmt --edition 2024 <files>`.
+- Files are edited with Edit/Write, never `sed` or a script.
+- Another lot's build error is theirs: report it, do not fix it.
+- No comments except a one-line non-obvious why; blank lines between logical blocks; zero dead code.
+- Never commit.

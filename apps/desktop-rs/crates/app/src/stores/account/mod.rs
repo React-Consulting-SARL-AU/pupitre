@@ -1,0 +1,337 @@
+//! Electron's `useAccount`: the platform account of this computer, its sign-in and its devices.
+
+mod vault;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use data::account::AccountStore;
+use data::keys::{generate_key, read_public_key};
+use futures::StreamExt;
+use futures::channel::mpsc::unbounded;
+use gpui::{App, AppContext, Context, Entity, Global, Task};
+use platform::{
+    Account, AccountDeps, AccountDevice, AccountError, AccountState, Clock, PlatformClient,
+    SUPPORT_CONTACT, SignInProgress,
+};
+
+use crate::runtime::Runtime;
+use crate::runtime::secrets::Secrets;
+use crate::stores::account::vault::AppVault;
+
+const ACCOUNT_FILE: &str = "account.json";
+const KEYS_DIR: &str = "keys";
+/// The device key's name among the keys, as Electron named it.
+const DEVICE_KEY: &str = "device";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SignIn {
+    Idle,
+    Starting,
+    Code {
+        user_code: String,
+        verification_uri: String,
+    },
+    Waiting {
+        user_code: String,
+        verification_uri: String,
+    },
+    Failed(AccountError),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Devices {
+    Idle,
+    Reading,
+    Read(Vec<AccountDevice>),
+    Failed(AccountError),
+}
+
+struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now_ms(&self) -> i64 {
+        chrono::Utc::now().timestamp_millis()
+    }
+
+    fn wait(&self, duration: Duration) {
+        std::thread::sleep(duration);
+    }
+}
+
+/// Made once and never leaving this computer: only its public half goes up to the platform.
+fn device_key(keys: Option<&Path>) -> Result<String, String> {
+    let keys = keys.ok_or_else(|| "this run keeps no keys".to_owned())?;
+
+    if let Some(existing) = read_public_key(keys, DEVICE_KEY) {
+        return Ok(existing);
+    }
+
+    generate_key(keys, DEVICE_KEY)
+        .map(|pair| pair.public_key)
+        .map_err(|error| error.to_string())
+}
+
+/// The computer's name as the platform lists it among the owner's devices.
+fn device_name() -> String {
+    std::process::Command::new("hostname")
+        .output()
+        .ok()
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Pupitre".to_owned())
+}
+
+pub struct AccountArea {
+    account: Arc<Account>,
+    /// None until the first read, which touches the keychain off the interface thread.
+    pub state: Option<AccountState>,
+    pub sign_in: SignIn,
+    pub devices: Devices,
+    pub revoking: Option<String>,
+    pub device_problem: Option<AccountError>,
+    /// Bumped on every start and cancel, so a stale sign-in answer lands nowhere.
+    attempt: u64,
+    reading: Option<Task<()>>,
+    signing: Option<Task<()>>,
+    listing: Option<Task<()>>,
+    _urls: Task<()>,
+}
+
+struct Held(Entity<AccountArea>);
+
+impl Global for Held {}
+
+impl AccountArea {
+    pub fn get(cx: &mut App) -> Entity<Self> {
+        if let Some(held) = cx.try_global::<Held>() {
+            return held.0.clone();
+        }
+
+        let address = Runtime::get(cx).platform.clone();
+        let store = Runtime::own_folder(cx).map(|own| AccountStore::open(own.join(ACCOUNT_FILE)));
+        let keys: Option<PathBuf> = Runtime::data_folder(cx).map(|folder| folder.join(KEYS_DIR));
+        let secrets = Secrets::get(cx);
+        let (urls, mut opened) = unbounded::<String>();
+        let deps = AccountDeps {
+            platform: PlatformClient::new(address.platform_url()),
+            vault: Box::new(AppVault::new(secrets, store)),
+            device_key: Box::new(move || device_key(keys.as_deref())),
+            device_name: device_name(),
+            build: address.build_kind(),
+            support: SUPPORT_CONTACT.to_owned(),
+            clock: Box::new(SystemClock),
+            open_url: Box::new(move |url| {
+                let _ = urls.unbounded_send(url.to_owned());
+            }),
+        };
+
+        let area = cx.new(|cx| {
+            let opening = cx.spawn(async move |_, cx| {
+                while let Some(url) = opened.next().await {
+                    cx.update(|cx| cx.open_url(&url));
+                }
+            });
+            let mut area = Self {
+                account: Arc::new(Account::new(deps)),
+                state: None,
+                sign_in: SignIn::Idle,
+                devices: Devices::Idle,
+                revoking: None,
+                device_problem: None,
+                attempt: 0,
+                reading: None,
+                signing: None,
+                listing: None,
+                _urls: opening,
+            };
+
+            area.read(cx);
+            area
+        });
+
+        cx.set_global(Held(area.clone()));
+        area
+    }
+
+    /// For a service that calls the platform itself (enrolment, fleet, backups); every call blocks: run it off the interface thread.
+    pub fn platform(&self) -> Arc<Account> {
+        self.account.clone()
+    }
+
+    /// Off the interface thread: every call reads the keychain, and most reach the platform.
+    fn settle(
+        &mut self,
+        work: impl FnOnce(&Account) -> AccountState + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let account = self.account.clone();
+
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            let state = cx
+                .background_executor()
+                .spawn(async move { work(&account) })
+                .await;
+
+            let _ = this.update(cx, |area, cx| {
+                area.state = Some(state);
+                cx.notify();
+            });
+        }));
+    }
+
+    pub fn read(&mut self, cx: &mut Context<Self>) {
+        self.settle(Account::state, cx);
+    }
+
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.settle(Account::refresh, cx);
+    }
+
+    pub fn sign_out(&mut self, cx: &mut Context<Self>) {
+        self.sign_in = SignIn::Idle;
+        self.devices = Devices::Idle;
+        self.device_problem = None;
+        self.settle(Account::sign_out, cx);
+    }
+
+    pub fn sign_in(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.sign_in, SignIn::Idle | SignIn::Failed(_)) {
+            return;
+        }
+
+        self.attempt += 1;
+        self.sign_in = SignIn::Starting;
+        cx.notify();
+
+        let own = self.attempt;
+        let account = self.account.clone();
+        let (reports, mut progress) = unbounded::<SignInProgress>();
+
+        self.signing = Some(cx.spawn(async move |this, cx| {
+            let answer = cx.background_executor().spawn(async move {
+                account.sign_in(&mut |step| {
+                    let _ = reports.unbounded_send(step);
+                })
+            });
+
+            while let Some(step) = progress.next().await {
+                let current = this.update(cx, |area, cx| {
+                    if area.attempt == own {
+                        area.progress(step, cx);
+                    }
+                });
+
+                if current.is_err() {
+                    return;
+                }
+            }
+
+            let answer = answer.await;
+
+            let _ = this.update(cx, |area, cx| {
+                if area.attempt != own {
+                    return;
+                }
+
+                match answer {
+                    Ok(state) => {
+                        area.state = Some(state);
+                        area.sign_in = SignIn::Idle;
+                    }
+                    Err(error) => area.sign_in = SignIn::Failed(error),
+                }
+
+                cx.notify();
+            });
+        }));
+    }
+
+    fn progress(&mut self, step: SignInProgress, cx: &mut Context<Self>) {
+        self.sign_in = match (step, &self.sign_in) {
+            (
+                SignInProgress::Code {
+                    user_code,
+                    verification_uri_complete,
+                    ..
+                },
+                _,
+            ) => SignIn::Code {
+                user_code,
+                verification_uri: verification_uri_complete,
+            },
+            (
+                SignInProgress::Waiting,
+                SignIn::Code {
+                    user_code,
+                    verification_uri,
+                },
+            ) => SignIn::Waiting {
+                user_code: user_code.clone(),
+                verification_uri: verification_uri.clone(),
+            },
+            _ => return,
+        };
+
+        cx.notify();
+    }
+
+    pub fn cancel_sign_in(&mut self, cx: &mut Context<Self>) {
+        self.attempt += 1;
+        self.account.cancel_sign_in();
+        self.sign_in = SignIn::Idle;
+        cx.notify();
+    }
+
+    pub fn read_devices(&mut self, cx: &mut Context<Self>) {
+        if self.devices == Devices::Idle {
+            self.devices = Devices::Reading;
+            cx.notify();
+        }
+
+        let account = self.account.clone();
+
+        self.listing = Some(cx.spawn(async move |this, cx| {
+            let answer = cx
+                .background_executor()
+                .spawn(async move { account.devices() })
+                .await;
+
+            let _ = this.update(cx, |area, cx| {
+                area.devices = match answer {
+                    Ok(devices) => Devices::Read(devices),
+                    Err(error) => Devices::Failed(error),
+                };
+                cx.notify();
+            });
+        }));
+    }
+
+    pub fn revoke_device(&mut self, device_id: &str, cx: &mut Context<Self>) {
+        self.device_problem = None;
+        self.revoking = Some(device_id.to_owned());
+        cx.notify();
+
+        let account = self.account.clone();
+        let id = device_id.to_owned();
+
+        self.listing = Some(cx.spawn(async move |this, cx| {
+            let answer = cx
+                .background_executor()
+                .spawn(async move { account.revoke_device(&id) })
+                .await;
+
+            let _ = this.update(cx, |area, cx| {
+                area.revoking = None;
+
+                match answer {
+                    Ok(()) => area.read_devices(cx),
+                    Err(error) => area.device_problem = Some(error),
+                }
+
+                cx.notify();
+            });
+        }));
+    }
+}

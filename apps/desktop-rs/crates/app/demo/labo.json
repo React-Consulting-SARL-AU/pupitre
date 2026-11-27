@@ -1,0 +1,43 @@
+{
+  "snapshot": {
+    "machine": {
+      "hostname": "labo",
+      "os": "debian",
+      "version": "13",
+      "arch": "arm64",
+      "cores": 4,
+      "uptime_s": 302400,
+      "load": [0.08, 0.11, 0.09],
+      "ram_total_mb": 8192,
+      "ram_used_mb": 1830,
+      "swap_mb": 0,
+      "disk_total_gb": 160,
+      "disk_free_gb": 122,
+      "agent_version": "2.7.0",
+      "sudo": "password"
+    },
+    "services": [],
+    "projects": [
+      {
+        "name": "notes",
+        "dir": "notes",
+        "repo": "https://github.com/moi/notes.git",
+        "branch": "main",
+        "path": "/home/dev/projects/notes",
+        "state": "online",
+        "processes": [
+          {
+            "id": "notes", "pkgmgr": "bun", "host": "notes.localhost", "port": 3200, "port_span": 1,
+            "cmd": "bun --hot src/server.ts", "dir": ".", "path": "/home/dev/projects/notes",
+            "routes": [], "state": "online", "pid": 9921, "ram_mb": 96, "uptime_s": 302000
+          }
+        ]
+      }
+    ],
+    "sessions": [],
+    "license": "valid"
+  },
+  "git": {
+    "notes": { "repo": true, "root": "/home/dev/projects/notes", "current": "main", "upstream": "origin/main", "behind": 0, "ahead": 0, "dirty": false, "changed": 0, "last": 1764200000, "subject": "Recherche plein texte", "problem": "" }
+  }
+}

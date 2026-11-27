@@ -1,0 +1,115 @@
+{
+  "snapshot": {
+    "machine": {
+      "hostname": "atelier",
+      "os": "ubuntu",
+      "version": "24.04",
+      "arch": "amd64",
+      "cores": 8,
+      "uptime_s": 1209600,
+      "load": [0.42, 0.37, 0.31],
+      "ram_total_mb": 16384,
+      "ram_used_mb": 6120,
+      "swap_mb": 0,
+      "disk_total_gb": 320,
+      "disk_free_gb": 211,
+      "agent_version": "2.7.0",
+      "sudo": "password"
+    },
+    "services": [
+      { "id": "db.postgres", "name": "PostgreSQL", "state": "running", "configured": true, "runs": true, "version": "17.2", "port": 5432 },
+      { "id": "runtime.node", "name": "Node.js", "state": "unknown", "configured": true, "runs": false, "version": "24.11" },
+      { "id": "exposure.cloudflare", "name": "Cloudflare Tunnel", "state": "running", "configured": true, "runs": true, "version": "2025.11.1" }
+    ],
+    "projects": [
+      {
+        "name": "flyleaf-api",
+        "dir": "flyleaf/api",
+        "repo": "https://github.com/flyleaf/api.git",
+        "branch": "main",
+        "path": "/home/dev/projects/flyleaf/api",
+        "state": "online",
+        "boot": true,
+        "protected": true,
+        "url": "https://flyleaf-api.atelier.example",
+        "processes": [
+          {
+            "id": "flyleaf-api", "pkgmgr": "bun", "host": "127.0.0.1", "port": 3000, "port_span": 1,
+            "cmd": "bun run dev", "install": "bun install", "dir": ".", "path": "/home/dev/projects/flyleaf/api",
+            "routes": [{ "label": "api", "port": 3000, "hostname": "flyleaf-api.atelier.example" }],
+            "state": "online", "url": "https://flyleaf-api.atelier.example",
+            "pid": 48211, "ram_mb": 312, "uptime_s": 26400
+          }
+        ]
+      },
+      {
+        "name": "intranet",
+        "dir": "intranet",
+        "repo": "https://github.com/eapc/intranet.git",
+        "branch": "main",
+        "path": "/home/dev/projects/intranet",
+        "state": "online",
+        "protected": true,
+        "url": "https://api-intranet.atelier.example",
+        "processes": [
+          {
+            "id": "server", "pkgmgr": "gradle", "host": "127.0.0.1", "port": 8081, "port_span": 1,
+            "cmd": "./gradlew bootRun", "dir": ".", "path": "/home/dev/projects/intranet",
+            "routes": [{ "label": "api", "port": 8081, "hostname": "api-intranet.atelier.example" }],
+            "state": "online", "url": "https://api-intranet.atelier.example",
+            "pid": 51007, "ram_mb": 2380, "uptime_s": 7380, "env_changed": true
+          },
+          {
+            "id": "client", "pkgmgr": "pnpm", "host": "127.0.0.1", "port": 3001, "port_span": 6,
+            "cmd": "pnpm dev --port 3001", "install": "pnpm install --frozen-lockfile", "dir": "client",
+            "path": "/home/dev/projects/intranet/client",
+            "routes": [{ "label": "web", "port": 3001, "hostname": "intranet.atelier.example" }],
+            "state": "online", "url": "https://intranet.atelier.example", "protected": false,
+            "pid": 51122, "ram_mb": 488, "uptime_s": 7320
+          }
+        ]
+      },
+      {
+        "name": "billing-worker",
+        "dir": "billing-worker",
+        "repo": "https://github.com/flyleaf/billing-worker.git",
+        "branch": "release/2.4",
+        "path": "/home/dev/projects/billing-worker",
+        "state": "failed",
+        "processes": [
+          {
+            "id": "billing-worker", "pkgmgr": "uv", "host": "127.0.0.1", "port": 3100, "port_span": 1,
+            "cmd": "uv run worker.py", "install": "uv sync", "dir": ".", "path": "/home/dev/projects/billing-worker",
+            "routes": [], "state": "failed"
+          }
+        ]
+      },
+      {
+        "name": "vite-starter",
+        "dir": "vite-starter",
+        "path": "/home/dev/projects/vite-starter",
+        "state": "stopped",
+        "processes": [
+          {
+            "id": "vite-starter", "pkgmgr": "npm", "host": "127.0.0.1", "port": 3010, "port_span": 1,
+            "cmd": "npm run dev -- --port 3010", "dir": ".", "path": "/home/dev/projects/vite-starter",
+            "routes": [], "state": "stopped", "held_by": "intranet/client"
+          }
+        ]
+      }
+    ],
+    "sessions": [
+      { "command": "claude", "kind": "claude", "pid": 48211, "project": "flyleaf-api", "ram_mb": 1380, "seconds": 9240 },
+      { "command": "codex", "kind": "codex", "pid": 51007, "project": "intranet", "ram_mb": 610, "seconds": 2710 },
+      { "command": "code-server --port 0", "kind": "ide", "pid": 39940, "ram_mb": 420, "seconds": 86400 },
+      { "command": "zsh", "kind": "shell", "pid": 52813, "ram_mb": 12, "seconds": 540 }
+    ],
+    "license": "valid"
+  },
+  "git": {
+    "flyleaf-api": { "repo": true, "root": "/home/dev/projects/flyleaf/api", "current": "main", "upstream": "origin/main", "behind": 3, "ahead": 0, "dirty": true, "changed": 2, "last": 1764230000, "subject": "Corrige le calcul de la TVA sur les avoirs", "problem": "" },
+    "intranet": { "repo": true, "root": "/home/dev/projects/intranet", "current": "main", "upstream": "origin/main", "behind": 0, "ahead": 1, "dirty": false, "changed": 0, "last": 1764240000, "subject": "Ajoute l'export CSV des absences", "problem": "" },
+    "billing-worker": { "repo": true, "root": "/home/dev/projects/billing-worker", "current": "release/2.4", "upstream": "", "behind": 0, "ahead": 0, "dirty": false, "changed": 0, "last": 1764100000, "subject": "Relance les factures impayées", "problem": "" },
+    "vite-starter": { "repo": false, "root": "", "current": "", "upstream": "", "behind": 0, "ahead": 0, "dirty": false, "changed": 0, "last": 0, "subject": "", "problem": "" }
+  }
+}

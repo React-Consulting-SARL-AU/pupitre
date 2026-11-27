@@ -1,0 +1,9 @@
+Package: pupitre
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: React Consulting SARL AU
+Section: devel
+Priority: optional
+Depends: openssh-client, libxkbcommon0, libxkbcommon-x11-0, libvulkan1, libwayland-client0, libfontconfig1, libfreetype6
+Description: Pupitre desktop app
+ Sets up and drives your own servers.

@@ -1,0 +1,212 @@
+//! What every screen test starts from: the app's globals and stores on the demo fleet, with no channel at all.
+
+use std::sync::Arc;
+
+use agent_client::{AgentClient, ClientOptions, Launcher, Purpose, Refusal, Spawned};
+use gpui::{
+    App, AppContext, BackgroundExecutor, Focusable, KeyDownEvent, KeyUpEvent, Keystroke,
+    TestAppContext, VisualTestContext, px, size,
+};
+use platform::{Origins, PlatformAddress};
+
+use crate::demo;
+use crate::i18n::Locale;
+use crate::memory::Memory;
+use crate::runtime::{Runtime, Source};
+use crate::stores::appearance::Appearance;
+use crate::stores::channels::wire;
+use crate::stores::navigation::{Navigation, View};
+use crate::stores::snapshot::Snapshot;
+use crate::stores::{self, Boot};
+use crate::views::scaffold::{BAND, TITLE_MIN};
+use crate::views::shell::Shell;
+
+/// No ssh in a screen test: every channel is refused, and the screens are fed from the recordings.
+pub struct Nowhere;
+
+impl Launcher for Nowhere {
+    fn launch(&self, _: &str, _: Purpose) -> Result<Spawned, Refusal> {
+        Err(Refusal::UnknownServer)
+    }
+}
+
+/// A reserved name: a call that slips out of a test fails at once instead of reaching the platform.
+fn nowhere_platform() -> PlatformAddress {
+    PlatformAddress {
+        packaged: false,
+        origins: Origins {
+            app: "https://platform.invalid".to_owned(),
+            dev_tunnel: "https://tunnel.invalid".to_owned(),
+            dev_console: "http://localhost:9".to_owned(),
+        },
+        asked: None,
+        asked_for_agent: None,
+    }
+}
+
+pub fn app(locale: Locale, cx: &mut App) {
+    ui::init(cx);
+    cx.set_global(Memory::for_the_run());
+    Appearance::init(locale, Some(locale), cx);
+    cx.set_global(Runtime {
+        client: Arc::new(AgentClient::new(
+            Arc::new(Nowhere),
+            ClientOptions::default(),
+        )),
+        source: Source::Demo,
+        ssh: std::path::PathBuf::from("ssh"),
+        servers: Arc::new(std::sync::RwLock::new(demo::fleet().servers)),
+        platform: nowhere_platform(),
+    });
+    let (_, channels) = wire();
+
+    stores::init(
+        Boot {
+            fleet: demo::fleet(),
+            store: None,
+            channels,
+        },
+        cx,
+    );
+}
+
+/// The shell in a window under gpui-base's root, as `boot` opens it, on the atelier's recording.
+pub fn shell_window(locale: Locale, cx: &mut TestAppContext) -> &mut VisualTestContext {
+    cx.update(|cx| {
+        app(locale, cx);
+        show_recording("demo-atelier", cx);
+    });
+
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let shell = cx.new(Shell::new);
+
+        window.focus(&shell.read(cx).focus_handle(cx), cx);
+        gpui_base::Root::new(shell, window, cx)
+    });
+
+    settle(&cx.executor());
+    cx
+}
+
+/// More tasks than any screen needs to settle: past it, something reschedules itself on every turn.
+const SETTLE_LIMIT: usize = 20_000;
+
+/// `run_until_parked` with a bound: a task that wakes itself forever (a read started from a draw, a timer
+/// that rearms at once) fails the test here instead of spinning a core.
+pub fn settle(executor: &BackgroundExecutor) {
+    for _ in 0..SETTLE_LIMIT {
+        if !executor.tick() {
+            return;
+        }
+    }
+
+    panic!("still busy after {SETTLE_LIMIT} tasks: something reschedules itself on every turn");
+}
+
+/// A key pressed and released: gpui-base controls act on the release, which `simulate_keystrokes` never sends.
+pub fn press(key: &'static str, cx: &mut VisualTestContext) {
+    let keystroke = Keystroke::parse(key).unwrap_or_else(|error| panic!("{error}"));
+
+    cx.simulate_event(KeyDownEvent {
+        keystroke: keystroke.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    cx.simulate_event(KeyUpEvent { keystroke });
+    settle(&cx.executor());
+}
+
+/// Electron's smallest window (`minWidth`), then the widths a reader commonly gives it.
+pub const WIDTHS: [f32; 4] = [940., 1200., 1440., 1600.];
+const HEIGHT: f32 = 840.;
+/// Half a pixel of rounding between two boxes is not an overlap.
+const SLACK: f32 = 0.5;
+
+/// Every screen passes this: at each width of `WIDTHS`, its header stays inside the window and its title block
+/// never runs under its actions nor collapses. Returns what went wrong, one line per width.
+pub fn width_matrix(view: View, cx: &mut VisualTestContext) -> Vec<String> {
+    let mut problems = Vec::new();
+
+    cx.update(|_, cx| {
+        Navigation::get(cx).update(cx, |navigation, cx| match view {
+            View::Project => {
+                let first = Snapshot::get(cx)
+                    .read(cx)
+                    .projects(Some("demo-atelier"))
+                    .first()
+                    .map(|project| project.name.clone());
+
+                if let Some(first) = first {
+                    navigation.select(&first, cx);
+                }
+            }
+            other => navigation.go_to(other, cx),
+        });
+    });
+
+    for width in WIDTHS {
+        cx.simulate_resize(size(px(width), px(HEIGHT)));
+        settle(&cx.executor());
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+
+        let band = cx.debug_bounds(BAND);
+        let heading = cx.debug_bounds(ui::PAGE_HEADING);
+        let actions = cx.debug_bounds(ui::PAGE_ACTIONS);
+        let slug = view.slug();
+
+        let Some(band) = band else {
+            problems.push(format!("{slug} at {width}: no Screen header drawn"));
+            continue;
+        };
+
+        if f32::from(band.right()) > width + SLACK {
+            problems.push(format!(
+                "{slug} at {width}: the header runs past the window ({:.0} px)",
+                f32::from(band.right())
+            ));
+        }
+
+        if let Some(heading) = heading {
+            if f32::from(heading.size.width) + SLACK < TITLE_MIN {
+                problems.push(format!(
+                    "{slug} at {width}: the title block shrank to {:.0} px",
+                    f32::from(heading.size.width)
+                ));
+            }
+
+            if let Some(actions) = actions
+                && heading.intersects(&actions)
+                && f32::from(heading.intersect(&actions).size.width) > SLACK
+                && f32::from(heading.intersect(&actions).size.height) > SLACK
+            {
+                problems.push(format!("{slug} at {width}: the actions overlap the title"));
+            }
+
+            if f32::from(heading.right()) > width + SLACK {
+                problems.push(format!("{slug} at {width}: the title runs past the window"));
+            }
+        }
+
+        if let Some(actions) = actions
+            && f32::from(actions.right()) > width + SLACK
+        {
+            problems.push(format!(
+                "{slug} at {width}: the actions run past the window"
+            ));
+        }
+    }
+
+    problems
+}
+
+/// The demo server's recorded snapshot, as if the beat had just brought it.
+pub fn show_recording(server: &str, cx: &mut App) {
+    let recording = demo::recording(server).unwrap_or_else(|| panic!("no recording of {server}"));
+
+    Snapshot::get(cx).update(cx, |snapshot, cx| {
+        snapshot.show(server, recording.snapshot, cx);
+    });
+}
