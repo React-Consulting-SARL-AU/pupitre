@@ -119,9 +119,6 @@ pub enum Effect {
     StartHarden {
         server_id: String,
     },
-    ReloadReport {
-        server_id: String,
-    },
     PlatformSync {
         server_id: String,
     },
@@ -625,7 +622,6 @@ mod tests {
                 Effect::SendAgent { .. } => "sendAgent",
                 Effect::StartInstall { .. } => "startInstall",
                 Effect::StartHarden { .. } => "startHarden",
-                Effect::ReloadReport { .. } => "reloadReport",
                 Effect::PlatformSync { .. } => "platformSync",
                 Effect::ReloadFleet => "reloadFleet",
             })

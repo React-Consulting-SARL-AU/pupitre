@@ -1,7 +1,12 @@
 use std::io;
 use std::net::{Shutdown, TcpStream};
+use std::os::fd::AsRawFd;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
+
+const WATCHER_STACK: usize = 64 << 10;
+
+const POLL_EVERY_MS: i32 = 250;
 
 #[derive(Default)]
 struct Watch {
@@ -36,14 +41,13 @@ impl Hangup {
         watch.started = true;
 
         let shared = self.watch.clone();
-        thread::spawn(move || {
-            let hung_up = match client.peek(&mut [0u8; 1]) {
-                Ok(read) => read == 0,
-                Err(error) => !matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::Interrupted),
-            };
+        let _ = thread::Builder::new().stack_size(WATCHER_STACK).spawn(move || {
+            if !hung_up(&client, &shared) {
+                return;
+            }
 
             let mut watch = lock(&shared);
-            if !hung_up || watch.over {
+            if watch.over {
                 return;
             }
 
@@ -52,6 +56,13 @@ impl Hangup {
                 let _ = origin.shutdown(Shutdown::Both);
             }
         });
+    }
+
+    /// A forwarded body may pause as long as the site allows, as Go's server lets it; only the gate's own answers time a body out.
+    pub(crate) fn forwarding(&self) {
+        if let Some(client) = &self.client {
+            let _ = client.set_read_timeout(None);
+        }
     }
 
     /// False once the client is gone: nothing should be sent on its behalf.
@@ -92,4 +103,30 @@ impl Drop for Hangup {
 
 fn lock(watch: &Mutex<Watch>) -> MutexGuard<'_, Watch> {
     watch.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Polls rather than blocks, so the watcher ends with its exchange instead of idling beside a kept connection.
+fn hung_up(client: &TcpStream, watch: &Mutex<Watch>) -> bool {
+    let mut descriptor = libc::pollfd { fd: client.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+
+    loop {
+        if lock(watch).over {
+            return false;
+        }
+
+        // SAFETY: one pollfd for a socket that `client` keeps open for the whole call.
+        let ready = unsafe { libc::poll(&mut descriptor, 1, POLL_EVERY_MS) };
+        if ready > 0 {
+            break;
+        }
+
+        if ready < 0 && io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+            return false;
+        }
+    }
+
+    match client.peek(&mut [0u8; 1]) {
+        Ok(read) => read == 0,
+        Err(error) => !matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::Interrupted),
+    }
 }

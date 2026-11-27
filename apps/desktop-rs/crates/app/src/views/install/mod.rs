@@ -13,5 +13,5 @@ pub mod screen;
 mod screenshots;
 pub mod status;
 pub mod step_label;
-mod step_row;
+pub mod step_row;
 pub mod store;

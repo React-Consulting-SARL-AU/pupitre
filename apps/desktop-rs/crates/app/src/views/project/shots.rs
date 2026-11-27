@@ -6,15 +6,23 @@ use contract::ProjectBranchesResult;
 use gpui::{Entity, HeadlessAppContext};
 use serde_json::json;
 
+use gpui::AppContext;
+
 use crate::demo;
 use crate::i18n::Locale;
-use crate::screenshots::{both_themes, shell_on};
+use crate::screenshots::{both_themes, open, shell_on};
 use crate::stores::load::Load;
 use crate::stores::navigation::{Navigation, ProjectTab, View};
+use crate::testing;
+use crate::views::install::managed::{Connected, HeldConnection, Tunnels, provide};
 use crate::views::project::config::Part;
 use crate::views::project::patch::ReadDiff;
 use crate::views::project::{ProjectPage, page};
 use crate::views::project_add::ProjectAdd;
+use crate::views::project_add::github::Sourced;
+use crate::views::project_add::github::fake::{FakeGithub, repo};
+use crate::views::project_add::store::SourceKind;
+use crate::views::shell::Shell;
 
 fn headless() -> HeadlessAppContext {
     HeadlessAppContext::with_platform(
@@ -164,4 +172,89 @@ fn project_shots_add() {
         });
     });
     both_themes(&mut cx, window, "project-add-config");
+}
+
+/// A GitHub account connected on this computer, its token never read by the screen.
+struct GithubConnected;
+
+impl Connected for GithubConnected {
+    fn held(&self, kind: &str) -> Option<HeldConnection> {
+        (kind == "github").then(|| HeldConnection {
+            token: "ghp_screenshot_only".into(),
+            account_id: Some("flyleaf".into()),
+            settings: serde_json::Map::new(),
+        })
+    }
+
+    fn tunnels(&self) -> Option<Box<dyn Tunnels>> {
+        None
+    }
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn project_shots_add_sources() {
+    let mut cx = headless();
+    let window = shell_on(&mut cx, Locale::En, View::ProjectAdd);
+    let form = cx.update(|cx| {
+        provide(Arc::new(GithubConnected), cx);
+        cx.set_global(Sourced(Arc::new(FakeGithub::listing(vec![
+            repo("flyleaf/api", false),
+            repo("flyleaf/site", true),
+            repo("flyleaf/billing-worker", true),
+            repo("me/notes", false),
+        ]))));
+
+        ProjectAdd::get(cx).unwrap_or_else(|| panic!("no form"))
+    });
+
+    cx.update(|cx| {
+        form.update(cx, |form, cx| {
+            form.show_known(Vec::new(), true, cx);
+            form.load_repos(true, cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|cx| form.update(cx, |form, cx| form.open_repos(true, cx)));
+    both_themes(&mut cx, window, "project-add-github");
+
+    cx.update(|cx| {
+        form.update(cx, |form, cx| {
+            form.pick_repo(repo("flyleaf/site", true), cx)
+        });
+    });
+    both_themes(&mut cx, window, "project-add-github-picked");
+
+    cx.update(|cx| {
+        form.update(cx, |form, cx| {
+            form.set_kind(SourceKind::Dir, cx);
+            form.ask_folder(true, cx);
+            form.name_folder("new-site".into(), cx);
+        });
+    });
+    cx.run_until_parked();
+    both_themes(&mut cx, window, "project-add-new-folder");
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn project_shots_narrow() {
+    let mut cx = headless();
+
+    cx.update(|cx| {
+        testing::app(Locale::Fr, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+
+    let window = open(&mut cx, 940., 840., |_, cx| cx.new(Shell::new));
+    let page = shown(&mut cx, "flyleaf-api");
+
+    both_themes(&mut cx, window, "project-overview-940");
+
+    cx.update(|cx| {
+        page.update(cx, |page, cx| {
+            page.open_tab(ProjectTab::Configuration, Part::Processes, cx)
+        })
+    });
+    both_themes(&mut cx, window, "project-config-940");
 }

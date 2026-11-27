@@ -22,8 +22,10 @@ use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
 use crate::views::forwards::store::{Forwards, Opening, Refused};
 use crate::views::project::config::{Part, ProjectConfig};
+use crate::views::project::dns::{records, release};
 use crate::views::project::editors::{EditorId, backend_of, editor_by_id, remote_editor_url};
 use crate::views::project::patch::ReadDiff;
+use crate::views::project::ports::hostnames_of;
 use crate::views::project::processes::{access_turned, exposure_of};
 use crate::views::project::share::ssh_share;
 use crate::views::terminals::{Consoles, Terminals};
@@ -227,7 +229,7 @@ impl ProjectPage {
 
         if tab != ProjectTab::Configuration {
             self.config = None;
-        } else if let Some(config) = &self.config {
+        } else if let Some(config) = self.config(cx) {
             config.update(cx, |config, cx| config.set_part(part, cx));
         }
 
@@ -284,7 +286,8 @@ impl ProjectPage {
 
     /// A server of the app's own list is reached by its block, which the reader's file must include first.
     fn read_share(&mut self, cx: &mut Context<Self>) {
-        let own = Runtime::server(cx, &self.server).is_some_and(|server| server.origin == Origin::App);
+        let own =
+            Runtime::server(cx, &self.server).is_some_and(|server| server.origin == Origin::App);
         let share = ssh_share(cx);
 
         self.share_first = (own && !share.shared()).then(|| share.user_config());
@@ -322,8 +325,7 @@ impl ProjectPage {
             .unwrap_or_default();
         let backend = backend_of(&services, editor.module);
 
-        if let Some(url) =
-            remote_editor_url(editor, &server, &name, &git.root, backend.as_deref())
+        if let Some(url) = remote_editor_url(editor, &server, &name, &git.root, backend.as_deref())
         {
             cx.open_url(&url);
         }
@@ -647,10 +649,17 @@ impl ProjectPage {
     }
 
     /// Re-read first, or the dashboard keeps the removed project's live card until the next beat.
+    /// The names it published answer nothing anymore, so their records go with it.
     pub fn remove(&mut self, cx: &mut Context<Self>) {
         let client = self.client.clone();
         let server = self.server.clone();
         let project = self.named();
+        let hostnames = self
+            .project(cx)
+            .map(|project| hostnames_of(&project.processes))
+            .unwrap_or_default();
+        let records = records(cx);
+        let async_cx = cx.to_async();
 
         self.problem = None;
 
@@ -658,9 +667,15 @@ impl ProjectPage {
             REMOVE,
             cx,
             async move {
-                client
+                let removed = client
                     .call::<ProjectRemoveResult>(&server, "project.remove", project, Call::new())
-                    .await
+                    .await;
+
+                if removed.is_ok() {
+                    release(client, server, records, hostnames, &async_cx).await;
+                }
+
+                removed
             },
             |page, answer, cx| match answer {
                 Ok(_) => {

@@ -17,7 +17,7 @@ use crate::views::connections::descriptors::{
     BACKUP, CLOUDFLARE, INFISICAL, INFISICAL_CLIENT_ID_MAX, Setting, descriptor_of,
 };
 use crate::views::connections::held::{Holder, Records};
-use crate::views::connections::providers::{Demo, Providers, Public, Settings};
+use crate::views::connections::providers::{Demo, Public, Settings};
 
 const UNLISTED: &str = "refusal.connection.cloudflare.unlisted";
 
@@ -206,9 +206,7 @@ fn connect_on(
             Some(wanted) => Err(Refused::AccountGone {
                 account: wanted.to_owned(),
             }),
-            None => Ok(Outcome::Choose(
-                accounts.iter().map(data_account).collect(),
-            )),
+            None => Ok(Outcome::Choose(accounts.iter().map(data_account).collect())),
         };
     }
 
@@ -317,6 +315,11 @@ impl ConnectionsStore {
         let holder = holder_for(&Runtime::get(cx).source, secrets);
 
         Self::with(holder, cx)
+    }
+
+    /// For a draw that only reads: `None` until something made the store.
+    pub fn existing(cx: &App) -> Option<Entity<Self>> {
+        cx.try_global::<Held>().map(|held| held.0.clone())
     }
 
     pub fn with(holder: Holder, cx: &mut App) -> Entity<Self> {
@@ -468,11 +471,16 @@ impl ConnectionsStore {
         let kind = kind.to_owned();
 
         self.health.insert(kind.clone(), Health::Checking);
-        self.gesture(format!("verify:{kind}"), cx, work, move |this, health, cx| {
-            this.health.insert(kind, health);
-            this.state = this.read_state();
-            cx.notify();
-        });
+        self.gesture(
+            format!("verify:{kind}"),
+            cx,
+            work,
+            move |this, health, cx| {
+                this.health.insert(kind, health);
+                this.state = this.read_state();
+                cx.notify();
+            },
+        );
     }
 
     /// The zones of the connected Cloudflare account, read once per account.
@@ -496,11 +504,10 @@ impl ConnectionsStore {
         let id = account.id.clone();
         let work = cx.background_spawn(async move { providers.zones(&token, &id) });
 
+        // Marked before the answer: a refused read is not asked again on every frame that draws the zones.
+        self.zones_for = Some(account.id);
         self.gesture("zones", cx, work, move |this, zones, _| {
-            if let Ok(zones) = zones {
-                this.zones = zones;
-                this.zones_for = Some(account.id);
-            }
+            this.zones = zones.unwrap_or_default();
         });
     }
 
@@ -511,10 +518,6 @@ impl ConnectionsStore {
 
         Catalog::get(cx).update(cx, |catalog, cx| catalog.set_connected(kinds, cx));
         cx.notify();
-    }
-
-    pub fn is_pending(&self, key: &str) -> bool {
-        self.pending.is(key)
     }
 }
 

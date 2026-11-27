@@ -1,13 +1,17 @@
 use chrono::{Datelike, Timelike};
+use contract::schema::{BackupDeclarationCounts, BackupPart, BackupPartDatabaseEngine};
+use platform::PlatformBackup;
 
 use crate::format::decimal;
-use crate::i18n::{Locale, fill};
-use crate::views::backups::store::{Counts, Listed};
+use crate::i18n::{Locale, Plural, fill};
 
 const BYTES_PER_KB: f64 = 1024.;
+const HOURS_PER_DAY: u64 = 24;
+const DAYS_PER_WEEK: u64 = 7;
+const WEEKS_FROM_DAYS: u64 = 28;
 
-/// The platform keeps a backup's name: at most this many characters (`BACKUP_NAME_MAX`).
-pub const NAME_MAX: usize = 80;
+/// The intervals the frequency field names; anything else is a custom count of hours.
+pub const INTERVAL_CHOICES: [u16; 6] = [1, 6, 12, 24, 168, 0];
 
 /// Electron's `dated`: a medium date and a short time, in the reader's zone.
 pub fn dated(locale: Locale, stamp: &str) -> String {
@@ -65,33 +69,68 @@ pub fn weight(locale: Locale, bytes: u64) -> String {
     }
 }
 
-/// The schedule's own words for the usual intervals, a count of hours for any other.
-pub fn frequency(locale: Locale, interval: u16) -> String {
+pub fn choice_label(locale: Locale, interval: u16) -> Option<&'static str> {
     let words = &locale.strings().backups;
 
     match interval {
-        0 => words.frequency_choice_0.to_owned(),
-        1 => words.frequency_choice_1.to_owned(),
-        6 => words.frequency_choice_6.to_owned(),
-        12 => words.frequency_choice_12.to_owned(),
-        24 => words.frequency_choice_24.to_owned(),
-        168 => words.frequency_choice_168.to_owned(),
-        hours => locale.plural(words.status_hours, usize::from(hours)),
+        0 => Some(words.frequency_choice_0),
+        1 => Some(words.frequency_choice_1),
+        6 => Some(words.frequency_choice_6),
+        12 => Some(words.frequency_choice_12),
+        24 => Some(words.frequency_choice_24),
+        168 => Some(words.frequency_choice_168),
+        _ => None,
     }
 }
 
-/// How a sentence names one backup: its name when the reader gave one, always its date.
-pub fn backup_label(locale: Locale, backup: &Listed) -> String {
-    let words = &locale.strings().backups;
-    let date = dated(locale, &backup.created_at);
+/// The schedule's own words for the usual intervals, a count of hours for any other.
+pub fn frequency(locale: Locale, interval: u16) -> String {
+    choice_label(locale, interval).map_or_else(
+        || locale.plural(locale.strings().backups.status_hours, usize::from(interval)),
+        str::to_owned,
+    )
+}
 
-    match backup.name.as_deref() {
+/// Shorter intervals run from the previous backup, not at the configured hour.
+pub fn starts_at_hour(interval: u64) -> bool {
+    interval >= HOURS_PER_DAY
+}
+
+/// About how far back the kept backups reach, in the unit that reads best.
+pub fn history(locale: Locale, interval: u64, keep: u64) -> String {
+    let words = &locale.strings().backups;
+    let hours = interval * keep;
+    let (plural, count): (Plural, u64) = if hours < 2 * HOURS_PER_DAY {
+        (words.frequency_span_hours, hours)
+    } else {
+        let days = (hours as f64 / HOURS_PER_DAY as f64).round() as u64;
+
+        if days < WEEKS_FROM_DAYS {
+            (words.frequency_span_days, days)
+        } else {
+            (
+                words.frequency_span_weeks,
+                (days as f64 / DAYS_PER_WEEK as f64).round() as u64,
+            )
+        }
+    };
+
+    locale.plural(plural, usize::try_from(count).unwrap_or(usize::MAX))
+}
+
+/// How a sentence names one backup: its name when the reader gave one, always its date.
+pub fn backup_label(locale: Locale, backup: &PlatformBackup) -> String {
+    let words = &locale.strings().backups;
+    let declaration = &backup.declaration;
+    let date = dated(locale, &declaration.created_at);
+
+    match declaration.name.as_deref() {
         Some(name) => fill(words.label_named, &[("date", &date), ("name", name)]),
         None => fill(words.label_dated, &[("date", &date)]),
     }
 }
 
-pub fn counts_label(locale: Locale, counts: &Counts) -> String {
+pub fn counts_label(locale: Locale, counts: &BackupDeclarationCounts) -> String {
     let words = &locale.strings().backups;
     let mut said = Vec::new();
 
@@ -101,7 +140,7 @@ pub fn counts_label(locale: Locale, counts: &Counts) -> String {
         (counts.paths, words.counts_paths),
     ] {
         if count > 0 {
-            said.push(locale.plural(plural, count));
+            said.push(locale.plural(plural, usize::try_from(count).unwrap_or(usize::MAX)));
         }
     }
 
@@ -116,16 +155,50 @@ pub fn counts_label(locale: Locale, counts: &Counts) -> String {
     }
 }
 
-/// `BACKUP_NAME_PATTERN`: no control character anywhere, no space at either end.
-pub fn name_fits(name: &str) -> bool {
-    let control = |c: char| c.is_control();
-    let edge = |c: Option<char>| c.is_some_and(|c| c.is_whitespace() || control(c));
+pub fn engine_name(engine: BackupPartDatabaseEngine) -> &'static str {
+    match engine {
+        BackupPartDatabaseEngine::Postgres => "PostgreSQL",
+        BackupPartDatabaseEngine::Mysql => "MySQL",
+        BackupPartDatabaseEngine::Mongodb => "MongoDB",
+        BackupPartDatabaseEngine::Redis => "Redis",
+    }
+}
 
-    !name.is_empty()
-        && name.chars().count() <= NAME_MAX
-        && !name.chars().any(control)
-        && !edge(name.chars().next())
-        && !edge(name.chars().last())
+pub fn engine_of(slug: &str) -> Option<BackupPartDatabaseEngine> {
+    serde_json::from_value(serde_json::Value::from(slug)).ok()
+}
+
+/// A `*` name stands for the whole engine: its roles, accounts or snapshot.
+pub fn database_label(locale: Locale, engine: BackupPartDatabaseEngine, name: &str) -> String {
+    let words = &locale.strings().backups;
+    let named = if name == "*" {
+        match engine {
+            BackupPartDatabaseEngine::Postgres => words.database_whole_postgres,
+            BackupPartDatabaseEngine::Mysql => words.database_whole_mysql,
+            BackupPartDatabaseEngine::Mongodb => words.database_whole_mongodb,
+            BackupPartDatabaseEngine::Redis => words.database_whole_redis,
+        }
+    } else {
+        name
+    };
+
+    format!("{} · {named}", engine_name(engine))
+}
+
+/// One part of a backup as the restore's choice of parts names it.
+pub fn part_label(locale: Locale, part: &BackupPart) -> String {
+    let words = &locale.strings().backups;
+
+    match part {
+        BackupPart::Setup(_) => words.part_setup.to_owned(),
+        BackupPart::Home(_) => words.part_home.to_owned(),
+        BackupPart::Database(part) => fill(
+            words.part_database,
+            &[("database", &database_label(locale, part.engine, &part.name))],
+        ),
+        BackupPart::Project(part) => fill(words.part_project, &[("name", &part.name)]),
+        BackupPart::Path(part) => fill(words.part_path, &[("path", &part.path)]),
+    }
 }
 
 #[cfg(test)]
@@ -148,30 +221,46 @@ mod tests {
     }
 
     #[test]
-    fn a_name_has_no_space_at_its_ends_nor_control_character() {
-        assert!(name_fits("Before the migration"));
-        assert!(!name_fits(" padded"));
-        assert!(!name_fits("tab\tinside"));
-        assert!(!name_fits(&"x".repeat(NAME_MAX + 1)));
+    fn history_reads_in_hours_days_then_weeks() {
+        assert_eq!(history(Locale::En, 1, 24), "24 hours");
+        assert_eq!(history(Locale::En, 24, 14), "14 days");
+        assert_eq!(history(Locale::En, 24, 60), "9 weeks");
+        assert!(starts_at_hour(24));
+        assert!(!starts_at_hour(12));
     }
 
     #[test]
     fn counts_say_what_a_backup_carries() {
-        let counts = Counts {
+        let counts = BackupDeclarationCounts {
+            setup: true,
+            home: true,
             databases: 2,
             projects: 1,
             paths: 0,
-            home: true,
+        };
+        let bare = BackupDeclarationCounts {
+            setup: true,
+            home: false,
+            databases: 0,
+            projects: 0,
+            paths: 0,
         };
 
         assert_eq!(
             counts_label(Locale::En, &counts),
             "2 databases · 1 project · dev account keys and sessions"
         );
+        assert_eq!(counts_label(Locale::Fr, &bare), "configuration seule");
+    }
+
+    #[test]
+    fn a_whole_engine_reads_as_what_it_holds() {
         assert_eq!(
-            counts_label(Locale::Fr, &Counts::default()),
-            "configuration seule"
+            database_label(Locale::En, BackupPartDatabaseEngine::Postgres, "*"),
+            "PostgreSQL · roles"
         );
+        assert_eq!(engine_of("redis"), Some(BackupPartDatabaseEngine::Redis));
+        assert_eq!(engine_of("sqlite"), None);
     }
 
     #[test]

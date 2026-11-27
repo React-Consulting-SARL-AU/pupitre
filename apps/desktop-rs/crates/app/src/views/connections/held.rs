@@ -57,7 +57,11 @@ impl Holder {
         match &*self.records() {
             Records::Disk(connections) => Record {
                 account: connections.account(kind).ok().flatten(),
-                settings: connections.settings(kind).ok().flatten().unwrap_or_default(),
+                settings: connections
+                    .settings(kind)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default(),
             },
             Records::Run(records) => records.get(kind).cloned().unwrap_or_default(),
         }

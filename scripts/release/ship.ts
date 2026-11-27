@@ -1,9 +1,11 @@
+import { APP_LOCKFILE, APP_MANIFEST } from "./check"
 import { hasFlag, say } from "./cli"
 import { git, originTags, RELEASE_BRANCH, resolve } from "./resolve"
 import { run } from "./shell"
 
 const RELEASE_PATHS = [
-  "apps/desktop/package.json",
+  APP_MANIFEST,
+  APP_LOCKFILE,
   "apps/site/src/content/changelog",
 ]
 

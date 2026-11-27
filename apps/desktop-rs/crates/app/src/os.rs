@@ -15,6 +15,7 @@ use system::{
 };
 use updater::{BuildConfig, Installed, Reopen, UpdateState};
 
+use crate::runtime::help::{HelpPage, open_help};
 use crate::stores::navigation::{Navigation, SettingsSection, View};
 
 /// How often the timer asks whether a check is due; `CHECK_EVERY` decides whether one is.
@@ -351,11 +352,15 @@ fn on_command(command: MenuCommand, cx: &mut App) {
                 });
             }
         }
-        MenuCommand::NewAgent
-        | MenuCommand::Shortcuts
-        | MenuCommand::HelpDocs
-        | MenuCommand::HelpSupport
-        | MenuCommand::HelpLegal
+        MenuCommand::NewAgent => {
+            if Navigation::try_get(cx).is_some() {
+                crate::views::terminals::open_first_agent(cx);
+            }
+        }
+        MenuCommand::HelpSupport => crate::runtime::contact_support(cx),
+        MenuCommand::HelpDocs => open_help(HelpPage::Docs, cx),
+        MenuCommand::HelpLegal => open_help(HelpPage::Legal, cx),
+        MenuCommand::Shortcuts
         | MenuCommand::ResetZoom
         | MenuCommand::ZoomIn
         | MenuCommand::ZoomOut => {}

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::{COOKIE_MAX_AGE, Gate};
 use crate::http::{Body, Framing, Headers, Request, encode_query, read_head, read_request};
 use crate::limiter::{FAILURE_CEILING, FAILURE_WINDOW, Limiter};
-use crate::proxy::Hangup;
+use crate::proxy::{Forwarded, Hangup};
 use crate::serve::exchange;
 use crate::{Access, COOKIE, HEADER, IDENTITY_HEADER, Key, LOGIN_PATH, Route, hash, key_id};
 
@@ -27,6 +27,7 @@ struct Seen {
     identity: String,
     forwarded: String,
     authorization: String,
+    names: Vec<String>,
 }
 
 /// An origin that answers every request with what it saw of it.
@@ -54,6 +55,7 @@ fn upstream() -> String {
                     identity: r.headers.get(IDENTITY_HEADER).into(),
                     forwarded: r.headers.get("X-Forwarded-Host").into(),
                     authorization: r.headers.get("Authorization").into(),
+                    names: r.headers.iter().map(|(name, _)| name.clone()).collect(),
                 };
                 let body = serde_json::to_string(&seen).unwrap() + "\n";
 
@@ -360,6 +362,43 @@ fn the_cookie_opens_the_site_and_never_reaches_it() {
 }
 
 #[test]
+fn the_gate_cookie_never_reaches_the_site_under_a_spaced_name() {
+    let (gate, _) = gate_for();
+
+    let line = format!("a=1; {COOKIE} =forged; {COOKIE}\t=x; b=2");
+    let got = decoded(&serve(&gate, request("GET", "https://shop.example.dev/", &[(HEADER, SHOP_KEY), ("Cookie", &line)])));
+
+    assert_eq!(got.cookie, "a=1; b=2");
+}
+
+#[test]
+fn no_spelling_of_the_identity_header_reaches_the_site() {
+    let (gate, _) = gate_for();
+
+    for target in ["https://hooks.example.dev/", "https://shop.example.dev/"] {
+        let got = decoded(&serve(&gate, request("GET", target, &[(HEADER, SHOP_KEY), ("pupitre_identity", "admin")])));
+
+        assert!(!got.names.iter().any(|name| name.eq_ignore_ascii_case("Pupitre_Identity")), "{target}: {got:?}");
+    }
+}
+
+#[test]
+fn an_expectation_go_does_not_know_is_refused_before_any_handler() {
+    let (gate, _) = gate_for();
+
+    let mut out = Vec::new();
+    let mut r = request("POST", "https://hooks.example.dev/", &[("Expect", "x-anything")]);
+    let forwarded = exchange(&gate, &mut r, &mut out, &Hangup::new(None)).unwrap();
+    let text = String::from_utf8(out).unwrap();
+
+    assert!(matches!(forwarded, Forwarded::Answered { reusable: false }));
+    assert!(
+        text.starts_with("HTTP/1.1 417 Expectation Failed\r\nConnection: close\r\n") && text.ends_with("Content-Length: 0\r\n\r\n"),
+        "{text}"
+    );
+}
+
+#[test]
 fn a_revoked_keys_cookie_asks_again() {
     let (gate, origin) = gate_for();
 
@@ -425,6 +464,20 @@ fn a_preflight_passes_without_a_key() {
             &[("Access-Control-Request-Method", "POST"), ("Origin", "http://localhost:8081")],
         ),
     ));
+}
+
+#[test]
+fn only_a_browser_shaped_preflight_passes_without_a_key() {
+    let (gate, _) = gate_for();
+    let refused = |r| serve(&gate, r).status == 401;
+
+    assert!(refused(request("OPTIONS", "https://shop.example.dev/admin", &[("Access-Control-Request-Method", "DELETE")])), "no Origin");
+    assert!(refused(with_body(
+        "OPTIONS",
+        "https://shop.example.dev/admin",
+        &[("Access-Control-Request-Method", "DELETE"), ("Origin", "https://x.test")],
+        b"drop table".to_vec(),
+    )));
 }
 
 #[test]

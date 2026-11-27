@@ -1,10 +1,12 @@
 mod account;
 mod add;
 mod credentials;
+mod forward;
 mod journal;
 mod list;
 mod panel;
 mod removal;
+mod routes;
 mod store;
 #[cfg(test)]
 mod tests;

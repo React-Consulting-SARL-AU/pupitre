@@ -9,21 +9,44 @@ use serde_json::Value;
 pub trait Book {
     fn config(&self) -> ServersConfig;
     fn paths(&self) -> &SshPaths;
-    fn write(&mut self, servers: Vec<Server>) -> Result<ServersConfig, String>;
+
+    /// Host keys are pinned in the file itself; a run that writes nothing pins nothing.
+    fn servers_file(&self) -> Option<PathBuf> {
+        None
+    }
+
+    /// The file as another writer (a host key pinned off the interface thread) left it.
+    fn reload(&mut self) -> ServersConfig {
+        self.config()
+    }
+
+    fn write(&mut self, servers: Vec<Server>) -> Result<ServersConfig, String> {
+        self.write_all(servers, None)
+    }
+
+    /// `dismissed` is the platform's grants hidden on this computer; `None` leaves that list as it is.
+    fn write_all(
+        &mut self,
+        servers: Vec<Server>,
+        dismissed: Option<Vec<String>>,
+    ) -> Result<ServersConfig, String>;
 }
 
 /// Our own folder: `servers.json` through its revision, and the ssh config rendered again after every change.
 pub struct FileBook {
     store: ServersStore,
+    file: PathBuf,
     paths: SshPaths,
 }
 
 impl FileBook {
     pub fn open(folder: PathBuf, home: PathBuf) -> std::io::Result<Self> {
-        let store = ServersStore::open(folder.join("servers.json"))?;
+        let file = folder.join("servers.json");
+        let store = ServersStore::open(&file)?;
 
         Ok(Self {
             store,
+            file,
             paths: app_ssh_paths(&folder, &home),
         })
     }
@@ -38,13 +61,30 @@ impl Book for FileBook {
         &self.paths
     }
 
-    fn write(&mut self, servers: Vec<Server>) -> Result<ServersConfig, String> {
+    fn servers_file(&self) -> Option<PathBuf> {
+        Some(self.file.clone())
+    }
+
+    fn reload(&mut self) -> ServersConfig {
+        if let Err(error) = self.store.reload() {
+            log::warn!("servers.json was not read again: {error}");
+        }
+
+        self.config()
+    }
+
+    fn write_all(
+        &mut self,
+        servers: Vec<Server>,
+        dismissed: Option<Vec<String>>,
+    ) -> Result<ServersConfig, String> {
         let kept = servers.clone();
         let written = self
             .store
             .write(move |current| {
                 let mut document = ServersConfig {
                     servers: kept,
+                    dismissed: dismissed.unwrap_or_else(|| current.dismissed.clone()),
                     ..current.clone()
                 }
                 .to_document();
@@ -113,7 +153,11 @@ impl Book for RunBook {
         &self.paths
     }
 
-    fn write(&mut self, servers: Vec<Server>) -> Result<ServersConfig, String> {
+    fn write_all(
+        &mut self,
+        servers: Vec<Server>,
+        dismissed: Option<Vec<String>>,
+    ) -> Result<ServersConfig, String> {
         let active = self
             .config
             .active
@@ -124,7 +168,7 @@ impl Book for RunBook {
         self.config = ServersConfig {
             servers,
             active,
-            ..self.config.clone()
+            dismissed: dismissed.unwrap_or_else(|| self.config.dismissed.clone()),
         };
 
         Ok(self.config.clone())

@@ -3,7 +3,6 @@ use gpui::{
     AnyElement, Context, IntoElement, ParentElement, Render, Styled, Window, div,
     prelude::FluentBuilder, px,
 };
-use ui::tokens::SPACE_SECTION;
 use ui::{
     ActionBar, ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, CheckLine, Fact, FactList,
     Field, IconName, Inset, Label, Panel, ScrollArea, Section, StatusDot, StatusShape, TextField,
@@ -26,9 +25,6 @@ use crate::views::scaffold::{Screen, refused, said};
 
 // A refusal in these phases is still fixable from the form; past them the project runs on the server.
 const EDITABLE: [PhaseId; 2] = [PhaseId::Add, PhaseId::Sources];
-
-/// Electron's step column, inside the screen's own margins, as `ui::ActionBar` lines up under it.
-const STEP_COLUMN: f32 = 704.;
 
 fn phase_title(id: PhaseId, strings: &Strings) -> &'static str {
     let words = &strings.project_add;
@@ -179,16 +175,9 @@ impl Render for ProjectAdd {
         Screen::new("project-add", strings.project_add.panel_title)
             .eyebrow(strings.project.header_eyebrow)
             .action(action)
-            .child(
-                div()
-                    .w_full()
-                    .max_w(px(STEP_COLUMN))
-                    .mx_auto()
-                    .flex()
-                    .flex_col()
-                    .gap(px(SPACE_SECTION))
-                    .children(body),
-            )
+            .column()
+            .plain()
+            .children(body)
             .when_some(footer, |screen, footer| screen.footer(footer))
     }
 }
@@ -260,7 +249,7 @@ impl ProjectAdd {
             SourceKind::Dir => {
                 FactList::new().child(Fact::new(words.summary_dir, self.draft.source.clone()))
             }
-            SourceKind::Git => FactList::new()
+            SourceKind::Github | SourceKind::Git => FactList::new()
                 .child(Fact::new(words.summary_repo, self.draft.source.clone()))
                 .child(Fact::new(
                     words.form_branch_label,

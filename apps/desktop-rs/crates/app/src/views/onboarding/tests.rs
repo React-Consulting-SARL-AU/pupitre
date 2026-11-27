@@ -1,13 +1,20 @@
+use std::rc::Rc;
+use std::time::Duration;
+
 use gpui::TestAppContext;
 use serde_json::{Value, json};
 
+use super::delivery::{Delivery, SendPhase, provide};
+use super::demo::DemoMachines;
 use super::flow::OnboardingFlow;
-use super::machine::Step;
+use super::machine::{Event, Step};
 use super::store::{Inspection, Onboarding};
 use crate::i18n::Locale;
 use crate::memory::{recall, remember};
-use crate::testing;
+use crate::testing::{self, settle};
 use crate::views::servers::ServersArea;
+
+const PACE: Duration = Duration::from_millis(100);
 
 fn started(cx: &mut TestAppContext) -> (gpui::Entity<Onboarding>, String) {
     cx.update(|cx| testing::app(Locale::En, cx));
@@ -20,6 +27,19 @@ fn started(cx: &mut TestAppContext) -> (gpui::Entity<Onboarding>, String) {
             .first()
             .map(|server| server.id.clone())
             .unwrap_or_default()
+    });
+
+    (onboarding, server)
+}
+
+/// At the agent step of a server, with a demo delivery that takes `PACE` per phase.
+fn at_agent_step(cx: &mut TestAppContext) -> (gpui::Entity<Onboarding>, String) {
+    let (onboarding, server) = started(cx);
+
+    cx.update(|cx| provide(Rc::new(DemoMachines::paced(PACE)), cx));
+    onboarding.update(cx, |onboarding, cx| {
+        onboarding.begin(&server, cx);
+        onboarding.send(Event::NeedsAgent, cx);
     });
 
     (onboarding, server)
@@ -61,7 +81,7 @@ fn a_machine_that_cannot_be_reached_says_so_where_it_was_asked(cx: &mut TestAppC
     let (onboarding, server) = started(cx);
 
     onboarding.update(cx, |onboarding, cx| onboarding.begin(&server, cx));
-    cx.run_until_parked();
+    settle(&cx.executor());
 
     onboarding.read_with(cx, |onboarding, _| {
         assert!(matches!(onboarding.inspection, Inspection::Failed { .. }));
@@ -125,7 +145,7 @@ fn a_resumption_rereads_the_machine_before_any_screen_acts(cx: &mut TestAppConte
         assert!(onboarding.recovering);
     });
 
-    cx.run_until_parked();
+    settle(&cx.executor());
 
     // No report came back: the machine is read again from the inspection.
     onboarding.read_with(cx, |onboarding, _| {
@@ -161,6 +181,90 @@ fn a_resumption_of_an_unknown_server_forgets_the_shelf(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn the_agent_is_sent_phase_by_phase_then_the_catalogue_opens(cx: &mut TestAppContext) {
+    let (onboarding, _) = at_agent_step(cx);
+
+    settle(&cx.executor());
+    onboarding.read_with(cx, |onboarding, _| {
+        assert_eq!(onboarding.machine.step, Some(Step::Agent));
+        assert_eq!(onboarding.delivery, Delivery::Sending(SendPhase::Reading));
+    });
+
+    cx.executor().advance_clock(PACE);
+    settle(&cx.executor());
+    onboarding.read_with(cx, |onboarding, _| {
+        assert_eq!(onboarding.delivery, Delivery::Sending(SendPhase::Enrolling));
+    });
+
+    cx.executor().advance_clock(PACE * 3);
+    settle(&cx.executor());
+    onboarding.read_with(cx, |onboarding, _| {
+        let Delivery::Sent(delivered) = &onboarding.delivery else {
+            panic!("the agent was not sent: {:?}", onboarding.delivery);
+        };
+
+        assert!(delivered.enrollment.is_some());
+    });
+
+    onboarding.update(cx, |onboarding, cx| onboarding.send(Event::AgentSent, cx));
+    onboarding.read_with(cx, |onboarding, _| {
+        assert_eq!(onboarding.machine.step, Some(Step::Catalog));
+    });
+}
+
+#[gpui::test]
+fn a_second_press_while_the_agent_travels_sends_nothing_more(cx: &mut TestAppContext) {
+    let (onboarding, _) = at_agent_step(cx);
+
+    cx.executor().advance_clock(PACE);
+    settle(&cx.executor());
+    onboarding.update(cx, |onboarding, cx| onboarding.send_agent(cx));
+    onboarding.read_with(cx, |onboarding, _| {
+        assert_eq!(onboarding.delivery, Delivery::Sending(SendPhase::Enrolling));
+    });
+}
+
+#[gpui::test]
+fn starting_over_forgets_the_last_delivery(cx: &mut TestAppContext) {
+    let (onboarding, server) = at_agent_step(cx);
+
+    cx.executor().advance_clock(PACE * 4);
+    settle(&cx.executor());
+    onboarding.update(cx, |onboarding, cx| onboarding.begin(&server, cx));
+
+    onboarding.read_with(cx, |onboarding, _| {
+        assert_eq!(onboarding.delivery, Delivery::Idle);
+    });
+}
+
+#[gpui::test]
+fn an_added_demo_machine_is_bare_until_its_agent_was_sent(cx: &mut TestAppContext) {
+    let machines = DemoMachines::paced(Duration::ZERO);
+
+    assert!(machines.bare("demo-atelier").is_none());
+    assert!(
+        machines
+            .bare("srv-new")
+            .is_some_and(|probe| probe.agent_version.is_none())
+    );
+
+    let task = cx.update(|cx| {
+        use super::delivery::Courier;
+
+        let (phases, _) = futures::channel::mpsc::unbounded();
+
+        machines.send("srv-new", phases, cx)
+    });
+
+    settle(&cx.executor());
+    cx.executor().advance_clock(Duration::from_millis(1));
+    settle(&cx.executor());
+
+    assert!(futures::executor::block_on(task).is_ok());
+    assert!(machines.bare("srv-new").is_none());
+}
+
+#[gpui::test]
 fn the_flow_draws_every_step_it_owns(cx: &mut TestAppContext) {
     let (onboarding, server) = started(cx);
     let (flow, cx) = cx.add_window_view(|_, cx| OnboardingFlow::new(cx));
@@ -168,17 +272,20 @@ fn the_flow_draws_every_step_it_owns(cx: &mut TestAppContext) {
     for step in [
         Step::Server,
         Step::Inspection,
+        Step::Agent,
+        Step::Catalog,
+        Step::Config,
+        Step::Install,
         Step::Harden,
         Step::Done,
-        Step::Catalog,
     ] {
         onboarding.update(cx, |onboarding, cx| {
             onboarding.begin(&server, cx);
             onboarding.machine.step = Some(step);
             cx.notify();
         });
-        cx.run_until_parked();
+        settle(&cx.executor());
         flow.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
+        settle(&cx.executor());
     }
 }

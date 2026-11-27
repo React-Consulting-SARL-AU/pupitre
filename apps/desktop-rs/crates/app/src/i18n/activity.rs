@@ -17,6 +17,9 @@ pub struct Activity {
     pub stop: &'static str,
     pub clean_question: &'static str,
     pub clean_action: &'static str,
+    pub session_reattach: &'static str,
+    pub session_reattach_hint: &'static str,
+    pub session_tab: &'static str,
 }
 
 pub(super) const EN: Activity = Activity {
@@ -39,6 +42,9 @@ pub(super) const EN: Activity = Activity {
     stop: "Stop",
     clean_question: "Sessions idle for a long time are stopped along with what runs in them, with no way back.",
     clean_action: "Stop idle sessions",
+    session_reattach: "Reattach",
+    session_reattach_hint: "Reattach {project}",
+    session_tab: "tab open",
 };
 
 pub(super) const FR: Activity = Activity {
@@ -61,4 +67,7 @@ pub(super) const FR: Activity = Activity {
     stop: "Arrêter",
     clean_question: "Les sessions inactives depuis longtemps sont arrêtées avec ce qui y tourne, sans retour possible.",
     clean_action: "Arrêter les sessions inactives",
+    session_reattach: "Rattacher",
+    session_reattach_hint: "Rattacher {project}",
+    session_tab: "onglet ouvert",
 };

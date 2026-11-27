@@ -164,21 +164,20 @@ fn process_console(
                     .bg(colors.sunken)
                     .p_6()
                     .child(
-                        div()
-                            .w_full()
-                            .max_w_96()
-                            .child(
-                                crate::views::scaffold::refused(
-                                    format!("console-refused-{id}"),
-                                    error,
-                                    cx,
-                                )
-                                .retry(strings.common.retry, move |_, cx| {
-                                    retrier.update(cx, |consoles, cx| {
-                                        consoles.retry(&retry_id, cx)
-                                    });
-                                }),
+                        div().w_full().max_w_96().child(
+                            crate::views::scaffold::refused(
+                                format!("console-refused-{id}"),
+                                error,
+                                cx,
+                            )
+                            .retry(
+                                strings.common.retry,
+                                move |_, cx| {
+                                    retrier
+                                        .update(cx, |consoles, cx| consoles.retry(&retry_id, cx));
+                                },
                             ),
+                        ),
                     )
                     .into_any_element(),
             )

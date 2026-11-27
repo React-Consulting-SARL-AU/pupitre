@@ -4,24 +4,39 @@ import { createPublicKey, generateKeyPairSync, verify } from "node:crypto"
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { signedAppMessage } from "../../apps/desktop/scripts/release-artefacts"
 import { compatibility } from "../../packages/shared/src/compat"
-import { helloFrom } from "../release/agent"
-import { releaseKey, requireEverySystem, signArtefact } from "../release/app"
-import { appVersion } from "../release/check"
-import { argumentOf, hasFlag, required, variable } from "../release/cli"
 import {
-  enforcedSigning,
-  macSigning,
+  AGENT_RELEASE_PUBLIC_KEY,
+  signedAppMessage,
+} from "../../packages/shared/src/releases"
+import { artefactOf } from "../../packages/shared/src/releases/artefacts"
+import { helloFrom, refuseForeignKey } from "../release/agent"
+import {
+  releaseKey,
+  requireEverySystem,
+  signArtefact,
+  updateManifest,
+} from "../release/app"
+import { appVersion } from "../release/check"
+import {
+  argumentOf,
+  hasFlag,
+  releasePublicKey,
+  required,
+  variable,
+} from "../release/cli"
+import {
+  buildSettings,
+  missingSigning,
   publishable,
   signingRequired,
   systemOfHost,
-  windowsSigning,
   windowsSigningRequired,
 } from "../release/desktop"
 import { githubReleaseNotes } from "../release/github-release"
 import { ciVerdict, pullRequestTitle } from "../release/merge"
 import { nextVersion, partOf, writeAppVersion } from "../release/next"
+import { FEEDS, partOf as promotedPart } from "../release/promote"
 import { keys } from "../release/r2"
 import {
   bump,
@@ -34,7 +49,7 @@ import {
 } from "../release/resolve"
 import { parseTemplate } from "../release/secrets"
 import { tagPlan } from "../release/ship"
-import { feedNamesVersion, feedUrls, verdictOf } from "../release/verify"
+import { manifestFailures, verdictOf } from "../release/verify"
 
 describe("the command line of a step", () => {
   it("reads a flag's value, a bare flag, and refuses an empty variable", () => {
@@ -194,27 +209,101 @@ describe("the template of the release environment", () => {
   })
 })
 
+function throwawayKey(): { raw: string; publicKey: string } {
+  const pair = generateKeyPairSync("ed25519")
+  const seed = pair.privateKey
+    .export({ format: "der", type: "pkcs8" })
+    .subarray(-32)
+  const publicRaw = pair.publicKey
+    .export({ format: "der", type: "spki" })
+    .subarray(-32)
+
+  return {
+    publicKey: publicRaw.toString("base64"),
+    raw: Buffer.concat([seed, publicRaw]).toString("base64"),
+  }
+}
+
+const UPDATES = [
+  "Pupitre-3.0.0-universal.app.tar.gz",
+  "Pupitre-3.0.0-x64.exe",
+  "Pupitre-3.0.0-x64.AppImage",
+]
+
+function signedUpdates(raw: string, version = "3.0.0") {
+  const key = releaseKey(raw)
+
+  return [...UPDATES, "Pupitre-3.0.0-universal.dmg", "Pupitre-3.0.0-amd64.deb"]
+    .map(artefactOf)
+    .filter((artefact) => artefact !== null)
+    .map((artefact) => {
+      const sha256 = "ab".repeat(32)
+
+      return {
+        artefact,
+        bytes: 1000,
+        sha256,
+        signature: signArtefact(
+          key,
+          version,
+          artefact.os,
+          artefact.arch,
+          sha256
+        ),
+      }
+    })
+}
+
 describe("what a customer can download once a version is published", () => {
-  it("reads a version out of a feed and nothing near it", () => {
-    expect(feedNamesVersion("version: 0.1.0\nfiles:\n", "0.1.0")).toBe(true)
-    expect(feedNamesVersion("version: 0.1.10\n", "0.1.1")).toBe(false)
-    expect(feedNamesVersion("", "0.1.0")).toBe(false)
+  it("writes the feed from the update archives alone, with the address each is downloaded at", () => {
+    const { raw } = throwawayKey()
+    const manifest = updateManifest(
+      "3.0.0",
+      "Notes",
+      "https://dl.example/",
+      signedUpdates(raw)
+    )
+
+    expect(manifest.builds.map((build) => build.url)).toEqual(
+      UPDATES.map((file) => `https://dl.example/app/3.0.0/${file}`)
+    )
+    expect(manifest.builds.map((build) => build.format)).toEqual([
+      "tar.gz",
+      "exe",
+      "AppImage",
+    ])
   })
 
-  it("lists every file a feed sends the updater to", () => {
-    const feed = [
-      "version: 0.1.0",
-      "files:",
-      "  - url: https://dl.example/app/0.1.0/Pupitre-0.1.0-x86_64.AppImage",
-      "    sha512: abc",
-      "  - url: https://dl.example/app/0.1.0/pupitre_0.1.0_amd64.deb",
-      "path: https://dl.example/app/0.1.0/Pupitre-0.1.0-x86_64.AppImage",
-    ].join("\n")
+  it("passes a feed the key vouches for, and names what an app would refuse", () => {
+    const { raw, publicKey } = throwawayKey()
+    const manifest = updateManifest(
+      "3.0.0",
+      "Notes",
+      "https://dl.example",
+      signedUpdates(raw)
+    )
 
-    expect(feedUrls(feed)).toEqual([
-      "https://dl.example/app/0.1.0/Pupitre-0.1.0-x86_64.AppImage",
-      "https://dl.example/app/0.1.0/pupitre_0.1.0_amd64.deb",
+    expect(manifestFailures(manifest, "3.0.0", publicKey)).toEqual([])
+    expect(manifestFailures(manifest, "3.0.1", publicKey)).toEqual([
+      "it names 3.0.0, not 3.0.1",
     ])
+    expect(
+      manifestFailures(manifest, "3.0.0", throwawayKey().publicKey)
+    ).toHaveLength(3)
+    expect(
+      manifestFailures(
+        { ...manifest, builds: manifest.builds.slice(1) },
+        "3.0.0",
+        publicKey
+      )
+    ).toEqual(["it offers no update to macos"])
+  })
+
+  it("trusts the key the apps carry unless a dry run names another", () => {
+    expect(releasePublicKey({})).toBe(AGENT_RELEASE_PUBLIC_KEY)
+    expect(releasePublicKey({ PUPITRE_RELEASE_PUBLIC_KEY: "other" })).toBe(
+      "other"
+    )
   })
 
   it("accepts a file the bucket serves whole, and names what is missing or short", () => {
@@ -319,19 +408,16 @@ describe("the next version", () => {
     )
   })
 
-  it("rewrites the version line of the manifest and nothing else", () => {
+  it("rewrites the workspace's version line and no dependency's", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "pupitre-next-"))
-    const manifest = path.join(dir, "package.json")
+    const manifest = path.join(dir, "Cargo.toml")
+    const workspace = (version: string) =>
+      `[workspace]\nmembers = ["crates/*"]\n\n[workspace.package]\nversion = "${version}"\nedition = "2024"\n\n[workspace.dependencies]\ngpui-base = { version = "=0.11.0" }\n`
 
-    writeFileSync(
-      manifest,
-      '{\n  "name": "@pupitre/desktop",\n  "version": "0.1.0",\n  "private": true\n}\n'
-    )
-    writeAppVersion("0.2.0", manifest)
+    writeFileSync(manifest, workspace("2.7.0"))
+    writeAppVersion("3.0.0", manifest)
 
-    expect(readFileSync(manifest, "utf8")).toBe(
-      '{\n  "name": "@pupitre/desktop",\n  "version": "0.2.0",\n  "private": true\n}\n'
-    )
+    expect(readFileSync(manifest, "utf8")).toBe(workspace("3.0.0"))
   })
 })
 
@@ -413,24 +499,33 @@ describe("what must be true before a build", () => {
   it("reads the version the app declares", () => {
     const root = mkdtempSync(path.join(tmpdir(), "pupitre-release-"))
 
-    mkdirSync(path.join(root, "apps/desktop"), { recursive: true })
+    mkdirSync(path.join(root, "apps/desktop-rs"), { recursive: true })
     writeFileSync(
-      path.join(root, "apps/desktop/package.json"),
-      JSON.stringify({ version: "0.1.0" })
+      path.join(root, "apps/desktop-rs/Cargo.toml"),
+      '[workspace]\nresolver = "3"\n\n[workspace.package]\nversion = "3.0.0"\n'
     )
 
-    expect(appVersion(root)).toBe("0.1.0")
+    expect(appVersion(root)).toBe("3.0.0")
   })
 })
 
 describe("the agent's checks", () => {
   it("greets the agent as the app of the same release, which its floor accepts", () => {
-    for (const version of ["1.0.0", "1.4.2", "2.0.0"]) {
+    for (const version of ["1.0.0", "1.4.2", "2.0.0", "3.0.0"]) {
       const hello = JSON.parse(helloFrom(version))
 
       expect(hello.params.app_version).toBe(version)
       expect(compatibility(version, version)).toBe("ok")
     }
+  })
+
+  it("refuses to build with a private key whose public half no app trusts", () => {
+    expect(() =>
+      refuseForeignKey(AGENT_RELEASE_PUBLIC_KEY, AGENT_RELEASE_PUBLIC_KEY)
+    ).not.toThrow()
+    expect(() => refuseForeignKey("other", AGENT_RELEASE_PUBLIC_KEY)).toThrow(
+      "nothing it signs would install"
+    )
   })
 })
 
@@ -442,80 +537,45 @@ describe("the app on a system", () => {
     expect(() => systemOfHost("freebsd")).toThrow("freebsd")
   })
 
-  it("stages one system's installers, what the updater fetches beside them and its feed, nothing else", () => {
+  it("stages one system's installers and update archives, nothing else", () => {
     const files = [
-      "builder-debug.yml",
-      "Pupitre-0.1.0-arm64.dmg",
-      "Pupitre-0.1.0-arm64.dmg.blockmap",
-      "Pupitre-0.1.0-arm64.zip",
-      "Pupitre-0.1.0-arm64.zip.blockmap",
-      "latest-mac.yml",
-      "latest.yml",
-      "mac-arm64",
-      "Pupitre-0.1.0-x64.exe",
-      "Pupitre-0.1.0-x64.AppImage",
-      "latest-linux.yml",
+      "Pupitre.app",
+      "Pupitre-3.0.0-universal.dmg",
+      "Pupitre-3.0.0-universal.app.tar.gz",
+      "notarize.zip",
+      "Pupitre-3.0.0-x64.exe",
+      "Pupitre-3.0.0-x64.AppImage",
+      "Pupitre-3.0.0-amd64.deb",
+      "Pupitre.AppDir",
     ]
 
     expect(publishable("macos", files)).toEqual([
-      "Pupitre-0.1.0-arm64.dmg",
-      "Pupitre-0.1.0-arm64.dmg.blockmap",
-      "Pupitre-0.1.0-arm64.zip",
-      "Pupitre-0.1.0-arm64.zip.blockmap",
-      "latest-mac.yml",
+      "Pupitre-3.0.0-universal.app.tar.gz",
+      "Pupitre-3.0.0-universal.dmg",
     ])
-    expect(publishable("windows", files)).toEqual([
-      "Pupitre-0.1.0-x64.exe",
-      "latest.yml",
-    ])
+    expect(publishable("windows", files)).toEqual(["Pupitre-3.0.0-x64.exe"])
     expect(publishable("linux", files)).toEqual([
-      "Pupitre-0.1.0-x64.AppImage",
-      "latest-linux.yml",
+      "Pupitre-3.0.0-amd64.deb",
+      "Pupitre-3.0.0-x64.AppImage",
     ])
   })
 
-  it("signs on macOS with the certificate given, or the keychain's, and notarizes with the App Store Connect key", () => {
-    const written: string[] = []
-    const keyFile = (content: string) => {
-      written.push(content)
-
-      return "/tmp/key.p8"
-    }
-    const notarizing = {
-      APPLE_API_ISSUER: "issuer",
-      APPLE_API_KEY_CONTENT: "cGVt",
-      APPLE_API_KEY_ID: "KEYID12345",
-    }
-    const notarized = {
-      APPLE_API_ISSUER: "issuer",
-      APPLE_API_KEY: "/tmp/key.p8",
-      APPLE_API_KEY_ID: "KEYID12345",
-      DEBUG: "electron-notarize*",
-    }
-
-    expect(macSigning(notarizing, keyFile, false)).toEqual(notarized)
-    expect(written).toEqual(["cGVt"])
-
+  it("builds the app for the channel, the bucket and the key the release names", () => {
     expect(
-      macSigning(
-        {
-          ...notarizing,
-          APPLE_CERTIFICATE: "cDEy",
-          APPLE_CERTIFICATE_PASSWORD: "secret",
-        },
-        keyFile,
-        false
-      )
-    ).toEqual({ ...notarized, CSC_KEY_PASSWORD: "secret", CSC_LINK: "cDEy" })
-
-    expect(
-      macSigning({ ...notarizing, APPLE_API_ISSUER: "" }, keyFile, false)
-    ).toEqual({ CSC_IDENTITY_AUTO_DISCOVERY: "false" })
-    expect(written).toHaveLength(2)
+      buildSettings({
+        PUPITRE_DOWNLOADS_URL: "https://dl.example",
+        PUPITRE_RELEASE_CHANNEL: "stable",
+        PUPITRE_RELEASE_VERSION: "3.0.0",
+      })
+    ).toMatchObject({
+      PUPITRE_DOWNLOADS_URL: "https://dl.example",
+      PUPITRE_RELEASE_PUBLIC_KEY: AGENT_RELEASE_PUBLIC_KEY,
+      PUPITRE_RELEASE_VERSION: "3.0.0",
+      PUPITRE_UPDATE_CHANNEL: "stable",
+    })
   })
 
   it("refuses to build a stable macOS app without the certificate and the notarization key", () => {
-    const keyFile = () => "/tmp/key.p8"
     const complete = {
       APPLE_API_ISSUER: "issuer",
       APPLE_API_KEY_CONTENT: "cGVt",
@@ -524,68 +584,38 @@ describe("the app on a system", () => {
       APPLE_CERTIFICATE_PASSWORD: "secret",
     }
 
-    expect(macSigning(complete, keyFile, true)).toMatchObject({
-      APPLE_API_KEY: "/tmp/key.p8",
-      CSC_LINK: "cDEy",
-    })
-    expect(() =>
-      macSigning({ ...complete, APPLE_CERTIFICATE: "" }, keyFile, true)
-    ).toThrow("APPLE_CERTIFICATE")
-    expect(() => macSigning({}, keyFile, true)).toThrow("APPLE_API_KEY_CONTENT")
-  })
-
-  it("passes the Azure names and the publisher to electron-builder, or none", () => {
-    const names = {
-      AZURE_SIGNING_ACCOUNT: "acct",
-      AZURE_SIGNING_ENDPOINT: "https://weu.codesigning.azure.net",
-      AZURE_SIGNING_PROFILE: "profile",
-    }
-
-    expect(windowsSigning(names, false)).toEqual([
-      "-c.win.azureSignOptions.endpoint=https://weu.codesigning.azure.net",
-      "-c.win.azureSignOptions.codeSigningAccountName=acct",
-      "-c.win.azureSignOptions.certificateProfileName=profile",
-    ])
+    expect(missingSigning("macos", "stable", complete)).toEqual([])
     expect(
-      windowsSigning(
-        { ...names, AZURE_SIGNING_PUBLISHER: "Jordan Monier" },
-        false
-      )
-    ).toContain("-c.win.azureSignOptions.publisherName=Jordan Monier")
-    expect(windowsSigning({ AZURE_SIGNING_ACCOUNT: "acct" }, false)).toEqual([])
+      missingSigning("macos", "stable", { ...complete, APPLE_CERTIFICATE: "" })
+    ).toEqual(["APPLE_CERTIFICATE"])
+    expect(missingSigning("macos", "beta", {})).toEqual([])
   })
 
-  it("refuses to build a stable Windows app that electron-updater could not check", () => {
+  it("refuses to build a stable Windows app without the Trusted Signing names", () => {
     const complete = {
       AZURE_CLIENT_ID: "client",
       AZURE_CLIENT_SECRET: "secret",
       AZURE_SIGNING_ACCOUNT: "acct",
       AZURE_SIGNING_ENDPOINT: "https://weu.codesigning.azure.net",
       AZURE_SIGNING_PROFILE: "profile",
-      AZURE_SIGNING_PUBLISHER: "Jordan Monier",
       AZURE_TENANT_ID: "tenant",
     }
 
-    expect(windowsSigning(complete, true)).toContain(
-      "-c.win.azureSignOptions.publisherName=Jordan Monier"
+    expect(missingSigning("windows", "stable", complete)).toEqual([])
+    expect(missingSigning("windows", "stable", {})).toContain(
+      "AZURE_SIGNING_ENDPOINT"
     )
-    expect(() =>
-      windowsSigning({ ...complete, AZURE_SIGNING_PUBLISHER: "" }, true)
-    ).toThrow("AZURE_SIGNING_PUBLISHER")
-    expect(() => windowsSigning({}, true)).toThrow("AZURE_SIGNING_ENDPOINT")
+    expect(
+      missingSigning("windows", "stable", {
+        PUPITRE_ALLOW_UNSIGNED_WINDOWS: "1",
+      })
+    ).toEqual([])
+    expect(missingSigning("linux", "stable", {})).toEqual([])
   })
 
-  it("holds the stable channel alone to a signed build, which electron-builder must not skip", () => {
+  it("holds the stable channel alone to a signed build", () => {
     expect(signingRequired("stable")).toBe(true)
     expect(signingRequired("beta")).toBe(false)
-    expect(enforcedSigning("macos", true)).toEqual([
-      "-c.mac.forceCodeSigning=true",
-    ])
-    expect(enforcedSigning("windows", true)).toEqual([
-      "-c.win.forceCodeSigning=true",
-    ])
-    expect(enforcedSigning("linux", true)).toEqual([])
-    expect(enforcedSigning("macos", false)).toEqual([])
   })
 
   it("lets a stable Windows build go out unsigned only when the release says so", () => {
@@ -604,28 +634,25 @@ describe("the app on a system", () => {
 
 describe("the release key over an installer", () => {
   it("signs what the app verifies, with the raw Ed25519 key the chain holds", () => {
-    const pair = generateKeyPairSync("ed25519")
-    const seed = pair.privateKey
-      .export({ format: "der", type: "pkcs8" })
-      .subarray(-32)
-    const publicRaw = pair.publicKey
-      .export({ format: "der", type: "spki" })
-      .subarray(-32)
-    const raw = Buffer.concat([seed, publicRaw]).toString("base64")
-    const key = releaseKey(raw)
+    const key = releaseKey(throwawayKey().raw)
     const signature = signArtefact(
       key,
-      "0.1.0",
+      "3.0.0",
       "macos",
-      "arm64",
+      "universal",
       "ab".repeat(32)
     )
-    const message = signedAppMessage("0.1.0", "macos", "arm64", "ab".repeat(32))
+    const message = signedAppMessage(
+      "3.0.0",
+      "macos",
+      "universal",
+      "ab".repeat(32)
+    )
 
     expect(
       verify(
         null,
-        message,
+        Buffer.from(message),
         createPublicKey(key),
         Buffer.from(signature, "base64")
       )
@@ -642,22 +669,39 @@ describe("where a version lives in the buckets", () => {
 })
 
 describe("the app handed over by the build jobs", () => {
-  it("publishes only once every system left its feed", () => {
+  it("publishes only once every system left what its installed apps update from", () => {
     const staged = [
-      "Pupitre-0.1.0-arm64.dmg",
-      "latest-mac.yml",
-      "Pupitre-Setup-0.1.0-x64.exe",
-      "latest.yml",
-      "Pupitre-0.1.0-x86_64.AppImage",
-      "latest-linux.yml",
+      "Pupitre-3.0.0-universal.dmg",
+      "Pupitre-3.0.0-universal.app.tar.gz",
+      "Pupitre-3.0.0-x64.exe",
+      "Pupitre-3.0.0-x64.AppImage",
+      "Pupitre-3.0.0-amd64.deb",
     ]
 
-    expect(() => requireEverySystem(staged, "0.1.0")).not.toThrow()
+    expect(() => requireEverySystem(staged, "3.0.0")).not.toThrow()
     expect(() =>
       requireEverySystem(
-        staged.filter((file) => file !== "latest-linux.yml"),
-        "0.1.0"
+        staged.filter((file) => !file.endsWith(".app.tar.gz")),
+        "3.0.0"
       )
-    ).toThrow("latest-linux.yml")
+    ).toThrow("macos")
+  })
+})
+
+describe("a rollback", () => {
+  it("rolls back the agent, the app, or both", () => {
+    expect(promotedPart([])).toBe("both")
+    expect(promotedPart(["--only=agent"])).toBe("agent")
+    expect(promotedPart(["--only=app"])).toBe("app")
+    expect(() => promotedPart(["--only=site"])).toThrow("--only=site")
+  })
+
+  it("points each kind of installed app at its own feed", () => {
+    expect(FEEDS).toEqual([
+      "release.json",
+      "latest.yml",
+      "latest-mac.yml",
+      "latest-linux.yml",
+    ])
   })
 })

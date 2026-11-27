@@ -4,95 +4,27 @@ use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
-use serde_json::Value;
+use platform::ServerGrant;
 use ui::tokens::RADIUS_SM;
 use ui::{
-    ActiveTheme, Button, ButtonSize, ButtonVariant, CopyField, Dialog, Fact, FactList, IconButton,
-    IconName, Panel, StatusDot, StatusShape, Tone, TypeExt, with_tooltip,
+    ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, CopyField, Dialog, Fact,
+    FactList, IconButton, IconName, Panel, StatusDot, StatusShape, Tone, with_tooltip,
 };
 
 use super::panel::ServersPanel;
+use super::sudo_fact::sudo_fact;
 use crate::i18n::{Strings, fill, t};
+use crate::views::fleet::{Fleet, Removal, grant_detail, grant_open};
+use crate::views::scaffold::account_said;
 
-/// The platform's word for a granted server, as the file keeps it: the platform owns its shape.
-pub(super) struct Grant {
-    status: String,
-    listed: bool,
-    key_ready: bool,
-    adopted: bool,
-    organization: Option<String>,
-}
-
-impl Grant {
-    pub(super) fn of(server: &Server) -> Option<Self> {
-        let grant = server.grant.as_ref()?;
-        let flag = |key: &str| grant.get(key).and_then(Value::as_bool).unwrap_or(false);
-
-        Some(Self {
-            status: grant
-                .get("status")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned(),
-            listed: flag("listed"),
-            key_ready: flag("keyReady"),
-            adopted: flag("adopted"),
-            organization: grant
-                .get("organization")
-                .and_then(|organization| organization.get("name"))
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-        })
-    }
-
-    /// A suspended server is not gone: a licence comes back, and the entry has to survive the wait.
-    fn gone(&self) -> bool {
-        !self.listed || self.status == "revoked"
-    }
-
-    fn withdrawn(&self) -> bool {
-        self.gone() || self.status == "suspended"
-    }
-
-    fn pending(&self) -> bool {
-        !self.withdrawn() && (!self.key_ready || self.status == "enrolling")
-    }
-
-    fn look(&self, strings: &Strings) -> (StatusShape, Tone, &'static str) {
-        let words = &strings.fleet;
-
-        if self.withdrawn() {
-            (StatusShape::Struck, Tone::Danger, words.row_withdrawn)
-        } else if self.pending() {
-            (StatusShape::Breathing, Tone::Warn, words.row_pending)
-        } else {
-            (StatusShape::Filled, Tone::Ok, words.row_granted)
-        }
-    }
-
-    fn status_label(&self, strings: &Strings) -> String {
-        let words = &strings.fleet;
-
-        match self.status.as_str() {
-            "active" => words.status_active,
-            "enrolling" => words.status_enrolling,
-            "grace" => words.status_grace,
-            "revoked" => words.status_revoked,
-            "suspended" => words.status_suspended,
-            other => other,
-        }
-        .to_owned()
-    }
-}
-
-fn live_grant(server: &Server) -> Option<Grant> {
-    Grant::of(server).filter(|grant| !grant.gone())
+fn live_grant(server: &Server) -> Option<ServerGrant> {
+    ServerGrant::read(server).filter(|grant| !grant.gone())
 }
 
 pub fn config_label(server: &Server, strings: &Strings) -> &'static str {
     let words = &strings.servers;
 
-    if Grant::of(server).is_some_and(|grant| grant.adopted) {
+    if ServerGrant::read(server).is_some_and(|grant| grant.adopted) {
         words.row_config_granted
     } else if server.origin == Origin::App {
         words.row_config_app
@@ -199,7 +131,7 @@ impl ServersPanel {
         };
 
         let key_button = (server.origin == Origin::App
-            && !Grant::of(server).is_some_and(|grant| grant.adopted))
+            && !ServerGrant::read(server).is_some_and(|grant| grant.adopted))
         .then(|| {
             let panel = panel.clone();
             let id = id.clone();
@@ -266,91 +198,20 @@ impl ServersPanel {
                     .unwrap_or_else(|| words.row_not_pinned.to_owned()),
             ));
 
-        if let Some(grant) = live_grant(server) {
-            let (shape, tone, label) = grant.look(strings);
+        let grant = live_grant(server);
 
-            facts = facts.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(ui::Label::new(strings.fleet.row_platform_state))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .font_data()
-                            .text_small()
-                            .text_color(colors.ink_2)
-                            .child(StatusDot::new(shape, tone).size(9.))
-                            .child(format!("{label} · {}", grant.status_label(strings))),
-                    ),
-            );
-
-            if let Some(organization) = grant.organization {
-                facts = facts.child(Fact::new(strings.fleet.row_organization, organization));
-            }
+        if let Some(grant) = &grant {
+            facts = facts.children(grant_detail(grant, cx));
         }
 
-        let (question, remove_label) = confirm_words(server, strings);
-        let dialog = {
-            let cancel = panel.clone();
-            let close = panel.clone();
-            let confirm = panel.clone();
-            let id = id.clone();
+        if server.origin == Origin::App {
+            facts = facts.wide(sudo_fact(&server.id, window, cx));
+        }
 
-            Dialog::new(
-                format!("servers-confirm-{id}"),
-                fill(words.row_confirm_question, &[("name", &server.name)]),
-                confirming,
-            )
-            .on_close(move |_, cx| {
-                close
-                    .update(cx, |panel, cx| {
-                        panel.confirming = None;
-                        cx.notify();
-                    })
-                    .ok();
-            })
-            .action(
-                Button::new(
-                    format!("servers-confirm-{id}-cancel"),
-                    strings.common.cancel,
-                )
-                .variant(ButtonVariant::Discreet)
-                .size(ButtonSize::Sm)
-                .on_click(move |_, _, cx| {
-                    cancel
-                        .update(cx, |panel, cx| {
-                            panel.confirming = None;
-                            cx.notify();
-                        })
-                        .ok();
-                }),
-            )
-            .action(
-                Button::new(format!("servers-confirm-{id}-remove"), remove_label)
-                    .icon(IconName::Trash2)
-                    .variant(ButtonVariant::Destructive)
-                    .size(ButtonSize::Sm)
-                    .on_click(move |_, _, cx| {
-                        confirm
-                            .update(cx, |panel, cx| {
-                                panel.confirming = None;
-                                panel.area.update(cx, |area, cx| area.remove(&id, cx));
-                            })
-                            .ok();
-                    }),
-            )
-            .child(
-                div()
-                    .text_color(colors.ink_2)
-                    .line_height(gpui::relative(1.625))
-                    .child(question),
-            )
-        };
-
+        let opening = grant
+            .as_ref()
+            .and_then(|grant| grant_open(&server.id, grant, cx));
+        let dialog = self.confirm_dialog(server, grant.is_some(), confirming, cx);
         let entry = crate::views::onboarding::entry(&server.id, cx);
 
         Panel::new()
@@ -375,6 +236,7 @@ impl ServersPanel {
                     .child(remove_button),
             )
             .child(div().mt_4().pl(px(28.)).child(facts))
+            .children(opening)
             .children(editing.map(|edit| div().mt(px(20.)).child(edit)))
             .children(revealed.map(|key| {
                 div().mt(px(20.)).pl(px(28.)).child(CopyField::new(
@@ -388,5 +250,119 @@ impl ServersPanel {
             .children(entry)
             .child(dialog)
             .into_any_element()
+    }
+
+    /// A granted server is only hidden here; "delete everywhere" erases it on the platform first.
+    fn confirm_dialog(
+        &self,
+        server: &Server,
+        granted: bool,
+        confirming: bool,
+        cx: &mut Context<Self>,
+    ) -> Dialog {
+        let strings = t(cx);
+        let words = &strings.servers;
+        let colors = cx.theme().colors;
+        let panel = cx.entity().downgrade();
+        let fleet = Fleet::get(cx);
+        let id = server.id.clone();
+        let (question, remove_label) = confirm_words(server, strings);
+        let removal = fleet.read(cx).removal.clone();
+        let forgetting = removal == Removal::Working(id.clone());
+        let refusal = match &removal {
+            Removal::Refused { server_id, error } if *server_id == id => {
+                Some(account_said(strings, error))
+            }
+            _ => None,
+        };
+
+        let close = {
+            let panel = panel.clone();
+            let fleet = fleet.clone();
+
+            move |cx: &mut gpui::App| {
+                if forgetting {
+                    return;
+                }
+
+                fleet.update(cx, |fleet, cx| fleet.forget_removal(cx));
+                panel
+                    .update(cx, |panel, cx| {
+                        panel.confirming = None;
+                        cx.notify();
+                    })
+                    .ok();
+            }
+        };
+        let cancel = close.clone();
+        let remove = {
+            let panel = panel.clone();
+            let id = id.clone();
+
+            move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
+                panel
+                    .update(cx, |panel, cx| {
+                        panel.confirming = None;
+                        panel.area.update(cx, |area, cx| area.remove(&id, cx));
+                    })
+                    .ok();
+            }
+        };
+
+        let mut dialog = Dialog::new(
+            format!("servers-confirm-{id}"),
+            fill(words.row_confirm_question, &[("name", &server.name)]),
+            confirming,
+        )
+        .on_close(move |_, cx| close(cx))
+        .action(
+            Button::new(
+                format!("servers-confirm-{id}-cancel"),
+                strings.common.cancel,
+            )
+            .variant(ButtonVariant::Discreet)
+            .size(ButtonSize::Sm)
+            .disabled(forgetting)
+            .on_click(move |_, _, cx| cancel(cx)),
+        );
+
+        if granted {
+            let forget = id.clone();
+
+            dialog = dialog.action(
+                Button::new(
+                    format!("servers-confirm-{id}-forget"),
+                    words.row_confirm_forget,
+                )
+                .icon(IconName::Trash2)
+                .variant(ButtonVariant::Destructive)
+                .size(ButtonSize::Sm)
+                .loading(forgetting)
+                .on_click(move |_, _, cx| {
+                    fleet.update(cx, |fleet, cx| fleet.forget(&forget, cx));
+                }),
+            );
+        }
+
+        dialog
+            .action(
+                Button::new(format!("servers-confirm-{id}-remove"), remove_label)
+                    .icon(IconName::Trash2)
+                    .variant(ButtonVariant::Destructive)
+                    .size(ButtonSize::Sm)
+                    .disabled(forgetting)
+                    .on_click(remove),
+            )
+            .child(
+                div()
+                    .text_color(colors.ink_2)
+                    .line_height(gpui::relative(1.625))
+                    .child(question),
+            )
+            .children(refusal.map(|(message, fix)| {
+                div()
+                    .mt_3()
+                    .child(Callout::new(CalloutTone::Danger, message).fix(fix))
+            }))
     }
 }

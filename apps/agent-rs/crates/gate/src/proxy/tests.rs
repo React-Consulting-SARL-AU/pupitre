@@ -393,3 +393,68 @@ fn a_query_go_cannot_parse_is_reencoded_without_the_bad_pairs() {
     assert_eq!(clean_query("a=%4"), "");
     assert_eq!(clean_query(&"a=1&".repeat(10000)), "", "past Go's cap nothing survives");
 }
+
+#[test]
+fn the_origin_hears_the_name_routed_on_never_a_forwarded_host_the_client_chose() {
+    let (upstream, heard) = origin(one(b"HTTP/1.1 204 No Content\r\n\r\n"));
+
+    answered(&mut request("GET", "/", &[("X-Forwarded-Host", "evil.test"), ("Connection", "X-Forwarded-Host")], "", 1), &upstream);
+    let request = heard.recv().unwrap();
+
+    assert!(request.contains("X-Forwarded-Host: shop.example.dev\r\n") && !request.contains("evil"), "{request}");
+}
+
+/// Each answer is one Go's transport refuses: relayed, it would hand the front proxy a framing of the origin's choosing.
+#[test]
+fn an_answer_framed_as_go_refuses_is_never_relayed() {
+    for answer in [
+        &b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 7\r\n\r\nhelloXY"[..],
+        b"HTTP/1.1 200 OK\r\nContent-Length: +5\r\n\r\nhello",
+        b"HTTP/1.1 200 OK\r\nContent-Length: 18446744073709551615\r\n\r\nhello",
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n",
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n",
+        b"HTTP/1.1 204 No Content\r\nContent-Length: x\r\n\r\n",
+    ] {
+        let (upstream, _heard) = origin(one(answer));
+
+        let text = answered(&mut request("GET", "/", &[("Accept-Encoding", "identity")], "", 1), &upstream);
+
+        assert!(text.starts_with("HTTP/1.1 502 Bad Gateway\r\n"), "{}\n{text}", String::from_utf8_lossy(answer));
+    }
+}
+
+#[test]
+fn a_chunk_go_refuses_from_the_origin_cuts_the_answer() {
+    let (upstream, _heard) = origin(one(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+5\r\nhello\r\n0\r\n\r\n"));
+
+    let mut out = Vec::new();
+    let error =
+        forward(&mut request("GET", "/", &[], "", 1), &upstream, Headers::default(), &mut out, &Transport::default(), &Hangup::new(None));
+
+    assert!(error.is_err(), "the answer broke off once begun: {}", String::from_utf8_lossy(&out));
+    assert!(!String::from_utf8_lossy(&out).contains("hello"));
+}
+
+#[test]
+fn an_old_origin_answer_is_framed_by_its_length_not_its_encoding() {
+    let (upstream, _heard) = origin(one(b"HTTP/1.0 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\nabc"));
+
+    let text = answered(&mut request("GET", "/", &[("Accept-Encoding", "identity")], "", 1), &upstream);
+
+    assert!(text.contains("Content-Length: 3\r\n") && text.ends_with("\r\n\r\nabc"), "{text}");
+}
+
+#[test]
+fn a_body_whose_framing_breaks_ends_the_connection_and_says_so() {
+    let (upstream, _heard) = origin(one(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"));
+    let body = Body::new(Box::new(Cursor::new(b"0x3\r\nabc\r\n0\r\n\r\n".to_vec())), Framing::Chunked);
+    let mut r = with_body("POST", "/", &[], body, 1);
+
+    let mut out = Vec::new();
+    let forwarded = through(&mut r, &upstream, &mut out, &Transport::default());
+    let text = String::from_utf8(out).unwrap();
+
+    assert!(matches!(forwarded, Forwarded::Answered { reusable: false }), "{text}");
+    assert!(r.body.broken() && !r.body.drain(1 << 20), "what follows the break is never read as a request");
+    assert!(text.starts_with("HTTP/1.1 502 Bad Gateway\r\n") && text.contains("Connection: close\r\n"), "{text}");
+}

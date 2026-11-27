@@ -1,3 +1,6 @@
+use std::io::{self, Read};
+use std::time::{Duration, Instant};
+
 use super::form_values;
 
 fn first(values: &[(String, String)], name: &str) -> String {
@@ -59,4 +62,27 @@ fn a_file_part_is_counted_never_kept() {
 
     let values = form_values("multipart/form-data; boundary=B", &mut body.as_bytes()).unwrap();
     assert_eq!(values, vec![("key".to_string(), "k".to_string())]);
+}
+
+/// The login form is read before any key is checked: a line without end must fail at Go's 4 KB, not fill the memory.
+#[test]
+fn a_line_without_end_is_refused_at_go_s_buffer() {
+    let mut endless = io::repeat(b'a').take(64 << 20);
+    let started = Instant::now();
+
+    assert_eq!(form_values("multipart/form-data; boundary=B", &mut endless), None);
+    assert!(endless.limit() > (60 << 20), "read {} bytes before giving up", (64 << 20) - endless.limit());
+    assert!(started.elapsed() < Duration::from_secs(1));
+
+    let long = format!("--B\r\nContent-Disposition: form-data; name=\"key\"\r\nX-Long: {}\r\n\r\nk\r\n--B--\r\n", "a".repeat(5000));
+    assert_eq!(
+        form_values("multipart/form-data; boundary=B", &mut long.as_bytes()),
+        Some(vec![("key".into(), "k".into())]),
+        "textproto reads long header lines"
+    );
+
+    let mut endless = io::Cursor::new(b"--B\r\nX-Endless: ".to_vec()).chain(io::repeat(b'a').take(1 << 30));
+    let started = Instant::now();
+    assert_eq!(form_values("multipart/form-data; boundary=B", &mut endless), None);
+    assert!(started.elapsed() < Duration::from_secs(5), "a header line is scanned once, not on every read");
 }

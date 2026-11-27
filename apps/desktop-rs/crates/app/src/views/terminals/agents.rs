@@ -3,7 +3,8 @@ use terminal::run::TabKind;
 use ui::{Button, EmptyState, IconName, Section, ServiceLogo, TileButton};
 
 use crate::i18n::t;
-use crate::stores::navigation::{Navigation, View};
+use crate::stores::navigation::{Navigation, ProjectTab, View};
+use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
 use crate::views::terminals::store::{Row, Terminals, kind_word};
 use crate::views::terminals::tabs::{module_of, tabs};
@@ -116,6 +117,29 @@ fn picker(
             ),
         )
         .into_any_element()
+}
+
+/// Electron's `new-agent` menu command (⌘⇧T): the first agent installed, opened in the project on screen or the server.
+pub fn open_first_agent(cx: &mut App) {
+    let Some(server) = Servers::get(cx).read(cx).active().map(str::to_owned) else {
+        return;
+    };
+    let Some(kind) = installed(&server, cx).first().map(|agent| agent.kind) else {
+        return;
+    };
+    let navigation = Navigation::get(cx);
+    let held = navigation.read(cx);
+    let project = (held.view() == View::Project)
+        .then(|| held.selection().map(str::to_owned))
+        .flatten();
+
+    Terminals::get(cx).update(cx, |store, cx| {
+        store.open(project.clone(), kind, None, cx);
+    });
+    navigation.update(cx, |navigation, cx| match &project {
+        Some(project) => navigation.set_project_tab(project, ProjectTab::Agents, cx),
+        None => navigation.go_to(View::Terminals, cx),
+    });
 }
 
 /// A project's Agents tab: the agents installed on the server to start, then their sessions as tabs.

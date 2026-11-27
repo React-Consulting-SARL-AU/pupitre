@@ -16,9 +16,9 @@ case "$(uname -m)" in
   *) echo "unsupported machine $(uname -m)" >&2; exit 1 ;;
 esac
 
-cargo build --manifest-path "$workspace/Cargo.toml" --release --bin pupitre
+cargo build --manifest-path "$workspace/Cargo.toml" --release --locked --bin pupitre
 
-binary="$workspace/target/release/pupitre"
+binary="${CARGO_TARGET_DIR:-$workspace/target}/release/pupitre"
 icon="$workspace/../desktop/build/icon.png"
 desktop_entry="$(sed "s/@URL_SCHEME@/$url_scheme/" "$here/pupitre.desktop")"
 

@@ -9,6 +9,9 @@ mod shared {
 /// The address the refusals name, `LEGAL_CONTACTS.support` in `packages/shared`.
 pub use shared::SUPPORT_CONTACT;
 
+/// `PUPITRE_ORIGINS.site`: the public docs and the legal pages.
+pub use shared::ORIGIN_SITE as SITE_ORIGIN;
+
 /// The addresses `packages/shared` names; given by configuration, never written in this crate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Origins {

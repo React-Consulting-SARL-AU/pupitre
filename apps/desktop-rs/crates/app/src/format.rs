@@ -1,5 +1,7 @@
 use std::time::{Duration, SystemTime};
 
+use chrono::{Datelike, Timelike};
+
 use crate::i18n::{Locale, fill};
 
 const MB_PER_GB: f64 = 1024.;
@@ -105,9 +107,104 @@ pub fn clock(locale: Locale, stamp: &str) -> String {
     }
 }
 
+const BYTES_PER_KB: f64 = 1024.;
+
+/// Electron's `weight`: bytes, kilobytes, then megabytes and gigabytes with one or two decimals.
+pub fn weight(locale: Locale, bytes: u64) -> String {
+    let units = &locale.strings().format;
+    let kb = bytes as f64 / BYTES_PER_KB;
+    let mb = kb / BYTES_PER_KB;
+
+    if kb < 1. {
+        format!("{bytes} {}", units.unit_byte)
+    } else if kb < BYTES_PER_KB {
+        format!("{} {}", kb.round(), units.unit_kb)
+    } else if mb < BYTES_PER_KB {
+        format!("{} {}", decimal(locale, mb, 1), units.unit_mb)
+    } else {
+        format!(
+            "{} {}",
+            decimal(locale, mb / BYTES_PER_KB, 2),
+            units.unit_gb
+        )
+    }
+}
+
+pub fn rate(locale: Locale, bytes_per_second: u64) -> String {
+    format!(
+        "{}/{}",
+        weight(locale, bytes_per_second),
+        locale.strings().format.unit_second
+    )
+}
+
+fn local(stamp: &str) -> Option<chrono::DateTime<chrono::Local>> {
+    chrono::DateTime::parse_from_rfc3339(stamp)
+        .ok()
+        .map(|moment| moment.with_timezone(&chrono::Local))
+}
+
+/// Electron's `dated`: a medium date and a short time, in the reader's zone.
+pub fn dated(locale: Locale, stamp: &str) -> String {
+    let Some(local) = local(stamp) else {
+        return stamp.to_owned();
+    };
+    let month = locale.strings().format.months_short[local.month0() as usize];
+
+    match locale {
+        Locale::En => {
+            let (afternoon, hour) = local.hour12();
+
+            format!(
+                "{month} {}, {}, {hour}:{:02} {}",
+                local.day(),
+                local.year(),
+                local.minute(),
+                if afternoon { "PM" } else { "AM" }
+            )
+        }
+        Locale::Fr => format!(
+            "{} {month} {}, {:02}:{:02}",
+            local.day(),
+            local.year(),
+            local.hour(),
+            local.minute()
+        ),
+    }
+}
+
+/// A long date without the time: the day a licence or a key ends.
+pub fn day(locale: Locale, stamp: &str) -> String {
+    let Some(local) = local(stamp) else {
+        return stamp.to_owned();
+    };
+    let month = locale.strings().format.months_long[local.month0() as usize];
+
+    match locale {
+        Locale::En => format!("{month} {}, {}", local.day(), local.year()),
+        Locale::Fr => format!("{} {month} {}", local.day(), local.year()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_weight_takes_the_largest_fitting_unit_and_a_rate_reads_per_second() {
+        assert_eq!(weight(Locale::En, 512), "512 B");
+        assert_eq!(weight(Locale::Fr, 2048), "2 Ko");
+        assert_eq!(weight(Locale::En, 5 * 1024 * 1024 + 300_000), "5.3 MB");
+        assert_eq!(weight(Locale::Fr, 3 * 1024 * 1024 * 1024), "3,00 Go");
+        assert_eq!(rate(Locale::En, 2048), "2 KB/s");
+    }
+
+    #[test]
+    fn a_day_reads_long_in_each_language() {
+        assert_eq!(day(Locale::En, "2026-11-27T12:00:00Z"), "November 27, 2026");
+        assert_eq!(day(Locale::Fr, "2026-11-27T12:00:00Z"), "27 novembre 2026");
+        assert!(dated(Locale::Fr, "2026-11-27T12:00:00Z").starts_with("27 nov. 2026, "));
+    }
 
     #[test]
     fn memory_reads_in_megabytes_then_gigabytes() {

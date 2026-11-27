@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use agent_client::probe::{PROBE_TIMEOUT, ProbeFailure, run_shell_probe};
 use agent_client::{AgentClient, Call, CallError, Refusal};
@@ -17,13 +17,18 @@ use serde_json::{Value, json};
 
 use super::delivery::{Delivery, SendPhase, courier, provide};
 use super::demo::DemoMachines;
-use super::harden::{HARDEN_USER, HardenDeps, HardenOutcome, HardenUpdate, run_harden};
+use super::harden::{HARDEN_USER, HardenDeps, HardenOutcome, HardenUpdate, run_securing};
 use super::machine::{CLOSED, Effect, Event, MachineState, Step, can_go_back, transition};
+use super::restore::restores;
 use crate::memory::{recall, remember};
+use crate::runtime::sudo::{Secured, SudoRefused, secure};
 use crate::runtime::{Runtime, Source};
+use crate::stores::account::AccountArea;
 use crate::stores::load::Load;
 use crate::views::catalog::selection::{Values, restored};
 use crate::views::catalog::store::Catalog;
+use crate::views::fleet::Fleet;
+use crate::views::install::progress::{StepEntry, step_of, with_step};
 use crate::views::install::store::{Install, InstallState};
 use crate::views::servers::{ListChanged, ServersArea};
 
@@ -61,6 +66,10 @@ pub enum Inspection {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Hardening {
     Idle,
+    /// Sent, but waiting behind a longer command on the same channel.
+    Queued {
+        server_id: String,
+    },
     Running {
         server_id: String,
     },
@@ -87,6 +96,7 @@ pub struct Onboarding {
     /// Outlives the screen: later screens weigh services against each machine's last report.
     pub probes: HashMap<String, ProbeResult>,
     pub hardening: Hardening,
+    pub harden_steps: Vec<StepEntry>,
     pub delivery: Delivery,
     probing: Option<(String, Shared<Task<()>>)>,
     harden_task: Option<Task<()>>,
@@ -136,6 +146,7 @@ impl Onboarding {
         });
         let install = Install::get(cx);
         let catalog = Catalog::get(cx);
+        let account = AccountArea::get(cx);
         let onboarding = cx.new(|cx| {
             cx.subscribe(&area, |onboarding: &mut Self, area, _: &ListChanged, cx| {
                 onboarding.list_changed(&area, cx);
@@ -154,6 +165,26 @@ impl Onboarding {
                 onboarding.note_draft(cx);
             })
             .detach();
+            // While the platform does not confirm the usage right, every step holds where it is.
+            cx.observe(&account, |onboarding: &mut Self, account, cx| {
+                let held = account
+                    .read(cx)
+                    .state
+                    .as_ref()
+                    .is_some_and(|state| state.refusal.is_some());
+
+                if held != onboarding.machine.frozen {
+                    onboarding.send(
+                        if held {
+                            Event::UsageLost
+                        } else {
+                            Event::UsageBack
+                        },
+                        cx,
+                    );
+                }
+            })
+            .detach();
 
             Self {
                 machine: CLOSED,
@@ -161,6 +192,7 @@ impl Onboarding {
                 inspection: Inspection::Idle,
                 probes: HashMap::new(),
                 hardening: Hardening::Idle,
+                harden_steps: Vec::new(),
                 delivery: Delivery::Idle,
                 probing: None,
                 harden_task: None,
@@ -343,7 +375,9 @@ impl Onboarding {
             onboarding.recovering = false;
 
             if catalog.read(cx).view().is_some() {
-                catalog.update(cx, |catalog, cx| catalog.restore(&selected, values.clone(), cx));
+                catalog.update(cx, |catalog, cx| {
+                    catalog.restore(&selected, values.clone(), cx)
+                });
 
                 if onboarding.machine.step == Some(Step::Install) {
                     onboarding.settle(&selected, &installed, cx);
@@ -513,14 +547,15 @@ impl Onboarding {
             }
             Effect::SendAgent { .. } => self.send_agent(cx),
             Effect::StartInstall { server_id, modules } => start_install(&server_id, modules, cx),
-            Effect::ReloadReport { server_id } => {
-                Install::get(cx).update(cx, |install, cx| install.follow(&server_id, cx));
+            Effect::ListBackups => self.list_backups(cx),
+            Effect::AbortRestore { server_id } => {
+                if let Some(restores) = restores(cx) {
+                    restores.abort(&server_id, cx);
+                }
             }
-            Effect::ListBackups
-            | Effect::AbortRestore { .. }
-            | Effect::PlatformSync { .. }
-            | Effect::ReloadFleet => {
-                log::info!("onboarding: {effect:?} waits on a lot not wired yet");
+            Effect::ReloadFleet => Fleet::get(cx).update(cx, |fleet, cx| fleet.read(cx)),
+            Effect::PlatformSync { .. } => {
+                log::info!("onboarding: {effect:?} waits on the platform sync service");
             }
         }
     }
@@ -583,6 +618,27 @@ impl Onboarding {
         }
 
         cx.notify();
+    }
+
+    /// No restore laid by the backups lot offers no backup: the restore step is never planned.
+    fn list_backups(&mut self, cx: &mut Context<Self>) {
+        let Some(restores) = restores(cx) else {
+            return;
+        };
+
+        let listed = restores.list(cx);
+        let sequence = self.sequence;
+
+        cx.spawn(async move |this, cx| {
+            let any = listed.await.is_ok_and(|backups| !backups.is_empty());
+
+            let _ = this.update(cx, |onboarding, cx| {
+                if onboarding.sequence == sequence {
+                    onboarding.send(Event::BackupsListed { any }, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     fn reach(&self, server_id: &str, client: &AgentClient, cx: &mut Context<Self>) -> Reach {
@@ -652,7 +708,9 @@ impl Onboarding {
     fn hardening_runs(&self, server_id: &str) -> bool {
         matches!(
             &self.hardening,
-            Hardening::Running { server_id: id } | Hardening::Switching { server_id: id, .. }
+            Hardening::Queued { server_id: id }
+                | Hardening::Running { server_id: id }
+                | Hardening::Switching { server_id: id, .. }
                 if id == server_id
         )
     }
@@ -669,10 +727,11 @@ impl Onboarding {
         self.hardening = Hardening::Running {
             server_id: id.clone(),
         };
+        self.harden_steps.clear();
 
         self.harden_task = Some(cx.spawn(async move |_, cx| {
             let updates = updates_of(this.clone(), id.clone(), cx.clone());
-            let answer = run_harden(&id, updates, &deps).await;
+            let answer = run_securing(&id, updates, &deps).await;
 
             let _ = this.update(cx, |onboarding, cx| {
                 onboarding.hardening = match answer {
@@ -789,15 +848,40 @@ fn updates_of(
         use futures::StreamExt;
 
         while let Some(update) = heard.next().await {
-            if let HardenUpdate::Switching(user) = update {
-                let _ = this.update(cx, |onboarding, cx| {
-                    onboarding.hardening = Hardening::Switching {
-                        server_id: server_id.clone(),
-                        user,
-                    };
-                    cx.notify();
-                });
-            }
+            let server_id = server_id.clone();
+
+            let _ = this.update(cx, |onboarding, cx| {
+                // The answer may land before the last updates: a settled hardening keeps its verdict.
+                let settled = matches!(
+                    onboarding.hardening,
+                    Hardening::Done { .. } | Hardening::Failed { .. }
+                );
+
+                match update {
+                    HardenUpdate::Queued | HardenUpdate::Switching(_) if settled => return,
+                    HardenUpdate::Queued => onboarding.hardening = Hardening::Queued { server_id },
+                    HardenUpdate::Switching(user) => {
+                        onboarding.hardening = Hardening::Switching { server_id, user };
+                    }
+                    // Hardening steps carry no module name, so one is lent to reuse the install's step reader.
+                    HardenUpdate::Event(mut event) => {
+                        event.fields.insert("module".into(), json!("harden"));
+
+                        let Some((_, entry)) = step_of(&event, Instant::now()) else {
+                            return;
+                        };
+
+                        if matches!(onboarding.hardening, Hardening::Queued { .. }) {
+                            onboarding.hardening = Hardening::Running { server_id };
+                        }
+
+                        onboarding.harden_steps =
+                            with_step(std::mem::take(&mut onboarding.harden_steps), entry);
+                    }
+                }
+
+                cx.notify();
+            });
         }
     })
     .detach();
@@ -819,13 +903,26 @@ impl HardenDeps for AppHarden {
         &self,
         server: &str,
         on_update: impl FnMut(AgentEvent) + Send + 'static,
+        on_queued: impl FnOnce() + Send + 'static,
     ) -> Result<HardenResult, CallError> {
         let params = HardenParams {
             user: HARDEN_USER.to_owned(),
         };
+        let call = Call::new().on_event(on_update).on_queued(on_queued);
 
         self.client
-            .call::<HardenResult>(server, "harden", params, Call::new().on_event(on_update))
+            .call::<HardenResult>(server, "harden", params, call)
+            .await
+    }
+
+    async fn sudo(
+        &self,
+        server: &str,
+        on_event: impl FnMut(AgentEvent) + Send + 'static,
+    ) -> Result<Secured, SudoRefused> {
+        self.cx
+            .clone()
+            .update(|cx| secure(server, on_event, cx))
             .await
     }
 

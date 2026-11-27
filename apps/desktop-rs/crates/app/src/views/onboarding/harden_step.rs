@@ -1,10 +1,13 @@
+use std::time::Instant;
+
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled, div, px, relative,
+    AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled, Window, div, px,
+    relative,
 };
 use ui::tokens::SPACE_GUTTER;
 use ui::{
-    ActionBar, ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, IconName, Panel,
+    ActionBar, ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, FactList, IconName, Panel,
     StatusDot, StatusShape, StepFailure, Tone, TypeExt, WaitingNotice,
 };
 
@@ -12,8 +15,12 @@ use super::harden::{AfterHarden, HardenOutcome};
 use super::machine::Event;
 use super::store::{Hardening, Onboarding};
 use crate::i18n::{fill, t};
+use crate::runtime::sudo::{Secured, SudoRefused};
 use crate::views::install::duration::spoken;
+use crate::views::install::progress::StepEntry;
+use crate::views::install::step_row::step_row;
 use crate::views::scaffold::{Screen, refused};
+use crate::views::servers::sudo_fact;
 
 fn retry(onboarding: &Entity<Onboarding>, server_id: &str, cx: &App) -> Button {
     let onboarding = onboarding.clone();
@@ -168,20 +175,95 @@ fn outcome_view(
     column
 }
 
+/// The hardening's own steps, read with the install's step reader.
+fn steps_list(steps: &[StepEntry], cx: &App) -> Option<AnyElement> {
+    if steps.is_empty() {
+        return None;
+    }
+
+    let now = Instant::now();
+
+    Some(
+        Panel::new()
+            .list()
+            .children(steps.iter().map(|step| step_row(step, false, now, cx)))
+            .into_any_element(),
+    )
+}
+
+/// The sudo password set once the app spoke as `dev`, or why it was not.
+fn sudo_view(
+    onboarding: &Entity<Onboarding>,
+    server_id: &str,
+    sudo: &Result<Secured, SudoRefused>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let strings = t(cx);
+    let words = &strings.sudo;
+    let colors = cx.theme().colors;
+
+    let secured = match sudo {
+        Ok(secured) => *secured,
+        Err(refused) => {
+            let (message, fix) = refused.said(strings);
+
+            return Callout::new(CalloutTone::Danger, message)
+                .fix(fix)
+                .action(retry(onboarding, server_id, cx))
+                .into_any_element();
+        }
+    };
+
+    Panel::new()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .child(
+                    div()
+                        .child(
+                            div()
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(colors.ink)
+                                .child(words.outcome_title),
+                        )
+                        .child(
+                            div()
+                                .mt_1()
+                                .line_height(relative(1.625))
+                                .text_color(colors.ink_3)
+                                .child(words.outcome_detail),
+                        ),
+                )
+                .child(FactList::new().wide(sudo_fact(server_id, window, cx)))
+                .children(
+                    (!secured.kept)
+                        .then(|| Callout::new(CalloutTone::Warn, words.outcome_unkept).bare()),
+                ),
+        )
+        .into_any_element()
+}
+
 /// Securing: a working account, the keys copied over, then root closed; who answers afterwards says how it went.
 pub fn harden_step(
     onboarding: &Entity<Onboarding>,
     server_id: &str,
     server_name: SharedString,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> AnyElement {
     let strings = t(cx);
     let words = &strings.onboarding;
     let colors = cx.theme().colors;
-    let state = &onboarding.read(cx).hardening;
+    let held = onboarding.read(cx).hardening.clone();
+    let state = &held;
     let restored = onboarding.read(cx).machine.restored.is_some();
 
     let mut screen = Screen::new("onboarding-harden", words.harden_title)
+        .column()
+        .plain()
         .eyebrow(server_name)
         .description(
             div()
@@ -190,28 +272,42 @@ pub fn harden_step(
         );
 
     let mut finished = false;
+    let steps = steps_list(&onboarding.read(cx).harden_steps, cx);
 
     match state {
+        Hardening::Queued { .. } => {
+            screen = screen
+                .child(waiting(
+                    words.harden_queued_title,
+                    words.harden_queued_detail.to_owned(),
+                    cx,
+                ))
+                .children(steps);
+        }
         Hardening::Running { .. } | Hardening::Idle => {
-            screen = screen.child(waiting(
-                words.harden_running_title,
-                words.harden_running_detail.to_owned(),
-                cx,
-            ));
+            screen = screen
+                .child(waiting(
+                    words.harden_running_title,
+                    words.harden_running_detail.to_owned(),
+                    cx,
+                ))
+                .children(steps);
         }
         Hardening::Switching { user, .. } => {
-            screen = screen.child(waiting(
-                words.harden_switching_title,
-                fill(words.harden_switching_detail, &[("user", user)]),
-                cx,
-            ));
+            screen = screen
+                .child(waiting(
+                    words.harden_switching_title,
+                    fill(words.harden_switching_detail, &[("user", user)]),
+                    cx,
+                ))
+                .children(steps);
         }
         Hardening::Failed { error, .. } => {
             let again = onboarding.clone();
             let id = server_id.to_owned();
 
             finished = true;
-            screen = screen.child(
+            screen = screen.children(steps).child(
                 div()
                     .flex()
                     .flex_col()
@@ -235,7 +331,15 @@ pub fn harden_step(
         }
         Hardening::Done { outcome, .. } => {
             finished = true;
-            screen = screen.child(outcome_view(onboarding, server_id, outcome, cx));
+            screen = screen
+                .children(steps)
+                .child(outcome_view(onboarding, server_id, outcome, cx))
+                .children(
+                    outcome
+                        .sudo
+                        .as_ref()
+                        .map(|sudo| sudo_view(onboarding, server_id, sudo, window, cx)),
+                );
         }
     }
 
@@ -253,6 +357,7 @@ pub fn harden_step(
         Hardening::Done { .. } => None,
         Hardening::Failed { .. } => Some(words.harden_failed_open),
         Hardening::Switching { .. } => Some(words.harden_switching_title),
+        Hardening::Queued { .. } => Some(words.harden_queued_title),
         Hardening::Running { .. } | Hardening::Idle => Some(words.harden_running_title),
     };
     let next = onboarding.clone();
@@ -314,6 +419,8 @@ pub fn done_step(
     let id = server_id.to_owned();
 
     Screen::new("onboarding-done", words.done_title)
+        .column()
+        .plain()
         .eyebrow(server_name)
         .child(
             Panel::new().child(

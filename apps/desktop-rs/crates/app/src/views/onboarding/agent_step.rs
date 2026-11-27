@@ -1,4 +1,7 @@
-use gpui::{AnyElement, App, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px};
+use gpui::{
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    SharedString, Styled, div, px,
+};
 use platform::{EnrollmentSummary, ReleaseChannel};
 use ui::tokens::SPACE_GUTTER;
 use ui::{
@@ -32,9 +35,12 @@ fn sending(current: SendPhase, cx: &App) -> WaitingNotice {
     let here = SendPhase::ALL.iter().position(|phase| *phase == current);
 
     SendPhase::ALL.iter().enumerate().fold(
-        WaitingNotice::new("onboarding-agent-sending", strings.onboarding.agent_sending_title)
-            .detail(strings.onboarding.agent_sending_detail)
-            .elapsed(spoken(cx)),
+        WaitingNotice::new(
+            "onboarding-agent-sending",
+            strings.onboarding.agent_sending_title,
+        )
+        .detail(strings.onboarding.agent_sending_detail)
+        .elapsed(spoken(cx)),
         |notice, (index, phase)| {
             let state = match here {
                 Some(here) if index < here => PhaseState::Done,
@@ -57,11 +63,20 @@ fn held_line(id: &'static str, title: &'static str, detail: String, cx: &App) ->
             .flex()
             .items_start()
             .gap_3()
-            .child(div().mt(px(4.)).child(StatusDot::new(StatusShape::Filled, Tone::Ok).size(12.)))
+            .child(
+                div()
+                    .mt(px(4.))
+                    .child(StatusDot::new(StatusShape::Filled, Tone::Ok).size(12.)),
+            )
             .child(
                 div()
                     .min_w_0()
-                    .child(div().font_weight(FontWeight::MEDIUM).text_color(colors.ink).child(title))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(colors.ink)
+                            .child(title),
+                    )
                     .child(
                         div()
                             .mt_1()
@@ -108,7 +123,11 @@ fn in_place(delivered: &Delivered, cx: &App) -> Panel {
 }
 
 /// Placing the agent: what the delivery is doing, then where the binary landed and who enrolled it.
-pub fn agent_step(onboarding: &Entity<Onboarding>, server_name: SharedString, cx: &App) -> AnyElement {
+pub fn agent_step(
+    onboarding: &Entity<Onboarding>,
+    server_name: SharedString,
+    cx: &App,
+) -> AnyElement {
     let strings = t(cx);
     let words = &strings.onboarding;
     let delivery = onboarding.read(cx).delivery.clone();
@@ -116,6 +135,8 @@ pub fn agent_step(onboarding: &Entity<Onboarding>, server_name: SharedString, cx
 
     let next = onboarding.clone();
     let screen = Screen::new("onboarding-agent", words.agent_title)
+        .column()
+        .plain()
         .eyebrow(server_name)
         .footer(
             ActionBar::new().child(
@@ -137,10 +158,10 @@ pub fn agent_step(onboarding: &Entity<Onboarding>, server_name: SharedString, cx
 
             StepFailure::new(
                 "onboarding-agent-failure",
-                refused("onboarding-agent-refused", error, cx).retry(
-                    strings.common.retry,
-                    move |_, cx| again.update(cx, |onboarding, cx| onboarding.send_agent(cx)),
-                ),
+                refused("onboarding-agent-refused", error, cx)
+                    .retry(strings.common.retry, move |_, cx| {
+                        again.update(cx, |onboarding, cx| onboarding.send_agent(cx))
+                    }),
             )
             .into_any_element()
         }

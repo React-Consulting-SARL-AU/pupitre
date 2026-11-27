@@ -1,7 +1,13 @@
 use std::io::{self, BufRead, BufReader, Cursor, Read, Write};
 use std::sync::{Arc, Mutex};
 
-use super::{Headers, invalid, read_line};
+use super::{Headers, invalid, token_byte};
+
+/// Go's maxLineLength for a chunk line, and the read buffer a whole trailer must fit in.
+const MAX_LINE: usize = 4096;
+
+/// What chunkedReader tolerates of framing beyond 16 bytes a chunk and twice its data.
+const MAX_EXCESS: u64 = 16 * 1024;
 
 /// bufio.Reader.Buffered: a chunk header already received is read on, one still to come is not waited for.
 pub(crate) trait Source: BufRead + Send {
@@ -47,6 +53,10 @@ pub(crate) struct Body<'a> {
     /// A chunk's data is read; its closing CRLF is checked on the next pass, so a read never waits for it.
     check_end: bool,
     done: bool,
+    /// A read failed: where the body ends on the wire is lost, so nothing more is read from it.
+    broken: bool,
+    /// Chunk framing read beyond what the data it carried allows, as Go's chunkedReader counts it.
+    excess: u64,
     expects: bool,
     proceed: Option<Continue<'a>>,
     trailers: Headers,
@@ -65,6 +75,8 @@ impl<'a> Body<'a> {
             left,
             check_end: false,
             done: framing == Framing::Length(0),
+            broken: false,
+            excess: 0,
             expects: false,
             proceed: None,
             trailers: Headers::default(),
@@ -93,6 +105,10 @@ impl<'a> Body<'a> {
 
     pub(crate) fn done(&self) -> bool {
         self.done
+    }
+
+    pub(crate) fn broken(&self) -> bool {
+        self.broken
     }
 
     /// What followed the last chunk; empty until the body is read to its end.
@@ -153,43 +169,49 @@ impl<'a> Body<'a> {
 
     /// A last chunk of size zero ends the body; the trailer after it is kept.
     fn begin_chunk(&mut self) -> io::Result<()> {
-        let line = read_line(&mut self.source)?;
-        let size = line.split(';').next().unwrap_or_default().trim();
+        let line = chunk_line(&mut self.source)?;
+        self.excess += line.len() as u64 + 2;
 
-        self.left = u64::from_str_radix(size, 16).map_err(|_| invalid("malformed chunked encoding"))?;
+        let end = line.iter().rposition(|&byte| byte != b' ' && byte != b'\t').map_or(0, |at| at + 1);
+        let size = line[..end].split(|&byte| byte == b';').next().unwrap_or_default();
+        self.left = chunk_size(size)?;
+
+        self.excess = self.excess.saturating_sub(self.left.saturating_mul(2).saturating_add(16));
+        if self.excess > MAX_EXCESS {
+            return Err(invalid("chunked encoding contains too much non-data"));
+        }
 
         if self.left == 0 {
-            loop {
-                let line = read_line(&mut self.source)?;
-                if line.is_empty() {
-                    break;
-                }
-
-                let (name, value) = line.split_once(':').ok_or_else(|| invalid("malformed trailer"))?;
-                self.trailers.add(name, value.trim());
-            }
-
+            self.read_trailers()?;
             self.done = true;
         }
 
         Ok(())
     }
-}
 
-impl Read for Body<'_> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if let Some(proceed) = self.proceed.take() {
-            let mut owed = proceed.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            if let Some(mut writer) = owed.take() {
-                writer.write_all(b"HTTP/1.1 100 Continue\r\n\r\n")?;
-                writer.flush()?;
+    /// body.readTrailer: the whole trailer fits in Go's 4 KB read buffer, so an endless one is refused, never stored.
+    fn read_trailers(&mut self) -> io::Result<()> {
+        let mut left = MAX_LINE;
+
+        loop {
+            let mut line = Vec::new();
+            self.source.by_ref().take(left as u64).read_until(b'\n', &mut line)?;
+            left -= line.len();
+
+            let Some(line) = line.strip_suffix(b"\r\n") else {
+                return Err(invalid("suspiciously long trailer after chunked body"));
+            };
+
+            if line.is_empty() {
+                return Ok(());
             }
-        }
 
-        if self.done || buf.is_empty() {
-            return Ok(0);
+            let (name, value) = header_field(line).ok_or_else(|| invalid("malformed trailer"))?;
+            self.trailers.add(&name, value);
         }
+    }
 
+    fn read_framed(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self.framing {
             Framing::Length(_) => {
                 let wanted = buf.len().min(usize::try_from(self.left).unwrap_or(usize::MAX));
@@ -212,4 +234,75 @@ impl Read for Body<'_> {
             }
         }
     }
+}
+
+impl Read for Body<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if let Some(proceed) = self.proceed.take() {
+            let mut owed = proceed.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(mut writer) = owed.take() {
+                writer.write_all(b"HTTP/1.1 100 Continue\r\n\r\n")?;
+                writer.flush()?;
+            }
+        }
+
+        if self.broken {
+            return Err(invalid("body already broken"));
+        }
+
+        if self.done || buf.is_empty() {
+            return Ok(0);
+        }
+
+        let read = self.read_framed(buf);
+        self.broken = read.is_err();
+
+        read
+    }
+}
+
+/// readChunkLine: a chunk line ends on CRLF, never a bare LF, and holds no other CR (CVE-2025-22871).
+fn chunk_line(source: &mut dyn BufRead) -> io::Result<Vec<u8>> {
+    let mut line = Vec::new();
+    source.take(MAX_LINE as u64).read_until(b'\n', &mut line)?;
+
+    if !line.ends_with(b"\n") {
+        return Err(if line.len() == MAX_LINE { invalid("header line too long") } else { io::ErrorKind::UnexpectedEof.into() });
+    }
+
+    match line.iter().position(|&byte| byte == b'\r') {
+        Some(at) if at == line.len() - 2 => {
+            line.truncate(at);
+
+            Ok(line)
+        }
+        Some(_) => Err(invalid("invalid CR in chunked line")),
+        None => Err(invalid("chunked line ends with bare LF")),
+    }
+}
+
+/// parseHexUint: hexadecimal digits only, at most sixteen of them.
+fn chunk_size(digits: &[u8]) -> io::Result<u64> {
+    if digits.is_empty() || digits.len() > 16 {
+        return Err(invalid("malformed chunk length"));
+    }
+
+    digits.iter().try_fold(0u64, |size, &digit| {
+        let value = (digit as char).to_digit(16).ok_or_else(|| invalid("invalid byte in chunk length"))?;
+
+        Ok(size << 4 | u64::from(value))
+    })
+}
+
+/// One `Name: value` line as textproto reads it: a token for the name, no control byte but a tab in the value.
+fn header_field(line: &[u8]) -> Option<(String, String)> {
+    let colon = line.iter().position(|&byte| byte == b':')?;
+    let (name, value) = (&line[..colon], line[colon + 1..].trim_ascii());
+
+    if name.is_empty() || !name.iter().copied().all(token_byte) || value.iter().any(|&byte| byte == 0x7f || (byte < 0x20 && byte != b'\t'))
+    {
+        return None;
+    }
+
+    Some((String::from_utf8_lossy(name).into_owned(), String::from_utf8_lossy(value).into_owned()))
 }

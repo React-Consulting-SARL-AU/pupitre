@@ -1,4 +1,4 @@
-use std::io::{Cursor, Read};
+use std::io::{self, Cursor, Read};
 use std::sync::{Arc, Mutex};
 
 use super::{Body, Exchange, Framing, Headers, Refused, Request, Response, canonical, frame, read_request};
@@ -244,4 +244,163 @@ fn a_chunk_still_to_come_is_not_waited_for() {
 
     let mut buffer = [0u8; 64];
     assert_eq!(body.read(&mut buffer).unwrap(), 5, "the next chunk header has not arrived: what is there is returned");
+}
+
+fn chunked(wire: &[u8]) -> Body<'static> {
+    Body::new(Box::new(Cursor::new(wire.to_vec())), Framing::Chunked)
+}
+
+/// Each body is one Go 1.26's chunkedReader refuses; the gate must neither accept it nor read past the break.
+#[test]
+fn chunk_framing_go_refuses_breaks_the_body_for_good() {
+    for wire in [
+        &b"3\nabc\r\n0\r\n\r\n"[..],
+        b"3\r\nabc\r\n0\n\r\n",
+        b"3\rx\r\nabc\r\n0\r\n\r\n",
+        b"+3\r\nabc\r\n0\r\n\r\n",
+        b" 3\r\nabc\r\n0\r\n\r\n",
+        b"3 ;ext\r\nabc\r\n0\r\n\r\n",
+        b"0x3\r\nabc\r\n0\r\n\r\n",
+        b"00000000000000003\r\nabc\r\n0\r\n\r\n",
+        b"fffffffffffffffff\r\nabc\r\n0\r\n\r\n",
+        b"\r\nabc\r\n0\r\n\r\n",
+        b"3\r\nabc\n0\r\n\r\n",
+        b"3\r\nabc\r\n0\r\nbad trailer\r\n\r\n",
+        b"3\r\nabc\r\n0\r\nX-T: a\x01b\r\n\r\n",
+    ] {
+        let mut body = chunked(wire);
+
+        assert!(io::copy(&mut body, &mut io::sink()).is_err(), "{:?}", String::from_utf8_lossy(wire));
+        assert!(body.broken() && !body.done());
+        assert!(body.read(&mut [0u8; 8]).is_err(), "nothing after the break is read as the next chunk");
+        assert!(!body.drain(1 << 20));
+    }
+
+    for wire in [&b"3;ext=1\r\nabc\r\n0\r\n\r\n"[..], b"3\t\r\nabc\r\n0\r\n\r\n", b"3; a b\r\nabc\r\n0\r\n\r\n"] {
+        let mut text = String::new();
+        chunked(wire).read_to_string(&mut text).unwrap();
+
+        assert_eq!(text, "abc", "{:?}", String::from_utf8_lossy(wire));
+    }
+}
+
+#[test]
+fn an_endless_trailer_is_refused_before_it_is_stored() {
+    let mut wire = b"0\r\n".to_vec();
+    wire.extend(b"X-A: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n".repeat(100_000));
+    wire.extend_from_slice(b"\r\n");
+
+    let mut body = chunked(&wire);
+
+    assert!(io::copy(&mut body, &mut io::sink()).is_err());
+    assert!(body.trailers().values("X-A").len() < 200, "Go reads a trailer only within its 4 KB buffer");
+}
+
+#[test]
+fn chunks_that_carry_more_framing_than_data_are_refused() {
+    let mut wire = format!("1;{}\r\na\r\n", "x".repeat(4000)).repeat(10).into_bytes();
+    wire.extend_from_slice(b"0\r\n\r\n");
+
+    assert!(io::copy(&mut chunked(&wire), &mut io::sink()).is_err());
+
+    let mut wire = b"1\r\na\r\n".repeat(10_000);
+    wire.extend_from_slice(b"0\r\n\r\n");
+    assert_eq!(io::copy(&mut chunked(&wire), &mut io::sink()).unwrap(), 10_000, "one byte a chunk stays allowed");
+}
+
+#[test]
+fn lengths_go_refuses_are_refused_even_beside_chunked() {
+    for length in ["+3", "-1", "", "0x3", "3, 3", "3 3", "9223372036854775808", "18446744073709551616", "3\u{a0}"] {
+        for encoding in ["", "Transfer-Encoding: chunked\r\n"] {
+            let wire = format!("POST /a HTTP/1.1\r\nHost: x\r\nContent-Length: {length}\r\n{encoding}\r\n0\r\n\r\n");
+
+            assert_eq!(parse(&wire).err(), Some(Refused::Malformed), "{wire:?}");
+        }
+    }
+
+    let two = "POST /a HTTP/1.1\r\nHost: x\r\nContent-Length: 1\r\nContent-Length: 2\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n";
+    assert_eq!(parse(two).err(), Some(Refused::Malformed));
+
+    let same = parse("POST /a HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\nContent-Length: 3\r\n\r\nabc").unwrap().unwrap();
+    assert_eq!((same.body.framing(), same.headers.values("Content-Length")), (Framing::Length(3), &["3".to_string()][..]));
+
+    let largest = parse("POST /a HTTP/1.1\r\nHost: x\r\nContent-Length: 9223372036854775807\r\n\r\n").unwrap().unwrap();
+    assert_eq!(largest.body.framing(), Framing::Length(i64::MAX as u64));
+}
+
+#[test]
+fn http_1_0_ignores_a_transfer_encoding_as_go_does() {
+    let r = parse("POST /a HTTP/1.0\r\nHost: x\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\n3\r\nabc\r\n0\r\n\r\n")
+        .unwrap()
+        .unwrap();
+    assert_eq!(r.body.framing(), Framing::Length(3));
+    assert!(!r.headers.has("Transfer-Encoding"));
+
+    let r = parse("POST /a HTTP/1.0\r\nHost: x\r\nTransfer-Encoding: gzip\r\n\r\n").unwrap().unwrap();
+    assert_eq!(r.body.framing(), Framing::Length(0));
+
+    for encoding in ["gzip, chunked", "chunked, chunked", "identity"] {
+        let wire = format!("POST /a HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: {encoding}\r\n\r\n");
+        assert_eq!(parse(&wire).err(), Some(Refused::UnsupportedEncoding), "{wire:?}");
+    }
+}
+
+#[test]
+fn targets_the_gate_cannot_route_safely_are_refused() {
+    for target in [
+        "1a://x/abs",
+        "ht_tp://x/abs",
+        "http://x:<y>/abs",
+        "http://x:abc/abs",
+        "http://u:p@x/abs",
+        "http://a:b:c/abs",
+        "x/abs",
+        "http:x/abs",
+    ] {
+        let wire = format!("GET {target} HTTP/1.1\r\nHost: x\r\n\r\n");
+        assert_eq!(parse(&wire).err(), Some(Refused::Malformed), "{wire:?}");
+    }
+
+    for wire in ["CONNECT x:443 HTTP/1.1\r\nHost: x\r\n\r\n", "CONNECT /x HTTP/1.1\r\nHost: x\r\n\r\n", "GET * HTTP/1.1\r\nHost: x\r\n\r\n"]
+    {
+        assert_eq!(parse(wire).err(), Some(Refused::Malformed), "{wire:?}");
+    }
+
+    for (target, host) in [("https://Shop.test:8443/a", "Shop.test:8443"), ("http://[::1]:80/a", "[::1]:80"), ("http://x/a", "x")] {
+        let r = parse(&format!("GET {target} HTTP/1.1\r\nHost: other\r\n\r\n")).unwrap().unwrap();
+        assert_eq!(r.host, host);
+    }
+
+    assert!(parse("OPTIONS * HTTP/1.1\r\nHost: x\r\n\r\n").unwrap().is_some());
+}
+
+#[test]
+fn a_request_starting_on_a_blank_line_is_refused() {
+    assert_eq!(parse("\r\nGET /a HTTP/1.1\r\nHost: x\r\n\r\n").err(), Some(Refused::Malformed));
+    assert_eq!(parse("\nGET /a HTTP/1.1\r\nHost: x\r\n\r\n").err(), Some(Refused::Malformed));
+}
+
+#[test]
+fn a_header_value_loses_only_spaces_and_tabs_around_it() {
+    let r = parse("GET /a HTTP/1.1\r\nHost: x\r\nX-A: \t a b \t\r\nX-B: v\u{a0}\r\n\r\n").unwrap().unwrap();
+
+    assert_eq!(r.headers.get("X-A"), "a b");
+    assert_eq!(r.headers.get("X-B"), "v\u{a0}");
+}
+
+#[test]
+fn an_expectation_other_than_continue_fails() {
+    for (expect, failed) in [("100-continue", false), ("100-Continue, foo", false), ("foo", true), ("", false)] {
+        let r = parse(&format!("POST /a HTTP/1.1\r\nHost: x\r\nExpect: {expect}\r\nContent-Length: 0\r\n\r\n")).unwrap().unwrap();
+        assert_eq!(r.expectation_failed(), failed, "{expect:?}");
+    }
+}
+
+#[test]
+fn past_go_s_cookie_cap_no_cookie_is_read() {
+    let crowded = format!("GET / HTTP/1.1\r\nHost: x\r\nCookie: {}__Host-pupitre=id.sig\r\n\r\n", "a=1; ".repeat(3000));
+    assert_eq!(parse(&crowded).unwrap().unwrap().cookie("__Host-pupitre"), None);
+
+    let fits = format!("GET / HTTP/1.1\r\nHost: x\r\nCookie: {}__Host-pupitre=id.sig\r\n\r\n", "a=1; ".repeat(2999));
+    assert_eq!(parse(&fits).unwrap().unwrap().cookie("__Host-pupitre").as_deref(), Some("id.sig"));
 }

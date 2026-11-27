@@ -91,3 +91,56 @@ export const AppReleaseBuildSchema = AppBuildSchema.extend({
 })
 
 export type AppReleaseBuild = z.infer<typeof AppReleaseBuildSchema>
+
+// One pair signs the agent and the app; changing it repudiates every release published before, on both sides.
+export const AGENT_RELEASE_PUBLIC_KEY =
+  "hs05klwUQPR+pNnh7lVme+DKN5SUNC3+OGKrEBTOr48="
+
+export const APP_UPDATE_MANIFEST = "release.json"
+
+// What the installed app replaces itself with: never a `.dmg` or a `.deb`.
+export const APP_UPDATE_FORMATS = ["tar.gz", "exe", "AppImage"] as const
+
+const ED25519_SIGNATURE_PATTERN = "^[A-Za-z0-9+/]{86}==$"
+
+const HTTP_PROTOCOL_RE = /^https?$/
+
+export const AppUpdateBuildSchema = z.object({
+  os: DesktopSystemSchema,
+  arch: DesktopArchitectureSchema,
+  format: z.enum(APP_UPDATE_FORMATS),
+  url: z.url({ protocol: HTTP_PROTOCOL_RE }),
+  bytes: z.int().positive().max(MAX_ARTEFACT_BYTES),
+  sha256: z.string().regex(new RegExp(SHA256_PATTERN)),
+  signature: z.string().regex(new RegExp(ED25519_SIGNATURE_PATTERN)),
+})
+
+export type AppUpdateBuild = z.infer<typeof AppUpdateBuildSchema>
+
+function onePerMachine(builds: readonly AppUpdateBuild[]): boolean {
+  const machines = builds.map((build) => `${build.os}/${build.arch}`)
+
+  return new Set(machines).size === machines.length
+}
+
+// Unsigned on purpose: each build's signature binds version, system and chip, so a feed only offers what the key vouched for.
+export const AppUpdateManifestSchema = z.object({
+  version: VersionSchema,
+  notes: z.string().max(MAX_NOTES_LENGTH),
+  builds: z
+    .array(AppUpdateBuildSchema)
+    .min(1)
+    .refine(onePerMachine, "one build per system and chip"),
+})
+
+export type AppUpdateManifest = z.infer<typeof AppUpdateManifestSchema>
+
+// The preamble differs from the agent's so an agent signature can never pass for an app one, or the reverse.
+export function signedAppMessage(
+  version: string,
+  os: string,
+  arch: string,
+  sha256: string
+): string {
+  return `pupitre-app\n${version}\n${os}\n${arch}\n${sha256}\n`
+}

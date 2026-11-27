@@ -20,6 +20,9 @@ pub(crate) const MAX_HEADERS: usize = 1024;
 /// Go's maxPostMemory for an url-encoded form.
 const MAX_FORM_BYTES: u64 = 10 << 20;
 
+/// Go's defaultCookieMaxNum: a request holding more cookies reads as holding none.
+const MAX_COOKIES: usize = 3000;
+
 /// Go's http.Header: keys in canonical form, each with every value it was sent with, written in key order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Headers(BTreeMap<String, Vec<String>>);
@@ -47,6 +50,10 @@ impl Headers {
 
     pub(crate) fn del(&mut self, name: &str) {
         self.0.remove(&canonical(name));
+    }
+
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&str) -> bool) {
+        self.0.retain(|name, _| keep(name));
     }
 
     pub(crate) fn has(&self, name: &str) -> bool {
@@ -139,9 +146,21 @@ impl Request<'_> {
         multipart::form_values(&content_type, &mut self.body).unwrap_or_default()
     }
 
-    /// r.Cookie: the first cookie of that name whose value Go would accept.
+    /// conn.serve answers 417 to any expectation other than 100-continue, before a handler sees the request.
+    pub(crate) fn expectation_failed(&self) -> bool {
+        let expect = self.headers.get("Expect");
+
+        !expect.is_empty() && !expect.split(',').any(|part| part.trim().eq_ignore_ascii_case("100-continue"))
+    }
+
+    /// r.Cookie: the first cookie of that name whose value Go would accept; past Go's cookie cap, none.
     pub(crate) fn cookie(&self, name: &str) -> Option<String> {
-        for line in self.headers.values("Cookie") {
+        let lines = self.headers.values("Cookie");
+        if lines.iter().map(|line| line.matches(';').count() + 1).sum::<usize>() > MAX_COOKIES {
+            return None;
+        }
+
+        for line in lines {
             for pair in line.split(';') {
                 let Some((key, value)) = pair.trim().split_once('=') else {
                     continue;
@@ -235,6 +254,10 @@ pub(crate) fn read_request<'a>(
         return Ok(None);
     };
 
+    if head.starts_with(b"\r") || head.starts_with(b"\n") {
+        return Err(Refused::Malformed);
+    }
+
     let mut slots = vec![httparse::EMPTY_HEADER; MAX_HEADERS];
     let mut parsed = httparse::Request::new(&mut slots);
 
@@ -250,7 +273,11 @@ pub(crate) fn read_request<'a>(
 
     let mut headers = Headers::default();
     for header in parsed.headers.iter() {
-        headers.add(header.name, String::from_utf8_lossy(header.value).trim());
+        headers.add(header.name, trim_value(header.value));
+    }
+
+    if method == "CONNECT" || (target == "*" && method != "OPTIONS") {
+        return Err(Refused::Malformed);
     }
 
     let target = split_target(&target).ok_or(Refused::Malformed)?;
@@ -272,7 +299,7 @@ pub(crate) fn read_request<'a>(
     let host = target.authority.unwrap_or_else(|| headers.get("Host").to_string());
     headers.del("Host");
 
-    let framing = request_framing(&mut headers)?;
+    let framing = request_framing(&mut headers, minor)?;
     let trailers = if framing == Framing::Chunked { declared_trailers(&mut headers)? } else { Vec::new() };
 
     let expects = minor >= 1 && headers.contains_token("Expect", "100-continue");
@@ -332,11 +359,16 @@ struct Target {
 /// The origin-form a client sends, or the absolute-form whose authority then names the host.
 fn split_target(target: &str) -> Option<Target> {
     let (authority, rest) = match target.split_once("://") {
-        Some((scheme, rest)) if !target.starts_with('/') && !scheme.is_empty() => {
+        Some((scheme, rest)) if !target.starts_with('/') && valid_scheme(scheme) => {
             let at = rest.find('/').unwrap_or(rest.len());
             let at = rest[..at].find('?').unwrap_or(at);
 
-            (Some(rest[..at].to_string()), &rest[at..])
+            let authority = &rest[..at];
+            if !valid_authority(authority) {
+                return None;
+            }
+
+            (Some(authority.to_string()), &rest[at..])
         }
         _ if target == "*" || target.starts_with('/') => (None, target),
         _ => return None,
@@ -348,29 +380,70 @@ fn split_target(target: &str) -> Option<Target> {
     Some(Target { authority, path: path.to_string(), query: query.to_string(), force_query })
 }
 
-/// Chunked wins over a Content-Length, which Go then drops.
-fn request_framing(headers: &mut Headers) -> Result<Framing, Refused> {
-    let encodings = headers.values("Transfer-Encoding").to_vec();
+/// getScheme: a letter, then letters, digits, "+", "-" or ".".
+fn valid_scheme(scheme: &str) -> bool {
+    let mut bytes = scheme.bytes();
+
+    bytes.next().is_some_and(|byte| byte.is_ascii_alphabetic()) && bytes.all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(&byte))
+}
+
+/// An authority the gate routes by and sends on as X-Forwarded-Host: Host-header bytes, no user information, a decimal port.
+fn valid_authority(authority: &str) -> bool {
+    if !authority.bytes().all(host_byte) {
+        return false;
+    }
+
+    let port = match authority.rfind([':', ']']) {
+        Some(at) if authority.as_bytes()[at] == b':' => &authority[at + 1..],
+        _ => "",
+    };
+
+    port.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// Chunked wins over a Content-Length, which Go checks all the same and then drops.
+fn request_framing(headers: &mut Headers, minor: u8) -> Result<Framing, Refused> {
+    let chunked = chunked(headers, minor)?;
     headers.del("Transfer-Encoding");
 
-    if !encodings.is_empty() {
-        if encodings.len() != 1 || !encodings[0].eq_ignore_ascii_case("chunked") {
-            return Err(Refused::UnsupportedEncoding);
-        }
-
+    let length = content_length(headers)?;
+    if chunked {
         headers.del("Content-Length");
         return Ok(Framing::Chunked);
     }
 
+    Ok(Framing::Length(length.unwrap_or(0)))
+}
+
+/// parseTransferEncoding: ignored from HTTP/1.0, else a single header saying exactly chunked.
+pub(crate) fn chunked(headers: &Headers, minor: u8) -> Result<bool, Refused> {
+    let encodings = headers.values("Transfer-Encoding");
+    if minor == 0 || encodings.is_empty() {
+        return Ok(false);
+    }
+
+    if encodings.len() != 1 || !encodings[0].eq_ignore_ascii_case("chunked") {
+        return Err(Refused::UnsupportedEncoding);
+    }
+
+    Ok(true)
+}
+
+/// fixLength: repeated lengths must agree and are kept once; a length is decimal digits that fit in 63 bits.
+pub(crate) fn content_length(headers: &mut Headers) -> Result<Option<u64>, Refused> {
     let lengths = headers.values("Content-Length");
-    if lengths.iter().any(|length| length != &lengths[0]) {
+    let Some(first) = lengths.first().cloned() else {
+        return Ok(None);
+    };
+
+    if lengths.iter().any(|length| *length != first) || first.is_empty() || !first.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(Refused::Malformed);
     }
 
-    match lengths.first() {
-        None => Ok(Framing::Length(0)),
-        Some(length) => length.trim().parse().map(Framing::Length).map_err(|_| Refused::Malformed),
-    }
+    let length = first.parse::<u64>().ok().filter(|&length| i64::try_from(length).is_ok()).ok_or(Refused::Malformed)?;
+    headers.set("Content-Length", first);
+
+    Ok(Some(length))
 }
 
 /// The status line and headers, up to the blank line; None if the peer closed before sending a byte.
@@ -395,28 +468,25 @@ pub(crate) fn read_head(source: &mut dyn BufRead) -> Result<Option<Vec<u8>>, Ref
 
         let line = &head[before..];
         if line == b"\r\n" || line == b"\n" {
-            if before == 0 {
-                head.clear();
-                continue;
-            }
-
             return Ok(Some(head));
         }
     }
 }
 
-fn read_line(source: &mut dyn BufRead) -> io::Result<String> {
-    let mut line = Vec::new();
-    if source.take(4096).read_until(b'\n', &mut line)? == 0 {
-        return Err(io::ErrorKind::UnexpectedEof.into());
-    }
+/// textproto.TrimString: only spaces and tabs, so a byte Go keeps in a value is never trimmed away.
+pub(crate) fn trim_value(value: &[u8]) -> String {
+    let start = value.iter().position(|&byte| byte != b' ' && byte != b'\t').unwrap_or(value.len());
+    let end = value.iter().rposition(|&byte| byte != b' ' && byte != b'\t').map_or(start, |at| at + 1);
 
-    Ok(String::from_utf8_lossy(&line).trim_end_matches(['\r', '\n']).to_string())
+    String::from_utf8_lossy(&value[start..end]).into_owned()
 }
 
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
+
+#[cfg(test)]
+mod fuzz;
 
 #[cfg(test)]
 mod tests;

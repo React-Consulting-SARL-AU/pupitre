@@ -24,6 +24,8 @@ pub struct Fleet {
     pub organizations_heading: &'static str,
     pub organizations_switch: &'static str,
     pub organizations_active: &'static str,
+    pub refusal_withdrawn: &'static str,
+    pub refusal_withdrawn_fix: &'static str,
 }
 
 pub(super) const EN: Fleet = Fleet {
@@ -56,6 +58,8 @@ pub(super) const EN: Fleet = Fleet {
     organizations_heading: "Your organizations",
     organizations_switch: "Make active",
     organizations_active: "Active",
+    refusal_withdrawn: "This server is no longer granted to you.",
+    refusal_withdrawn_fix: "Ask an administrator of your organization to grant it to you again.",
 };
 
 pub(super) const FR: Fleet = Fleet {
@@ -88,4 +92,6 @@ pub(super) const FR: Fleet = Fleet {
     organizations_heading: "Vos organisations",
     organizations_switch: "Rendre active",
     organizations_active: "Active",
+    refusal_withdrawn: "Ce serveur ne vous est plus attribué.",
+    refusal_withdrawn_fix: "Demandez à un administrateur de votre organisation de vous l'attribuer à nouveau.",
 };

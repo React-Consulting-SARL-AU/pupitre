@@ -1,9 +1,13 @@
 mod about;
 mod account;
+mod agents;
+mod agents_clients;
 mod appearance;
 mod preferences;
 #[cfg(test)]
 mod screenshots;
+pub mod ssh;
+mod ssh_share;
 mod store;
 mod terminal;
 mod terminal_choices;
@@ -15,9 +19,13 @@ use crate::i18n::{Strings, t};
 use crate::stores::navigation::{Navigation, SettingsSection};
 use crate::views::scaffold::Screen;
 use crate::views::settings::about::about;
+use crate::views::settings::agents::agents;
 use crate::views::settings::appearance::appearance;
 use crate::views::settings::preferences::{notifications, startup};
+use crate::views::settings::ssh::ssh;
 use crate::views::settings::terminal::terminal;
+
+pub use account::gate as account_gate;
 
 const SECTIONS: [SettingsSection; 10] = [
     SettingsSection::Servers,
@@ -72,19 +80,18 @@ fn tabs(current: SettingsSection, cx: &App) -> TabBar {
     )
 }
 
-/// The connections, SSH and the AI agents wait on pieces other lots are building.
-fn body(section: SettingsSection, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+fn body(section: SettingsSection, window: &mut Window, cx: &mut App) -> AnyElement {
     match section {
-        SettingsSection::Appearance => Some(appearance(cx).into_any_element()),
-        SettingsSection::Terminal => Some(terminal(window, cx).into_any_element()),
-        SettingsSection::Notifications => Some(notifications(cx).into_any_element()),
-        SettingsSection::Startup => Some(startup(cx).into_any_element()),
-        SettingsSection::About => Some(about(cx).into_any_element()),
-        SettingsSection::Servers => Some(crate::views::servers::panel(window, cx)),
-        SettingsSection::Account => Some(account::panel(window, cx)),
-        SettingsSection::Connections
-        | SettingsSection::Ssh
-        | SettingsSection::Agents => None,
+        SettingsSection::Connections => crate::views::connections::panel(window, cx),
+        SettingsSection::Appearance => appearance(cx).into_any_element(),
+        SettingsSection::Terminal => terminal(window, cx).into_any_element(),
+        SettingsSection::Ssh => ssh(cx),
+        SettingsSection::Agents => agents(cx),
+        SettingsSection::Notifications => notifications(cx).into_any_element(),
+        SettingsSection::Startup => startup(cx).into_any_element(),
+        SettingsSection::About => about(cx).into_any_element(),
+        SettingsSection::Servers => crate::views::servers::panel(window, cx),
+        SettingsSection::Account => account::panel(window, cx),
     }
 }
 
@@ -92,7 +99,7 @@ pub fn screen(window: &mut Window, cx: &mut App) -> AnyElement {
     let strings = t(cx);
     let current = Navigation::get(cx).read(cx).settings_section();
 
-    let pane = TabbedPane::new(tabs(current, cx)).children(body(current, window, cx));
+    let pane = TabbedPane::new(tabs(current, cx)).child(body(current, window, cx));
 
     Screen::new("settings", strings.settings.title)
         .eyebrow(strings.settings.eyebrow)

@@ -5,6 +5,8 @@ use agent_client::CallError;
 use contract::Event;
 use contract::schema::HardenResult;
 
+use crate::runtime::sudo::{Secured, SudoRefused};
+
 /// The account the hardening creates and the app moves to.
 pub const HARDEN_USER: &str = "dev";
 
@@ -16,6 +18,8 @@ pub const PROBE_DELAY: Duration = Duration::from_secs(5);
 #[derive(Clone, Debug, PartialEq)]
 pub enum HardenUpdate {
     Event(Event),
+    /// Sent, but waiting behind a longer command on the same channel.
+    Queued,
     Switching(String),
 }
 
@@ -34,6 +38,8 @@ pub struct HardenOutcome {
     pub user: Option<String>,
     pub reconnected: bool,
     pub error: Option<AfterHarden>,
+    /// Asked only once the app speaks as `dev` again.
+    pub sudo: Option<Result<Secured, SudoRefused>>,
 }
 
 /// What the hardening needs from the app: the agent, and the server's account in this computer's list.
@@ -42,7 +48,14 @@ pub trait HardenDeps {
         &self,
         server: &str,
         on_update: impl FnMut(Event) + Send + 'static,
+        on_queued: impl FnOnce() + Send + 'static,
     ) -> impl Future<Output = Result<HardenResult, CallError>>;
+    /// `harden.sudo`: a password drawn on this computer, its hash written by the agent, the password kept here.
+    fn sudo(
+        &self,
+        server: &str,
+        on_event: impl FnMut(Event) + Send + 'static,
+    ) -> impl Future<Output = Result<Secured, SudoRefused>>;
     fn ping(&self, server: &str) -> impl Future<Output = Result<(), CallError>>;
     /// `None` when the app does not own this server's SSH configuration.
     fn switch_user(&self, server: &str, user: &str) -> Option<String>;
@@ -99,6 +112,7 @@ async fn after_cut(
                 user: Some(HARDEN_USER.to_owned()),
                 reconnected: true,
                 error: None,
+                sudo: None,
             });
         }
     }
@@ -109,14 +123,41 @@ async fn after_cut(
     Err(cut)
 }
 
+/// The sudo password is set only once the app speaks as `dev` and SSH no longer takes passwords.
+pub async fn run_securing(
+    server: &str,
+    update: impl FnMut(HardenUpdate) + Clone + Send + 'static,
+    deps: &impl HardenDeps,
+) -> Result<HardenOutcome, CallError> {
+    let mut hardened = run_harden(server, update.clone(), deps).await?;
+
+    if !hardened.reconnected {
+        return Ok(hardened);
+    }
+
+    let mut events = update;
+
+    hardened.sudo = Some(
+        deps.sudo(server, move |event| events(HardenUpdate::Event(event)))
+            .await,
+    );
+
+    Ok(hardened)
+}
+
 pub async fn run_harden(
     server: &str,
     mut update: impl FnMut(HardenUpdate) + Clone + Send + 'static,
     deps: &impl HardenDeps,
 ) -> Result<HardenOutcome, CallError> {
     let mut events = update.clone();
+    let mut queued = update.clone();
     let answer = deps
-        .harden(server, move |event| events(HardenUpdate::Event(event)))
+        .harden(
+            server,
+            move |event| events(HardenUpdate::Event(event)),
+            move || queued(HardenUpdate::Queued),
+        )
         .await;
 
     let harden = match answer {
@@ -134,6 +175,7 @@ pub async fn run_harden(
             user: None,
             reconnected: false,
             error: None,
+            sudo: None,
         });
     }
 
@@ -147,6 +189,7 @@ pub async fn run_harden(
             harden,
             user: None,
             reconnected: false,
+            sudo: None,
         });
     };
 
@@ -159,6 +202,7 @@ pub async fn run_harden(
         user: Some(user),
         reconnected: back.is_ok(),
         error: back.err().map(AfterHarden::Call),
+        sudo: None,
     })
 }
 
@@ -178,6 +222,7 @@ mod tests {
         user: RefCell<String>,
         answers_as: Vec<&'static str>,
         owned: bool,
+        queued: bool,
         log: RefCell<Vec<String>>,
     }
 
@@ -188,6 +233,7 @@ mod tests {
                 user: RefCell::new("root".into()),
                 answers_as,
                 owned: true,
+                queued: false,
                 log: RefCell::new(Vec::new()),
             }
         }
@@ -198,7 +244,12 @@ mod tests {
             &self,
             _: &str,
             mut on_update: impl FnMut(Event) + Send + 'static,
+            on_queued: impl FnOnce() + Send + 'static,
         ) -> Result<HardenResult, CallError> {
+            if self.queued {
+                on_queued();
+            }
+
             on_update(Event {
                 id: 1,
                 event: "step".into(),
@@ -209,6 +260,16 @@ mod tests {
                 .borrow_mut()
                 .take()
                 .unwrap_or(Err(CallError::Refused(Refusal::Closed)))
+        }
+
+        async fn sudo(
+            &self,
+            _: &str,
+            _: impl FnMut(Event) + Send + 'static,
+        ) -> Result<Secured, SudoRefused> {
+            self.log.borrow_mut().push("sudo".into());
+
+            Ok(Secured { kept: true })
         }
 
         async fn ping(&self, _: &str) -> Result<(), CallError> {
@@ -360,6 +421,51 @@ mod tests {
 
         assert_eq!(block_on(run_harden("srv-1", update, &machine)), Err(cut));
         assert_eq!(machine.user.borrow().as_str(), "root");
+    }
+
+    #[test]
+    fn securing_sets_the_sudo_password_once_dev_answers() {
+        let machine = Machine::new(Ok(result(true, false)), vec!["dev"]);
+        let (_, update) = heard();
+
+        let outcome = block_on(run_securing("srv-1", update, &machine));
+
+        assert_eq!(
+            outcome.map(|outcome| outcome.sudo),
+            Ok(Some(Ok(Secured { kept: true })))
+        );
+        assert_eq!(
+            machine.log.borrow().last().map(String::as_str),
+            Some("sudo")
+        );
+    }
+
+    #[test]
+    fn securing_asks_no_password_of_a_machine_that_did_not_come_back() {
+        let machine = Machine::new(Ok(result(true, false)), Vec::new());
+        let (_, update) = heard();
+
+        let outcome = block_on(run_securing("srv-1", update, &machine));
+
+        assert_eq!(outcome.map(|outcome| outcome.sudo), Ok(None));
+        assert!(!machine.log.borrow().iter().any(|line| line == "sudo"));
+    }
+
+    #[test]
+    fn a_hardening_waiting_behind_another_command_says_so() {
+        let mut machine = Machine::new(Ok(result(true, false)), vec!["dev"]);
+
+        machine.queued = true;
+
+        let (heard, update) = heard();
+        let _ = block_on(run_harden("srv-1", update, &machine));
+
+        assert!(
+            heard
+                .lock()
+                .map(|heard| heard.first() == Some(&HardenUpdate::Queued))
+                .unwrap_or_default()
+        );
     }
 
     #[test]

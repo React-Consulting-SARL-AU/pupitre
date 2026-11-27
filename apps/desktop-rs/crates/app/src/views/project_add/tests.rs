@@ -1,20 +1,32 @@
-use gpui::{Entity, TestAppContext};
+use std::sync::Arc;
+
+use agent_client::CallError;
+use gpui::{App, Entity, TestAppContext};
 use serde_json::json;
 
 use crate::i18n::Locale;
 use crate::stores::navigation::{Navigation, View};
 use crate::stores::snapshot::Snapshot;
 use crate::testing;
+use crate::views::install::managed::{Connected, HeldConnection, Tunnels, provide};
 use crate::views::project::process_card::ProcessForm;
 use crate::views::project::processes::Edit;
 use crate::views::project_add::ProjectAdd;
+use crate::views::project_add::github::fake::{FakeGithub, repo};
+use crate::views::project_add::github::{Repos, Sourced};
 use crate::views::project_add::store::{
     Detection, SourceKind, Step, folder_from_source, name_from_source, name_refused,
 };
 
 fn form(cx: &mut TestAppContext) -> Entity<ProjectAdd> {
+    form_given(cx, |_| {})
+}
+
+/// The form opened after `given` set what this computer holds.
+fn form_given(cx: &mut TestAppContext, given: impl FnOnce(&mut App)) -> Entity<ProjectAdd> {
     cx.update(|cx| {
         testing::app(Locale::En, cx);
+        given(cx);
         testing::show_recording("demo-atelier", cx);
         Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(View::ProjectAdd, cx));
 
@@ -140,4 +152,135 @@ fn an_edited_list_is_no_longer_replaced_and_a_folder_reads_in_place(cx: &mut Tes
 
     cx.update(|cx| form.update(cx, |form, cx| form.pick_folder("sandbox/other".into(), cx)));
     cx.update(|cx| assert_eq!(form.read(cx).draft.processes.len(), 2));
+}
+
+/// A GitHub account connected on this computer, as the connections hand it to the screens.
+struct GithubConnected;
+
+impl Connected for GithubConnected {
+    fn held(&self, kind: &str) -> Option<HeldConnection> {
+        (kind == "github").then(|| HeldConnection {
+            token: "ghp_test_only".into(),
+            account_id: Some("flyleaf".into()),
+            settings: serde_json::Map::new(),
+        })
+    }
+
+    fn tunnels(&self) -> Option<Box<dyn Tunnels>> {
+        None
+    }
+}
+
+#[gpui::test]
+fn without_a_github_account_the_source_says_so(cx: &mut TestAppContext) {
+    let form = form(cx);
+
+    testing::settle(&cx.executor());
+
+    cx.update(|cx| {
+        assert_eq!(form.read(cx).draft.kind, SourceKind::Github);
+        assert!(matches!(form.read(cx).repos, Repos::Absent));
+    });
+}
+
+#[gpui::test]
+fn the_accounts_repositories_are_read_once_and_a_pick_fills_the_source(cx: &mut TestAppContext) {
+    let source = Arc::new(FakeGithub::listing(vec![
+        repo("flyleaf/api", false),
+        repo("flyleaf/site", true),
+    ]));
+    let given = source.clone();
+    let form = form_given(cx, move |cx| {
+        provide(Arc::new(GithubConnected), cx);
+        cx.set_global(Sourced(given));
+    });
+
+    testing::settle(&cx.executor());
+
+    cx.update(|cx| {
+        let Repos::Ready(repos) = &form.read(cx).repos else {
+            panic!("the list is not read");
+        };
+
+        assert_eq!(repos.len(), 2);
+
+        form.update(cx, |form, cx| {
+            form.set_kind(SourceKind::Git, cx);
+            form.set_kind(SourceKind::Github, cx);
+        });
+    });
+
+    testing::settle(&cx.executor());
+    assert_eq!(
+        source.read_count(),
+        1,
+        "the kept list serves the same token"
+    );
+
+    cx.update(|cx| form.update(cx, |form, cx| form.load_repos(true, cx)));
+    testing::settle(&cx.executor());
+    assert_eq!(source.read_count(), 2);
+
+    cx.update(|cx| {
+        form.update(cx, |form, cx| {
+            form.pick_repo(repo("flyleaf/site", true), cx)
+        });
+
+        let held = form.read(cx);
+
+        assert_eq!(held.draft.source, "https://github.com/flyleaf/site.git");
+        assert_eq!(held.draft.branch, "main");
+        assert_eq!(held.draft.name, "site");
+        assert!(held.draft.private_repo);
+        assert_eq!(
+            held.params().repo.as_deref(),
+            Some("https://github.com/flyleaf/site.git")
+        );
+    });
+}
+
+#[gpui::test]
+fn a_refused_list_carries_githubs_words(cx: &mut TestAppContext) {
+    let source = Arc::new(FakeGithub {
+        answer: Err("Bad credentials".into()),
+        reads: std::sync::Mutex::new(Vec::new()),
+    });
+    let form = form_given(cx, move |cx| {
+        provide(Arc::new(GithubConnected), cx);
+        cx.set_global(Sourced(source));
+    });
+
+    testing::settle(&cx.executor());
+
+    cx.update(|cx| {
+        let Repos::Failed(CallError::Agent(said)) = &form.read(cx).repos else {
+            panic!("not refused");
+        };
+
+        assert_eq!(said.message, "github refused: Bad credentials.");
+    });
+}
+
+#[gpui::test]
+fn a_new_folder_is_asked_by_name_and_dropped_on_cancel(cx: &mut TestAppContext) {
+    let form = form(cx);
+
+    cx.update(|cx| {
+        form.update(cx, |form, cx| {
+            form.ask_folder(true, cx);
+            form.name_folder("new-site".into(), cx);
+        });
+
+        assert_eq!(
+            form.read(cx)
+                .folder_naming
+                .as_ref()
+                .map(|naming| naming.name.as_str()),
+            Some("new-site")
+        );
+
+        form.update(cx, |form, cx| form.ask_folder(false, cx));
+
+        assert!(form.read(cx).folder_naming.is_none());
+    });
 }

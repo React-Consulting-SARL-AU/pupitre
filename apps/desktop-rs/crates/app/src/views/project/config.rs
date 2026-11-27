@@ -4,9 +4,12 @@ use std::sync::Arc;
 use agent_client::{AgentClient, Call, CallError};
 use contract::Project;
 use contract::schema::{ProjectAddResult, ProjectUpdateParams, ProjectUpdateParamsPatch};
-use gpui::{Context, Task};
+use gpui::{Context, Entity, Task};
 
+use crate::i18n::t;
 use crate::stores::snapshot::Snapshot;
+use crate::views::access::store::Access;
+use crate::views::project::dns::{publish, records, release};
 use crate::views::project::ports::{Held, RowProblem, held_by, held_subdomains, hostnames_of};
 use crate::views::project::processes::{
     Edit, Exposure, ProcessDraft, ProcessProblem, SpanProblem, applied, follow_processes,
@@ -50,6 +53,8 @@ pub enum Run {
     Saved {
         project: Box<Project>,
         warnings: Vec<String>,
+        /// The registry is rewritten, but the names on the web were not all written.
+        sync: Option<CallError>,
     },
     Failed(CallError),
 }
@@ -64,6 +69,8 @@ pub struct ProjectConfig {
     pub part: Part,
     held: Held,
     pub run: Run,
+    /// The server's access keys, held once the Access part opened.
+    pub access: Option<Entity<Access>>,
     saving: Option<Task<()>>,
 }
 
@@ -103,6 +110,7 @@ impl ProjectConfig {
             exposure,
             part,
             run: Run::Idle,
+            access: None,
             saving: None,
         }
     }
@@ -117,8 +125,17 @@ impl ProjectConfig {
         cx.notify();
     }
 
+    /// The keys that open the project are read each time the Access part opens, as Electron's are.
     pub fn set_part(&mut self, part: Part, cx: &mut Context<Self>) {
         self.part = part;
+
+        if part == Part::Access && self.gated() {
+            let access = Access::get(cx);
+
+            access.update(cx, |access, cx| access.reread(cx));
+            self.access = Some(access);
+        }
+
         cx.notify();
     }
 
@@ -298,6 +315,11 @@ impl ProjectConfig {
         };
         let client = self.client.clone();
         let server = self.server.clone();
+        let before = hostnames_of(&self.project.processes);
+        let exposed = self.exposure.is_some();
+        let dropped = !self.dropped().is_empty();
+        let (released, published) = (records(cx), records(cx));
+        let strings = t(cx);
 
         self.run = Run::Saving;
         cx.notify();
@@ -306,6 +328,21 @@ impl ProjectConfig {
             let answer = client
                 .call::<ProjectAddResult>(&server, "project.update", params, Call::new())
                 .await;
+            let mut sync = None;
+
+            if let Ok(updated) = &answer {
+                let kept = hostnames_of(&updated.processes);
+                let gone = before
+                    .into_iter()
+                    .filter(|hostname| !kept.contains(hostname))
+                    .collect();
+
+                release(client.clone(), server.clone(), released, gone, cx).await;
+
+                if exposed && (!kept.is_empty() || dropped) {
+                    sync = publish(client, server, published, strings, cx).await.err();
+                }
+            }
 
             let _ = this.update(cx, |config, cx| {
                 config.run = match answer {
@@ -318,6 +355,7 @@ impl ProjectConfig {
                         Run::Saved {
                             project: Box::new(project),
                             warnings,
+                            sync,
                         }
                     }
                     Err(error) => Run::Failed(error),
@@ -362,6 +400,7 @@ mod tests {
             exposure,
             part: Part::General,
             run: Run::Idle,
+            access: None,
             saving: None,
         }
     }

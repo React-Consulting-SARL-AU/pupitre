@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use agent_client::reach::{AddressReach, ReachFailure};
@@ -74,6 +75,40 @@ impl Runner for SystemSsh {
                 stderr: message,
             },
         }
+    }
+}
+
+/// The demo's new machines, which no `ssh` ever leaves for: a password lays the key, the key opens them after.
+#[derive(Default)]
+pub struct DemoSsh {
+    keyed: AtomicBool,
+}
+
+impl Runner for DemoSsh {
+    fn run(&self, _: Vec<String>, _: &str, env: Vec<(String, String)>) -> Ran {
+        if !env.is_empty() {
+            self.keyed.store(true, Ordering::SeqCst);
+        }
+
+        if self.keyed.load(Ordering::SeqCst) {
+            Ran {
+                code: Some(0),
+                stderr: String::new(),
+            }
+        } else {
+            Ran {
+                code: Some(255),
+                stderr: "Permission denied (publickey,password).".into(),
+            }
+        }
+    }
+}
+
+/// The demo's answer at any address, as an OpenSSH banner reads.
+pub fn demo_reach(_: &str, _: u32) -> AddressReach {
+    AddressReach::Reached {
+        ms: 38,
+        software: "OpenSSH_9.6p1".into(),
     }
 }
 

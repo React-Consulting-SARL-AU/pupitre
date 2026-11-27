@@ -1,21 +1,28 @@
+use contract::schema::AgentOpenParamsKind;
 use contract::{Session, SessionKind};
 use gpui::{
     AnyElement, App, ElementId, Entity, IntoElement, ParentElement, Styled, div,
     prelude::FluentBuilder,
 };
 use ui::{
-    ActiveTheme, ButtonSize, ConfirmButton, EmptyState, Icon, IconName, Inset, Panel, Section,
-    TypeExt,
+    ActiveTheme, Button, ButtonSize, ConfirmButton, EmptyState, Icon, IconName, Inset, Panel,
+    Section, TypeExt,
 };
 
 use crate::format::{memory, uptime};
 use crate::i18n::{Strings, fill, locale, t};
+use crate::views::activity::attach::{agent_of, is_attached, reattach, reattachable};
 use crate::views::activity::store::{Activity, CLEAN, kill_key};
 
 const HEAVY_MB: u64 = 1024;
 const HEAVY_TOTAL_MB: u64 = 2048;
 
-pub fn sessions(store: &Entity<Activity>, sessions: &[Session], cx: &App) -> impl IntoElement {
+pub fn sessions(
+    store: &Entity<Activity>,
+    sessions: &[Session],
+    attached: &[(String, AgentOpenParamsKind)],
+    cx: &App,
+) -> impl IntoElement {
     let strings = &t(cx).activity;
     let colors = cx.theme().colors;
     let locale = locale(cx);
@@ -70,7 +77,7 @@ pub fn sessions(store: &Entity<Activity>, sessions: &[Session], cx: &App) -> imp
         Panel::new().list().children(
             ordered
                 .into_iter()
-                .map(|session| session_row(store, session, cx)),
+                .map(|session| session_row(store, session, attached, cx)),
         ),
     )
 }
@@ -89,7 +96,12 @@ fn kind_of(strings: &Strings, kind: SessionKind) -> (IconName, &'static str) {
     }
 }
 
-fn session_row(store: &Entity<Activity>, session: &Session, cx: &App) -> AnyElement {
+fn session_row(
+    store: &Entity<Activity>,
+    session: &Session,
+    attached: &[(String, AgentOpenParamsKind)],
+    cx: &App,
+) -> AnyElement {
     let strings = t(cx);
     let colors = cx.theme().colors;
     let locale = locale(cx);
@@ -104,6 +116,29 @@ fn session_row(store: &Entity<Activity>, session: &Session, cx: &App) -> AnyElem
     if let Some(project) = &session.project {
         meta.push_str(&format!(" · {project}"));
     }
+
+    if is_attached(attached, session) {
+        meta.push_str(&format!(" · {}", strings.activity.session_tab));
+    }
+
+    let reattach = session
+        .project
+        .clone()
+        .zip(agent_of(session.kind))
+        .filter(|_| reattachable(attached, session))
+        .map(|(project, agent)| {
+            Button::new(
+                ElementId::NamedInteger("session-reattach".into(), pid as u64),
+                strings.activity.session_reattach,
+            )
+            .icon(IconName::PlugZap)
+            .size(ButtonSize::Sm)
+            .hint(fill(
+                strings.activity.session_reattach_hint,
+                &[("project", &project)],
+            ))
+            .on_click(move |_, _, cx| reattach(&project, agent, cx))
+        });
 
     let stopper = store.clone();
     let stop = ConfirmButton::new(
@@ -160,6 +195,7 @@ fn session_row(store: &Entity<Activity>, session: &Session, cx: &App) -> AnyElem
                 })
                 .child(memory(locale, Some(session.ram_mb))),
         )
+        .children(reattach)
         .child(stop)
         .into_any_element()
 }

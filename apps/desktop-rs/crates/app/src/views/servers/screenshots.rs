@@ -6,6 +6,7 @@ use gpui::{
 };
 use ui::ActiveTheme;
 
+use super::host_key::{HostKeyState, HostKeys};
 use super::panel::ServersPanel;
 use super::store::ServersArea;
 use crate::i18n::{Locale, t};
@@ -74,4 +75,28 @@ fn screenshots_servers() {
     })
     .unwrap_or_else(|error| panic!("{error}"));
     both_themes(&mut cx, window, "servers-panel-add");
+
+    cx.update_window(window, |_, _, cx| {
+        let first = ServersArea::get(cx)
+            .read(cx)
+            .servers()
+            .first()
+            .map(|server| server.id.clone())
+            .unwrap_or_default();
+
+        panel.update(cx, |panel, cx| {
+            panel.adding = None;
+            cx.notify();
+        });
+        HostKeys::get(cx).update(cx, |keys, cx| {
+            keys.state = HostKeyState::Changed {
+                server_id: first,
+                expected: "SHA256:q3Vb0rJm7XoQ1h8yZk5cT2uWnE4pLs9dFgA6iRvMxYw".into(),
+                observed: Some("SHA256:Zt7KcN1pQe4bRw8yHu2mXs5vLd9fGj3aEo6iTkBnYrc".into()),
+            };
+            cx.notify();
+        });
+    })
+    .unwrap_or_else(|error| panic!("{error}"));
+    both_themes(&mut cx, window, "servers-panel-host-key");
 }

@@ -1,8 +1,11 @@
 pub mod crypt;
 pub mod delivery;
 pub mod folder;
+pub mod help;
 pub mod secrets;
 pub mod sudo;
+
+pub use help::contact_support;
 
 use std::path::PathBuf;
 use std::sync::Arc;

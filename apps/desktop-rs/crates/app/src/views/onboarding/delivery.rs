@@ -15,7 +15,12 @@ pub enum SendPhase {
 }
 
 impl SendPhase {
-    pub const ALL: [Self; 4] = [Self::Reading, Self::Enrolling, Self::Sending, Self::Starting];
+    pub const ALL: [Self; 4] = [
+        Self::Reading,
+        Self::Enrolling,
+        Self::Sending,
+        Self::Starting,
+    ];
 }
 
 /// `sha256` is the server's own, read back after the write.

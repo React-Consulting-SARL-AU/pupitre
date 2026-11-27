@@ -9,14 +9,16 @@ use ui::{
 };
 
 use crate::i18n::{fill, t};
+use crate::stores::account::AccountArea;
 use crate::stores::announcements::Announcements;
-use crate::stores::navigation::{Navigation, SettingsSection};
+use crate::stores::navigation::{Navigation, SettingsSection, View};
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::{Reading, Snapshot};
 use crate::views::band::window_band;
 use crate::views::onboarding::{self, Onboarding};
 use crate::views::router;
 use crate::views::scaffold::refused;
+use crate::views::settings::account_gate;
 use crate::views::shell::palette::{Palette, palette};
 use crate::views::shell::sidebar::sidebar;
 use crate::views::shell::{Back, Forward, OpenPalette, chord};
@@ -41,12 +43,13 @@ impl Shell {
             .detach();
         let palette = Palette::get(cx);
         let onboarding = Onboarding::get(cx);
-
         let announcements = Announcements::get(cx);
+        let account = AccountArea::get(cx);
 
         cx.observe(&palette, |_, _, cx| cx.notify()).detach();
         cx.observe(&onboarding, |_, _, cx| cx.notify()).detach();
         cx.observe(&announcements, |_, _, cx| cx.notify()).detach();
+        cx.observe(&account, |_, _, cx| cx.notify()).detach();
         onboarding.update(cx, |onboarding, cx| onboarding.resume(cx));
 
         Self {
@@ -195,6 +198,20 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
+        let in_settings = Navigation::get(cx).read(cx).view() == View::Settings;
+
+        if let Some(gate) = (!in_settings).then(|| account_gate(cx)).flatten() {
+            return div()
+                .size_full()
+                .font_ui()
+                .text_color(colors.ink)
+                .bg(colors.base)
+                .child(gate)
+                .child(live_region(cx))
+                .child(toast_layer(window, cx))
+                .child(tooltip_layer(window, cx))
+                .into_any_element();
+        }
 
         if Onboarding::get(cx).read(cx).is_open() || Servers::get(cx).read(cx).list().is_empty() {
             if !Onboarding::get(cx).read(cx).is_open() {
@@ -258,6 +275,43 @@ mod tests {
     use crate::i18n::Locale;
     use crate::stores::navigation::View;
     use crate::testing::{press, settle, shell_window};
+
+    #[gpui::test]
+    fn a_closed_gate_holds_every_page_but_the_settings(cx: &mut TestAppContext) {
+        let cx = shell_window(Locale::En, cx);
+        let signed_out = platform::AccountState {
+            build: platform::BuildKind::Production,
+            console_url: "https://platform.invalid/dashboard".to_owned(),
+            view: platform::AccountView::default(),
+            usage: platform::UsageRight::Absent {
+                console_url: "https://platform.invalid/dashboard".to_owned(),
+            },
+            refusal: None,
+            sealed: true,
+        };
+        let drawn = |view: View, cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| {
+                Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(view, cx));
+            });
+            settle(&cx.executor());
+            cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+
+            cx.debug_bounds(ui::PAGE_HEADING).is_some()
+        };
+
+        cx.update(|_, cx| {
+            AccountArea::get(cx).update(cx, |area, cx| area.hold_at_gate(signed_out, cx));
+        });
+
+        assert!(
+            !drawn(View::Dashboard, cx),
+            "the gate stands in for the dashboard"
+        );
+        assert!(drawn(View::Settings, cx), "the settings stay reachable");
+    }
 
     #[gpui::test]
     fn the_palette_opens_on_its_chord_and_goes_where_it_is_told(cx: &mut TestAppContext) {

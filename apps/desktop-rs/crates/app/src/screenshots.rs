@@ -11,7 +11,7 @@ use ui::{Appearance, Theme};
 
 use crate::demo;
 use crate::i18n::Locale;
-use crate::stores::navigation::{Navigation, View};
+use crate::stores::navigation::{Navigation, ProjectTab, View};
 use crate::testing;
 use crate::views::Gallery;
 use crate::views::project::{ProjectPage, page};
@@ -19,6 +19,8 @@ use crate::views::shell::Shell;
 use crate::views::terminals::{ConsoleTarget, Consoles};
 
 const BENCHMARK_LINES: usize = 100_000;
+/// Electron's `minWidth`.
+const NARROW: f32 = 940.;
 /// About 600 px of the default face's lines.
 const SCROLL_STEP: i32 = 36;
 
@@ -89,13 +91,50 @@ pub fn open<V: Render + 'static>(
 
 /// The whole window on the demo fleet, the atelier's recording shown, on `view`.
 pub fn shell_on(cx: &mut HeadlessAppContext, locale: Locale, view: View) -> AnyWindowHandle {
+    shell_sized(cx, locale, view, 1280.)
+}
+
+/// At Electron's smallest window, where headers wrap and grids fold.
+pub fn shell_narrow(cx: &mut HeadlessAppContext, locale: Locale, view: View) -> AnyWindowHandle {
+    shell_sized(cx, locale, view, NARROW)
+}
+
+fn shell_sized(
+    cx: &mut HeadlessAppContext,
+    locale: Locale,
+    view: View,
+    width: f32,
+) -> AnyWindowHandle {
     cx.update(|cx| {
         testing::app(locale, cx);
         testing::show_recording("demo-atelier", cx);
         Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(view, cx));
     });
 
-    open(cx, 1280., 840., |_, cx| cx.new(Shell::new))
+    open(cx, width, 840., |_, cx| cx.new(Shell::new))
+}
+
+/// Every page of the router at the narrowest window, in French, whose words are the longest.
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_narrow() {
+    for view in View::ALL {
+        if view == View::Project {
+            continue;
+        }
+
+        let mut cx = headless();
+        let window = shell_narrow(&mut cx, Locale::Fr, view);
+
+        capture(&mut cx, window, &format!("narrow-{}", view.slug()));
+    }
+
+    let mut cx = headless();
+    let window = shell_narrow(&mut cx, Locale::Fr, View::Dashboard);
+    let page = project_page(&mut cx, "intranet");
+
+    cx.update(|cx| page.update(cx, |page, cx| page.set_tab(ProjectTab::Overview, cx)));
+    capture(&mut cx, window, "narrow-project");
 }
 
 fn project_page(cx: &mut HeadlessAppContext, project: &str) -> Entity<ProjectPage> {

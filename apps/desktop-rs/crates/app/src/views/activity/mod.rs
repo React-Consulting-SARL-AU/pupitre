@@ -1,3 +1,4 @@
+mod attach;
 mod processes;
 #[cfg(test)]
 mod screenshots;
@@ -11,12 +12,14 @@ pub use store::Activity;
 use crate::i18n::t;
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
+use crate::views::activity::attach::attached;
 use crate::views::activity::processes::processes;
 use crate::views::activity::sessions::sessions;
 use crate::views::scaffold::{Screen, refused};
 
 pub fn screen(_: &mut Window, cx: &mut App) -> AnyElement {
     let store = Activity::get(cx);
+    let attached = attached(cx);
     let servers = Servers::get(cx).read(cx);
     let server = servers.active().map(str::to_owned);
     let eyebrow = servers
@@ -45,6 +48,6 @@ pub fn screen(_: &mut Window, cx: &mut App) -> AnyElement {
 
     screen
         .child(processes(&store, cx))
-        .child(sessions(&store, &held, cx))
+        .child(sessions(&store, &held, &attached, cx))
         .into_any_element()
 }

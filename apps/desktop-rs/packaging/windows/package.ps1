@@ -8,10 +8,11 @@ $workspace = Resolve-Path "$PSScriptRoot\..\.."
 $out = if ($env:PUPITRE_PACKAGE_DIR) { $env:PUPITRE_PACKAGE_DIR } else { "$workspace\target\package" }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
-cargo build --manifest-path "$workspace\Cargo.toml" --release --bin pupitre
+cargo build --manifest-path "$workspace\Cargo.toml" --release --locked --bin pupitre
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
-$binary = "$workspace\target\release\pupitre.exe"
+$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { "$workspace\target" }
+$binary = "$target\release\pupitre.exe"
 $signed = [bool]$env:AZURE_SIGNING_ENDPOINT
 
 function Invoke-Signing([string] $file) {

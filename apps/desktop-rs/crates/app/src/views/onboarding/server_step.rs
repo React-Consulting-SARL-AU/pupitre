@@ -8,11 +8,15 @@ use ui::tokens::{RADIUS_MD, SPACE_GUTTER};
 use ui::{ActiveTheme, Button, Icon, IconName, Section, TypeExt};
 
 use super::machine::{Event, ServerStage};
+use super::organization_note::organization_note;
 use super::store::Onboarding;
 use crate::i18n::t;
+use crate::stores::account::AccountArea;
+use crate::views::fleet;
 use crate::views::scaffold::Screen;
 use crate::views::servers::{
-    AddForm, Addition, FormCancelled, KeyDone, KeyInstallView, ServersArea, config_label,
+    AddForm, Addition, FormCancelled, HostKeys, KeyDone, KeyInstallView, ServersArea, config_label,
+    host_key_alert,
 };
 
 /// The machine to install: one already listed, a new one, then its key.
@@ -34,13 +38,27 @@ impl ServerStep {
         let observed = cx.observe_in(&area, window, |step, area, window, cx| {
             step.follow(&area, window, cx);
         });
+        let host_keys = HostKeys::get(cx);
+        let account = AccountArea::get(cx);
+        let redrawn = [
+            cx.observe(&host_keys, |_, _, cx| cx.notify()),
+            cx.observe(&account, |_, _, cx| cx.notify()),
+        ];
+
+        let mut subscriptions = vec![observed];
+
+        subscriptions.extend(redrawn);
+
+        if let Some(active) = area.read(cx).active().map(str::to_owned) {
+            host_keys.update(cx, |keys, cx| keys.check(&active, cx));
+        }
 
         let mut step = Self {
             area,
             onboarding,
             form: None,
             key: None,
-            _subscriptions: vec![observed],
+            _subscriptions: subscriptions,
         };
 
         if step.area.read(cx).servers().is_empty() {
@@ -171,7 +189,7 @@ impl ServerStep {
 }
 
 impl Render for ServerStep {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let strings = t(cx);
         let words = &strings.onboarding;
         let stage = self.stage();
@@ -180,14 +198,28 @@ impl Render for ServerStep {
             ServerStage::Add => words.server_add_title,
             ServerStage::Key => words.server_key_title,
         };
+        let servers = self.area.read(cx).servers().to_vec();
+        let identity = AccountArea::get(cx)
+            .read(cx)
+            .state
+            .as_ref()
+            .and_then(|state| state.view.identity.clone());
 
-        let mut screen = Screen::new("onboarding-server", title);
+        let mut screen = Screen::new("onboarding-server", title)
+            .column()
+            .plain()
+            .children(host_key_alert(&servers, cx));
+
+        if stage != ServerStage::Key {
+            screen = screen
+                .children(identity.map(|identity| organization_note(&identity, cx)))
+                .child(fleet::panel(true, window, cx));
+        }
 
         match stage {
             ServerStage::Key => screen = screen.children(self.key.clone()),
             ServerStage::Add => screen = screen.children(self.form.clone()),
             ServerStage::Pick => {
-                let servers = self.area.read(cx).servers().to_vec();
                 let step = cx.entity().downgrade();
 
                 screen = screen.child(

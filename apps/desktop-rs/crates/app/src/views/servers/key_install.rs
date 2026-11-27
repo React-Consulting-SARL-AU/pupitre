@@ -81,7 +81,7 @@ impl KeyInstallView {
 
     fn server_of(area: &Entity<ServersArea>, cx: &Context<Self>) -> Option<Server> {
         match &area.read(cx).addition {
-            Addition::Added { server, .. } => Some(server.clone()),
+            Addition::Added { server, .. } => Some(Server::clone(server)),
             Addition::Idle | Addition::Adding | Addition::Failed(_) => None,
         }
     }
@@ -159,7 +159,7 @@ impl Render for KeyInstallView {
                 server,
                 public_key: Some(public_key),
                 copy_id,
-            } => (server.clone(), public_key.clone(), copy_id.clone()),
+            } => (Server::clone(server), public_key.clone(), copy_id.clone()),
             _ => return div().into_any_element(),
         };
         let state = self.area.read(cx).key_install.clone();

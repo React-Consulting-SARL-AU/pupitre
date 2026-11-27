@@ -1,4 +1,5 @@
 mod agent_step;
+mod banner;
 mod choice_steps;
 pub mod delivery;
 mod demo;
@@ -8,7 +9,9 @@ mod harden;
 mod harden_step;
 mod inspection_step;
 mod machine;
+mod organization_note;
 mod rail;
+pub mod restore;
 mod server_step;
 mod store;
 

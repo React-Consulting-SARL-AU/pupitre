@@ -1,65 +1,68 @@
+use contract::schema::BackupManifestTrigger;
 use gpui::{App, Entity, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder, px};
+use platform::PlatformBackup;
 use ui::{
-    ActiveTheme, ButtonSize, ButtonVariant, ConfirmButton, EmptyState, IconName, Panel, Section,
-    SkeletonRows, TypeExt,
+    ActiveTheme, Button, ButtonSize, ButtonVariant, ConfirmButton, EmptyState, IconName, Panel,
+    Section, SkeletonRows, TypeExt,
 };
 
 use crate::i18n::{fill, locale, t};
-use crate::stores::load::Load;
-use crate::views::backups::store::{BackupsPage, Listed, Trigger};
+use crate::views::backups::problem::notice;
+use crate::views::backups::store::{BackupsPage, Listing};
 use crate::views::backups::words::{backup_label, counts_label, dated, weight};
-use crate::views::scaffold::refused;
 
 /// Electron's `BackupsList`: the console's backups of this server, most recent first.
 pub fn list_section(
     page: &Entity<BackupsPage>,
     held: &BackupsPage,
-    list: &Load<Vec<Listed>>,
+    list: &Listing,
     cx: &App,
 ) -> impl IntoElement + use<> {
     let words = &t(cx).backups;
     let section = Section::new(words.list_title).children(
         held.problem
             .as_ref()
-            .map(|error| refused("backup-list-problem", error, cx)),
+            .map(|problem| notice("backup-list-problem", problem, cx)),
     );
 
     match list {
-        Load::Loading => section.child(SkeletonRows::new(
+        Listing::Loading => section.child(SkeletonRows::new(
             "backup-list-reading",
             words.list_title,
             3,
         )),
-        Load::Refused(error) => {
+        Listing::Refused(problem) => {
             let page = page.clone();
 
-            section.child(refused("backup-list-refused", error, cx).retry(
+            section.child(notice("backup-list-refused", problem, cx).retry(
                 t(cx).common.retry,
                 move |_, cx| {
                     page.update(cx, |page, cx| page.read(cx));
                 },
             ))
         }
-        Load::Ready(backups) if backups.is_empty() => {
+        Listing::Ready(backups) if backups.is_empty() => {
             section.child(EmptyState::new(words.list_empty).icon(IconName::Archive))
         }
-        Load::Ready(backups) => {
+        Listing::Ready(backups) => {
             let busy = held.busy();
 
-            section.child(
-                Panel::new().list().children(
-                    backups
-                        .iter()
-                        .map(|backup| row(page, backup, busy, held.removing(&backup.id), cx)),
-                ),
-            )
+            section.child(Panel::new().list().children(backups.iter().map(|backup| {
+                row(
+                    page,
+                    backup,
+                    busy,
+                    held.removing(&backup.declaration.id),
+                    cx,
+                )
+            })))
         }
     }
 }
 
 fn row(
     page: &Entity<BackupsPage>,
-    backup: &Listed,
+    backup: &PlatformBackup,
     busy: bool,
     removing: bool,
     cx: &App,
@@ -68,18 +71,33 @@ fn row(
     let strings = t(cx);
     let words = &strings.backups;
     let colors = cx.theme().colors;
+    let declaration = &backup.declaration;
+    let named = backup_label(locale, backup);
+
+    let revert = {
+        let page = page.clone();
+        let backup = backup.clone();
+
+        Button::new(
+            format!("backup-revert-{}", declaration.id),
+            words.revert_open,
+        )
+        .icon(IconName::History)
+        .size(ButtonSize::Sm)
+        .disabled(busy)
+        .on_click(move |_, _, cx| {
+            page.update(cx, |page, cx| page.ask_revert(Some(backup.clone()), cx));
+        })
+    };
 
     let remove = {
         let page = page.clone();
-        let id = backup.id.clone();
+        let id = declaration.id.clone();
 
         ConfirmButton::new(
-            format!("backup-remove-{}", backup.id),
+            format!("backup-remove-{}", declaration.id),
             words.remove_label,
-            fill(
-                words.remove_question,
-                &[("backup", &backup_label(locale, backup))],
-            ),
+            fill(words.remove_question, &[("backup", &named)]),
             words.remove_confirm,
             strings.common.cancel,
         )
@@ -91,9 +109,9 @@ fn row(
         .on_confirm(move |_, cx| page.update(cx, |page, cx| page.remove(id.clone(), cx)))
     };
 
-    let trigger = match backup.trigger {
-        Trigger::Manual => words.trigger_manual,
-        Trigger::Schedule => words.trigger_schedule,
+    let trigger = match declaration.trigger {
+        BackupManifestTrigger::Manual => words.trigger_manual,
+        BackupManifestTrigger::Schedule => words.trigger_schedule,
     };
 
     div()
@@ -118,10 +136,10 @@ fn row(
                         .gap_2()
                         .text_control()
                         .text_color(colors.ink)
-                        .when_some(backup.name.clone(), |line, name| {
+                        .when_some(declaration.name.clone(), |line, name| {
                             line.child(div().font_weight(gpui::FontWeight::MEDIUM).child(name))
                         })
-                        .child(dated(locale, &backup.created_at))
+                        .child(dated(locale, &declaration.created_at))
                         .child(div().text_small().text_color(colors.ink_3).child(trigger)),
                 )
                 .child(
@@ -131,8 +149,8 @@ fn row(
                         .text_color(colors.ink_3)
                         .child(format!(
                             "{} · {}",
-                            weight(locale, backup.bytes),
-                            counts_label(locale, &backup.counts)
+                            weight(locale, declaration.bytes),
+                            counts_label(locale, &declaration.counts)
                         )),
                 ),
         )
@@ -140,8 +158,10 @@ fn row(
             div()
                 .flex()
                 .flex_none()
+                .flex_wrap()
                 .items_center()
                 .gap_2()
+                .child(revert)
                 .child(remove),
         )
 }

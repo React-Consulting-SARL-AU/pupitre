@@ -240,23 +240,29 @@ mod tests {
         let before = "Host *\n  ServerAliveInterval 30\n";
         let after = with_include(before, &bare());
 
-        assert_eq!(
-            after,
-            format!("{}\n\n{before}", include_line(&bare()))
-        );
+        assert_eq!(after, format!("{}\n\n{before}", include_line(&bare())));
         assert_eq!(with_include(&after, &bare()), after);
-        assert_eq!(with_include("", &bare()), format!("{}\n", include_line(&bare())));
+        assert_eq!(
+            with_include("", &bare()),
+            format!("{}\n", include_line(&bare()))
+        );
     }
 
     #[test]
     fn removing_the_line_gives_back_what_was_there_wherever_it_moved() {
         let before = "Host *\n  ServerAliveInterval 30\n";
 
-        assert_eq!(without_include(&with_include(before, &bare()), &bare()), before);
+        assert_eq!(
+            without_include(&with_include(before, &bare()), &bare()),
+            before
+        );
 
         let moved = format!("Host a\n  User x\n{}\nHost b\n", include_line(&bare()));
 
-        assert_eq!(without_include(&moved, &bare()), "Host a\n  User x\nHost b\n");
+        assert_eq!(
+            without_include(&moved, &bare()),
+            "Host a\n  User x\nHost b\n"
+        );
     }
 
     #[test]
@@ -285,7 +291,10 @@ mod tests {
 
         assert!(written.ends_with("Host mine\n  User me\n"));
         assert!(!share_at(&user, &app(), false).unwrap_or(true));
-        assert_eq!(fs::read_to_string(&user).unwrap_or_default(), "Host mine\n  User me\n");
+        assert_eq!(
+            fs::read_to_string(&user).unwrap_or_default(),
+            "Host mine\n  User me\n"
+        );
     }
 
     #[test]

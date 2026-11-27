@@ -26,7 +26,10 @@ pub fn inspection_step(
     let words = &strings.onboarding;
     let inspection = onboarding.read(cx).inspection.clone();
 
-    let screen = Screen::new("onboarding-inspection", words.inspection_title).eyebrow(server_name);
+    let screen = Screen::new("onboarding-inspection", words.inspection_title)
+        .column()
+        .plain()
+        .eyebrow(server_name);
 
     match inspection {
         Inspection::Done {

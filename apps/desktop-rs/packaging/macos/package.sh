@@ -8,18 +8,19 @@ url_scheme="${PUPITRE_URL_SCHEME:-pupitre}"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 workspace="$(cd "$here/../.." && pwd)"
+target="${CARGO_TARGET_DIR:-$workspace/target}"
 out="${PUPITRE_PACKAGE_DIR:-$workspace/target/package}"
 app="$out/Pupitre.app"
 
-cargo build --manifest-path "$workspace/Cargo.toml" --release --bin pupitre --target aarch64-apple-darwin
-cargo build --manifest-path "$workspace/Cargo.toml" --release --bin pupitre --target x86_64-apple-darwin
+cargo build --manifest-path "$workspace/Cargo.toml" --release --locked --bin pupitre --target aarch64-apple-darwin
+cargo build --manifest-path "$workspace/Cargo.toml" --release --locked --bin pupitre --target x86_64-apple-darwin
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 lipo -create -output "$app/Contents/MacOS/pupitre" \
-  "$workspace/target/aarch64-apple-darwin/release/pupitre" \
-  "$workspace/target/x86_64-apple-darwin/release/pupitre"
+  "$target/aarch64-apple-darwin/release/pupitre" \
+  "$target/x86_64-apple-darwin/release/pupitre"
 
 sed -e "s/@BUNDLE_ID@/$bundle_id/" -e "s/@VERSION@/$version/" -e "s/@URL_SCHEME@/$url_scheme/" \
   "$here/Info.plist" > "$app/Contents/Info.plist"
@@ -46,7 +47,8 @@ if [[ -n "${APPLE_CERTIFICATE:-}" ]]; then
     --keychain "$keychain" --sign "$identity" "$app"
   codesign --verify --strict --deep "$app"
 
-  printf '%s' "${APPLE_API_KEY_CONTENT:?}" > "$out/notary.p8"
+  # The release note holds the .p8 in base 64, as APPLE_CERTIFICATE holds the .p12.
+  (umask 077 && printf '%s' "${APPLE_API_KEY_CONTENT:?}" | base64 --decode > "$out/notary.p8")
   ditto -c -k --keepParent "$app" "$out/notarize.zip"
   xcrun notarytool submit "$out/notarize.zip" --wait \
     --key "$out/notary.p8" --key-id "${APPLE_API_KEY_ID:?}" --issuer "${APPLE_API_ISSUER:?}"
@@ -61,7 +63,8 @@ rm -rf "$staging"
 mkdir -p "$staging"
 cp -R "$app" "$staging/"
 ln -s /Applications "$staging/Applications"
-hdiutil create -volname Pupitre -srcfolder "$staging" -ov -format UDZO "$out/Pupitre-$version-universal.dmg"
+# HFS+: on APFS, hdiutil sizes the image too small for the bundle and stops with "no space left on device".
+hdiutil create -volname Pupitre -srcfolder "$staging" -ov -fs HFS+ -format UDZO "$out/Pupitre-$version-universal.dmg"
 rm -rf "$staging"
 
 if [[ -n "${APPLE_CERTIFICATE:-}" ]]; then

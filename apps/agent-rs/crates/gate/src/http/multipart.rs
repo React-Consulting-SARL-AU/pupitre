@@ -142,13 +142,21 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// A line up to its newline, or what is left before the end.
-    fn line(&mut self) -> Option<(Vec<u8>, bool)> {
+    /// A line up to its newline, or what is left before the end; None once it outgrows limit, so a line without end is never kept.
+    fn line(&mut self, limit: usize) -> Option<(Vec<u8>, bool)> {
+        let mut searched = 0;
+
         loop {
-            if let Some(end) = self.buffered().iter().position(|&byte| byte == b'\n') {
+            if let Some(end) = self.buffered()[searched..].iter().position(|&byte| byte == b'\n') {
+                let end = searched + end;
                 let line = self.buffered()[..=end].to_vec();
                 self.at += end + 1;
                 return Some((line, true));
+            }
+
+            searched = self.buffered().len();
+            if searched >= limit {
+                return None;
             }
 
             if !self.fill()? {
@@ -163,7 +171,7 @@ impl<'a> Reader<'a> {
         let mut expect_new_part = false;
 
         loop {
-            let (line, complete) = self.line()?;
+            let (line, complete) = self.line(PEEK)?;
 
             if !complete && self.final_boundary(&line) {
                 return Some(None);
@@ -226,7 +234,7 @@ impl<'a> Reader<'a> {
         let mut headers: Vec<(String, String)> = Vec::new();
 
         loop {
-            let (line, complete) = self.line()?;
+            let (line, complete) = self.line(usize::try_from(budget).unwrap_or(0))?;
             if !complete {
                 return None;
             }

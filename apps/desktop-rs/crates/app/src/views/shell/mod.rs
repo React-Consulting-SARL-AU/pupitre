@@ -38,7 +38,7 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// A view's name, as the sidebar, the palette and an unported screen's title all say it.
+/// A view's name, as the sidebar and the palette say it.
 pub fn view_title(view: View, strings: &Strings) -> &'static str {
     let words = &strings.shell;
 

@@ -3,13 +3,15 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 use ui::{
-    ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, CheckLine, Field, FieldText,
-    IconName, Inset, Panel, ScrollArea, Section, Select, SwitchLine, Tab, TextField, TypeExt,
+    ActionBar, ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, CheckLine, Field,
+    FieldText, IconName, Inset, Panel, ScrollArea, Section, Select, SwitchLine, Tab, TextField,
+    TypeExt,
 };
 
 use crate::i18n::{fill, t};
 use crate::looks::state_word;
 use crate::stores::snapshot::Snapshot;
+use crate::views::access::keys::keys;
 use crate::views::project::config::{Part, ProjectConfig, Run};
 use crate::views::project::fields::bound;
 use crate::views::project::process_card::{ProcessForm, ProcessList, process_list};
@@ -133,7 +135,7 @@ pub fn config_panel(
         Part::General => general(config, window, cx),
         Part::Runtimes => runtimes_part(config, &runtimes, cx),
         Part::Processes => processes_part(config, window, cx),
-        Part::Access => access(config, cx),
+        Part::Access => access(config, window, cx),
     };
 
     let outcome = outcome(config, cx);
@@ -160,7 +162,7 @@ pub fn config_panel(
         let entity = config.clone();
 
         Button::new("config-save", strings.project_config.save)
-            .icon(IconName::Check)
+            .icon(IconName::Save)
             .variant(ButtonVariant::Inverse)
             .disabled(!ready || saving)
             .loading(saving)
@@ -204,28 +206,12 @@ pub fn config_panel(
             ),
         )
         .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap_4()
-                .border_t_1()
-                .border_color(colors.line)
-                .bg(colors.surface)
-                .px_8()
-                .py_3()
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .flex_1()
-                        .min_w_0()
-                        .text_small()
-                        .text_color(colors.ink_3)
-                        .children(consequences),
-                )
-                .child(save),
+            div().flex_none().child(
+                ActionBar::new()
+                    .column(false)
+                    .note(div().flex().flex_col().gap_1().children(consequences))
+                    .child(save),
+            ),
         )
         .into_any_element()
 }
@@ -262,20 +248,15 @@ fn general(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut App) ->
     Section::new(strings.project_config.start_title)
         .child(
             Panel::new().inset(Inset::Lg).child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_6()
-                    .child(boot)
-                    .child(
-                        Field::new(
-                            strings.project_add.form_branch_label,
-                            div()
-                                .max_w(px(384.))
-                                .child(TextField::line(&state).disabled(!repo)),
-                        )
-                        .help(strings.project_config.branch_help),
-                    ),
+                div().flex().flex_col().gap_6().child(boot).child(
+                    Field::new(
+                        strings.project_add.form_branch_label,
+                        div()
+                            .max_w(px(384.))
+                            .child(TextField::line(&state).disabled(!repo)),
+                    )
+                    .help(strings.project_config.branch_help),
+                ),
             ),
         )
         .into_any_element()
@@ -372,7 +353,7 @@ fn processes_part(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut 
     )
 }
 
-fn access(config: &Entity<ProjectConfig>, cx: &mut App) -> AnyElement {
+fn access(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut App) -> AnyElement {
     let strings = &t(cx).project_config;
     let colors = cx.theme().colors;
     let held = config.read(cx);
@@ -381,6 +362,10 @@ fn access(config: &Entity<ProjectConfig>, cx: &mut App) -> AnyElement {
     let exposed = held.exposure.is_some();
     let processes = held.draft.processes.clone();
     let declared = held.project.processes.clone();
+    let name = held.project.name.clone();
+    let keys_part = held.access.clone().filter(|_| gated).map(|store| {
+        keys(&store, Some(&name), t(cx).access.keys_title, window, cx).into_any_element()
+    });
     let opened = processes.iter().any(|process| {
         process.access == Access::Public || (process.access == Access::Project && !guarded)
     });
@@ -517,6 +502,7 @@ fn access(config: &Entity<ProjectConfig>, cx: &mut App) -> AnyElement {
                     )
                 }),
         )
+        .children(keys_part)
         .into_any_element()
 }
 
@@ -525,8 +511,12 @@ fn outcome(config: &Entity<ProjectConfig>, cx: &App) -> Vec<AnyElement> {
 
     match &config.read(cx).run {
         Run::Idle | Run::Saving => Vec::new(),
-        Run::Saved { project, warnings } => {
-            let mut said = vec![
+        Run::Saved {
+            project,
+            warnings,
+            sync,
+        } => {
+            let mut outcome = vec![
                 Callout::new(
                     CalloutTone::Ok,
                     fill(
@@ -540,7 +530,7 @@ fn outcome(config: &Entity<ProjectConfig>, cx: &App) -> Vec<AnyElement> {
                 .into_any_element(),
             ];
 
-            said.extend(warnings.iter().map(|warning| {
+            outcome.extend(warnings.iter().map(|warning| {
                 Callout::new(
                     CalloutTone::Warn,
                     fill(strings.project_config.warning, &[("warning", warning)]),
@@ -548,7 +538,23 @@ fn outcome(config: &Entity<ProjectConfig>, cx: &App) -> Vec<AnyElement> {
                 .into_any_element()
             }));
 
-            said
+            if let Some(refused) = sync {
+                let (message, fix) = said(strings, refused);
+
+                outcome.push(
+                    Callout::new(
+                        CalloutTone::Warn,
+                        fill(
+                            strings.project_config.sync_refused,
+                            &[("message", &message)],
+                        ),
+                    )
+                    .fix(fix)
+                    .into_any_element(),
+                );
+            }
+
+            outcome
         }
         Run::Failed(error) => {
             let (message, fix) = said(strings, error);

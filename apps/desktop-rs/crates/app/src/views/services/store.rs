@@ -4,11 +4,13 @@ use std::time::Duration;
 use agent_client::{Call, CallError};
 use contract::ServiceState;
 use contract::schema::{
-    DbUrlResult, ModuleConfigParams, ServiceRestartResult, ServiceStopResultLogin, UninstallParams,
-    UninstallResult,
+    DbUrlResult, ModuleConfigParams, ServiceRestartResult, ServiceStopResultLogin,
+    TunnelStatusResult, UninstallParams, UninstallResult,
 };
 use gpui::{App, AppContext, ClipboardItem, Context, Entity, Global};
+use serde_json::json;
 
+use crate::i18n::t;
 use crate::runtime::Runtime;
 use crate::stores::load::Load;
 use crate::stores::navigation::{Navigation, View};
@@ -16,6 +18,8 @@ use crate::stores::pending::{Gestures, Pending};
 use crate::stores::servers::{Servers, Switched};
 use crate::stores::snapshot::Snapshot;
 use crate::views::catalog::store::Catalog;
+use crate::views::forwards::store::{Forwards, Opening, Refused};
+use crate::views::project::dns::{publish, records};
 
 /// A service's page as the screen holds it: credential labels only, their values never leave the answer.
 #[derive(Clone, Debug, PartialEq)]
@@ -71,6 +75,7 @@ impl Control {
 /// The row the database's connection URL shows in, among the credentials (Electron's `CONNECTION_LABEL`).
 pub const CONNECTION_LABEL: &str = "connection-url";
 const COPIED_MS: u64 = 1600;
+const EXPOSURE_PREFIX: &str = "exposure.";
 
 /// A removal from its confirmation to the server's answer.
 pub enum Removal {
@@ -90,6 +95,10 @@ pub struct ServicesStore {
     revealed: BTreeMap<String, String>,
     copied: Option<String>,
     removal: Removal,
+    forward_refused: Option<Refused>,
+    /// Read with an exposure module's page, for the routes it serves.
+    tunnel: Option<TunnelStatusResult>,
+    tunnel_problem: Option<CallError>,
     pending: Pending,
 }
 
@@ -134,6 +143,9 @@ impl ServicesStore {
                 revealed: BTreeMap::new(),
                 copied: None,
                 removal: Removal::Idle,
+                forward_refused: None,
+                tunnel: None,
+                tunnel_problem: None,
                 pending: Pending::default(),
             }
         });
@@ -187,6 +199,9 @@ impl ServicesStore {
         self.revealed.clear();
         self.copied = None;
         self.removal = Removal::Idle;
+        self.forward_refused = None;
+        self.tunnel = None;
+        self.tunnel_problem = None;
     }
 
     pub fn hide(&mut self, label: &str, cx: &mut Context<Self>) {
@@ -334,6 +349,71 @@ impl ServicesStore {
         self.gesture("service.status", cx, work, |store, answer, _| {
             store.detail = Load::from_answer(answer.map(ServiceDetail::from));
         });
+
+        if module.starts_with(EXPOSURE_PREFIX) {
+            self.read_tunnel(cx);
+        }
+    }
+
+    fn read_tunnel(&mut self, cx: &mut Context<Self>) {
+        let Some(server) = active(cx) else {
+            return;
+        };
+        let client = Runtime::client(cx);
+        let work = async move {
+            client
+                .call::<TunnelStatusResult>(&server, "tunnel.status", json!({}), Call::new())
+                .await
+        };
+
+        self.gesture("tunnel.status", cx, work, |store, answer, _| match answer {
+            Ok(tunnel) => store.tunnel = Some(tunnel),
+            Err(error) => store.tunnel_problem = Some(error),
+        });
+    }
+
+    pub fn exposure(&self) -> Option<&TunnelStatusResult> {
+        exposure_of(self.open.as_deref(), self.tunnel.as_ref())
+    }
+
+    pub fn tunnel_problem(&self) -> Option<&CallError> {
+        self.tunnel_problem.as_ref()
+    }
+
+    pub fn syncing(&self) -> bool {
+        self.pending.is("tunnel.sync")
+    }
+
+    /// Electron's `tunnel.sync`: the agent rewrites its routes, then the app writes their Cloudflare records.
+    pub fn sync_routes(&mut self, cx: &mut Context<Self>) {
+        let Some(server) = active(cx) else {
+            return;
+        };
+        let client = Runtime::client(cx);
+        let records = records(cx);
+        let strings = t(cx);
+        let async_cx = cx.to_async();
+        let work = async move {
+            let written =
+                publish(client.clone(), server.clone(), records, strings, &async_cx).await;
+            let read = client
+                .call::<TunnelStatusResult>(&server, "tunnel.status", json!({}), Call::new())
+                .await;
+
+            (written, read)
+        };
+
+        self.tunnel_problem = None;
+        self.gesture("tunnel.sync", cx, work, |store, (written, read), _| {
+            match read {
+                Ok(tunnel) => store.tunnel = Some(tunnel),
+                Err(error) => store.tunnel_problem = Some(error),
+            }
+
+            if let Err(error) = written {
+                store.tunnel_problem = Some(error);
+            }
+        });
     }
 
     pub fn control(&mut self, control: Control, cx: &mut Context<Self>) {
@@ -364,6 +444,32 @@ impl ServicesStore {
         });
     }
 
+    pub fn forward_refused(&self) -> Option<&Refused> {
+        self.forward_refused.as_ref()
+    }
+
+    /// Electron's `tunnel.forward`: the module's port on this computer, under the server's own number when free here.
+    pub fn forward(&mut self, port: u16, cx: &mut Context<Self>) {
+        let (Some(server), Some(module)) = (active(cx), self.open.clone()) else {
+            return;
+        };
+        let opening = Opening {
+            prefer_remote: true,
+            ..Opening::default()
+        };
+        let opened = Forwards::get(cx).update(cx, |forwards, cx| {
+            forwards.open(&server, i64::from(port), Some(&module), opening, cx)
+        });
+
+        self.forward_refused = opened.err();
+        cx.notify();
+    }
+
+    pub fn dismiss_forward(&mut self, cx: &mut Context<Self>) {
+        self.forward_refused = None;
+        cx.notify();
+    }
+
     #[cfg(test)]
     pub fn open_module(&self) -> Option<&str> {
         self.open.as_deref()
@@ -391,6 +497,21 @@ fn load_catalog(server: &str, cx: &mut App) {
         .unwrap_or_default();
 
     catalog.update(cx, |catalog, cx| catalog.load(server, installed, None, cx));
+}
+
+/// The tunnel the open page is the module of, once read: another provider's routes are not this page's.
+pub fn exposure_of<'a>(
+    open: Option<&str>,
+    tunnel: Option<&'a TunnelStatusResult>,
+) -> Option<&'a TunnelStatusResult> {
+    let provider = open?.strip_prefix(EXPOSURE_PREFIX)?;
+
+    tunnel.filter(|tunnel| {
+        tunnel.installed
+            && tunnel
+                .provider
+                .is_some_and(|held| held.as_str() == provider)
+    })
 }
 
 fn active(cx: &App) -> Option<String> {

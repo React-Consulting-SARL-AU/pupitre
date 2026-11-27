@@ -5,7 +5,9 @@ use crate::i18n::Locale;
 use crate::stores::load::Load;
 use crate::stores::navigation::View;
 use crate::testing::{self, shell_window};
-use crate::views::services::store::Control;
+use crate::views::forwards::store::Forwards;
+use crate::views::services::store::{Control, exposure_of};
+use contract::schema::{TunnelStatusResult, TunnelSyncResultProvider, TunnelSyncResultState};
 
 #[gpui::test]
 fn a_page_that_cannot_be_read_says_why_and_offers_again(cx: &mut TestAppContext) {
@@ -69,4 +71,94 @@ fn a_service_opened_from_the_list_shows_its_page(cx: &mut TestAppContext) {
             .map(str::to_owned)),
         Some("db.postgres".to_owned())
     );
+}
+
+#[gpui::test]
+fn a_tunnel_opened_from_a_service_is_named_after_it_and_opened_once(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+
+    let store = cx.update(ServicesStore::get);
+    let forwards = cx.update(Forwards::get);
+
+    store.update(cx, |store, cx| store.show("db.postgres", cx));
+    testing::settle(&cx.executor());
+    store.update(cx, |store, cx| store.forward(5432, cx));
+
+    let opened = forwards.read_with(cx, |forwards, _| forwards.list());
+
+    assert!(store.read_with(cx, |store, _| store.forward_refused().is_none()));
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0].server_id, "demo-atelier");
+    assert_eq!(opened[0].remote_port, 5432);
+    assert_eq!(opened[0].label, "db.postgres");
+
+    store.update(cx, |store, cx| store.forward(5432, cx));
+
+    assert_eq!(
+        forwards.read_with(cx, |forwards, _| forwards.list().len()),
+        1
+    );
+}
+
+#[gpui::test]
+fn a_port_that_does_not_exist_is_refused_on_the_page(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+
+    let store = cx.update(ServicesStore::get);
+
+    store.update(cx, |store, cx| store.show("db.postgres", cx));
+    testing::settle(&cx.executor());
+    store.update(cx, |store, cx| store.forward(0, cx));
+
+    assert!(store.read_with(cx, |store, _| store.forward_refused().is_some()));
+
+    store.update(cx, |store, cx| store.dismiss_forward(cx));
+
+    assert!(store.read_with(cx, |store, _| store.forward_refused().is_none()));
+}
+
+#[test]
+fn only_the_exposure_page_of_the_tunnels_provider_lists_its_routes() {
+    let tunnel = |installed: bool| TunnelStatusResult {
+        installed,
+        provider: Some(TunnelSyncResultProvider::Cloudflare),
+        routes: Vec::new(),
+        state: TunnelSyncResultState::Running,
+    };
+    let (installed, absent) = (tunnel(true), tunnel(false));
+
+    assert!(exposure_of(Some("exposure.cloudflare"), Some(&installed)).is_some());
+    assert!(exposure_of(Some("exposure.caddy"), Some(&installed)).is_none());
+    assert!(exposure_of(Some("db.postgres"), Some(&installed)).is_none());
+    assert!(exposure_of(Some("exposure.cloudflare"), Some(&absent)).is_none());
+    assert!(exposure_of(None, Some(&installed)).is_none());
+}
+
+#[gpui::test]
+fn a_tunnel_that_cannot_be_read_shows_no_routes(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+
+    let store = cx.update(ServicesStore::get);
+
+    store.update(cx, |store, cx| store.show("exposure.cloudflare", cx));
+    testing::settle(&cx.executor());
+
+    store.read_with(cx, |store, _| {
+        assert!(store.tunnel_problem().is_some());
+        assert!(store.exposure().is_none());
+    });
+
+    store.update(cx, |store, cx| store.show("db.postgres", cx));
+    testing::settle(&cx.executor());
+
+    assert!(store.read_with(cx, |store, _| store.tunnel_problem().is_none()));
 }

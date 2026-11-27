@@ -36,7 +36,7 @@ src/views/router.rs    View → views::<area>::screen — every arm already exis
 src/views/scaffold/    Screen on `ui::PageHeader` (eyebrow, title, meta, description, actions, tabs, notices, fill,
                        column, plain, footer pinned under the scroll and drawn bare: `ui::ActionBar` draws its own
                        line), refused(id, error, cx) -> ui::ErrorNotice (chain .retry/.dismiss/.bare), said(),
-                       account_said(), unported(); empty states are `ui::EmptyState`
+                       account_said(); empty states are `ui::EmptyState`
 src/views/shell/       Shell (sidebar | band + page), sidebar, server switch, palette (⌘K), keymap (key context
                        "Shell"), view_title
 src/views/<area>/      one folder per area: mod.rs (screen()), store.rs, one file per component of substance
@@ -127,7 +127,13 @@ impl Services {
 | the platform's address | `Runtime::get(cx).platform` (`PlatformAddress`: `platform_url()`, `agent_platform_url()`, `build_kind()`) | read at boot from `packages/shared` and `PUPITRE_PLATFORM_URL` / `PUPITRE_AGENT_PLATFORM_URL`; tests point at `.invalid` |
 | a secret in the keychain | `runtime::secrets::Secrets::get(cx).vault()` (`data::vault::Vault`) | keychain "dev.pupitre.app" on the own folder, memory otherwise; never put a secret in a store |
 | the sudo password of `dev` | `runtime::sudo::SudoPasswords::get(cx)`: `state(server)`, `reveal(server)` (one reveal or copy, never stored), `forget(server, cx)`; `runtime::sudo::secure(server, on_event, cx)` (`harden.sudo`), `runtime::sudo::enter(server, password, cx)` (proven by a privileged ping, then kept) | the privileged channel opens on demand with it; `SudoRefused::said(strings)` words a refusal |
-| the platform account | `stores::account::AccountArea::get(cx)`: `state` (`Option<AccountState>`), `sign_in`, `devices`; `read`, `refresh`, `sign_in(cx)`, `cancel_sign_in`, `sign_out`, `read_devices`, `revoke_device` | every call runs off the interface thread; word an `AccountError` with `scaffold::account_said` |
+| the platform account | `stores::account::AccountArea::get(cx)`: `state` (`Option<AccountState>`), `sign_in`, `devices`; `read`, `refresh`, `switch_organization(id, cx)`, `sign_in(cx)`, `cancel_sign_in`, `sign_out`, `read_devices`, `revoke_device`; `gate()` (`Reading`/`Closed`/`Open`, the shell shows the account gate while closed; the demo is always open) | every call runs off the interface thread; word an `AccountError` with `scaffold::account_said` |
+| the console session (platform calls: fleet, backups, enrolment, key approvals) | `AccountArea::get(cx).read(cx).platform()` → `Arc<platform::Account>` (`fleet()`, `backups(..)`, `key_approvals()`, `approve_key(..)`, `enroll(..)`, `release_bytes(..)`…) | blocking: call it inside `cx.background_executor().spawn` |
+| send the agent to a new server | the onboarding's `delivery::courier(cx)`; `runtime::delivery::AgentCourier` is laid there at boot (not in the demo): probe, enrolment, signed release (or the carried agent on a development build, `PUPITRE_AGENT_DIST`), the binary over SSH with the sudo password, the agent's token exchange, then `keys.trust` | phases on the `UnboundedSender<SendPhase>`; `runtime::delivery::PROBE_SCRIPT` is the machine report |
+| devices waiting to be allowed | `stores::account::approvals::Approvals::get(cx)`: `list`, `progress`, `read(cx)`, `approve(&approval, cx)`; `approval_said(error, approval, strings)` | signed with the device key by `ssh-keygen -Y sign`; the Settings Account panel shows them |
+| the agent picker shortcut | `views::terminals::open_first_agent(cx)` (menu "New agent", ⌘⇧T) | opens in the project on screen, else at the server |
+| mail to support, site pages | `runtime::contact_support(cx)`; `runtime::help::open_help(HelpPage::{Docs, Legal}, cx)` | `platform::{SUPPORT_CONTACT, SITE_ORIGIN}`; the mail names the build and the system, the pages follow the language |
+| sizes, rates and dates | `format::{weight, rate, dated, day, since, clock, memory, uptime}` | strings in `i18n/format.rs` (units, months) |
 | a forward to this computer | `views::forwards::store::Forwards::get(cx).open(server, port, label, Opening, cx)` | `Refused::said(strings)`; the sidebar panel shows it |
 | a sentence for screen readers | `stores::announcements::announce(text, Urgency, cx)` | the shell's `ui::LiveRegion` says it |
 | a journal for `ui::JournalPane` | `journal::JournalBuffer` + `journal::pane_rows(buffer, strings, locale)` | addresses become links, Pupitre's marks become rules |

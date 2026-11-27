@@ -5,6 +5,7 @@ use gpui::{
 use ui::{ActiveTheme, Button, ButtonVariant, IconName, TypeExt, WaitingNotice};
 
 use super::agent_step::agent_step;
+use super::banner::banner;
 use super::choice_steps::ChoiceSteps;
 use super::harden_step::{done_step, harden_step};
 use super::inspection_step::inspection_step;
@@ -13,6 +14,8 @@ use super::rail::{Rail, step_words};
 use super::server_step::ServerStep;
 use super::store::{Inspection, Onboarding};
 use crate::i18n::t;
+use crate::stores::account::AccountArea;
+use crate::stores::channels::Channels;
 use crate::views::band::window_band;
 use crate::views::install::duration::spoken;
 use crate::views::scaffold::Screen;
@@ -31,9 +34,13 @@ impl OnboardingFlow {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let onboarding = Onboarding::get(cx);
         let area = ServersArea::get(cx);
+        let account = AccountArea::get(cx);
+        let channels = Channels::get(cx);
         let watched = vec![
             cx.observe(&onboarding, |_, _, cx| cx.notify()),
             cx.observe(&area, |_, _, cx| cx.notify()),
+            cx.observe(&account, |_, _, cx| cx.notify()),
+            cx.observe(&channels, |_, _, cx| cx.notify()),
         ];
 
         Self {
@@ -112,6 +119,8 @@ impl OnboardingFlow {
                 "onboarding-recovering",
                 strings.onboarding.resume_reading_title,
             )
+            .column()
+            .plain()
             .child(
                 WaitingNotice::new(
                     "onboarding-recovering-waiting",
@@ -137,10 +146,13 @@ impl OnboardingFlow {
                 .update(cx, |steps, cx| steps.shown(step, cx));
         }
 
+        // Another onboarding starts from a catalogue read for it, not from this one's screens.
+        self.choice_steps = None;
+
         match step {
             Step::Inspection => inspection_step(&self.onboarding, &server.id, name, cx),
             Step::Agent => agent_step(&self.onboarding, name, cx),
-            Step::Harden => harden_step(&self.onboarding, &server.id, name, cx),
+            Step::Harden => harden_step(&self.onboarding, &server.id, name, window, cx),
             Step::Done => done_step(&self.onboarding, &server.id, name, server.user.clone(), cx),
             Step::Server
             | Step::Restore
@@ -148,6 +160,8 @@ impl OnboardingFlow {
             | Step::Config
             | Step::Install
             | Step::Data => Screen::new("onboarding-unported", step_words(strings, step))
+                .column()
+                .plain()
                 .eyebrow(name)
                 .into_any_element(),
         }
@@ -193,14 +207,22 @@ impl Render for OnboardingFlow {
             _ => None,
         };
         let steps = planned_steps(&machine, verdict.as_ref());
-        let server_name = machine
-            .server_id
-            .as_deref()
-            .and_then(|id| self.area.read(cx).server(id))
-            .map(|server| server.name.clone().into());
+        let named = machine.server_id.as_deref().and_then(|id| {
+            self.area
+                .read(cx)
+                .server(id)
+                .map(|server| (id.to_owned(), server.name.clone()))
+        });
+        let server_name = named.as_ref().map(|(_, name)| name.clone().into());
         let stage = (step == Step::Server)
             .then(|| self.server_step.as_ref().map(|step| step.read(cx).stage()))
             .flatten();
+        let banner = banner(
+            named
+                .as_ref()
+                .map(|(id, name)| (id.as_str(), name.as_str())),
+            cx,
+        );
         let body = self.body(step, window, cx);
 
         div()
@@ -217,6 +239,7 @@ impl Render for OnboardingFlow {
                     .min_w_0()
                     .min_h_0()
                     .child(self.band(step, cx))
+                    .children(banner)
                     .child(div().flex_1().min_h_0().max_w(px(1100.)).child(body)),
             )
             .into_any_element()

@@ -3,17 +3,23 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use ui::{
-    ActiveTheme, EmptyState, Field, Icon, IconButton, IconName, LiveDuration, RadioGroup,
-    RadioOption, ScrollArea, TextField, TypeExt, WaitingLine, WaitingNotice,
+    ActiveTheme, Button, Callout, CalloutTone, EmptyState, Field, Icon, IconButton, IconName,
+    LiveDuration, RadioGroup, RadioOption, ScrollArea, TextField, TypeExt, WaitingLine,
+    WaitingNotice,
 };
 
 use crate::i18n::{fill, t};
 use crate::stores::load::Load;
+use crate::stores::navigation::{Navigation, View};
+use crate::stores::snapshot::Snapshot;
 use crate::views::install::duration::spoken;
 use crate::views::project::fields::bound;
-use crate::views::project_add::store::{Detection, ProjectAdd, SourceKind};
+use crate::views::project_add::folder_create::{folder_dialog, new_folder_button};
+use crate::views::project_add::repos::repos;
+use crate::views::project_add::store::{Detection, GITHUB_TOOL, ProjectAdd, SourceKind};
 use crate::views::scaffold::refused;
 
+const GITHUB: &str = "github";
 const GIT: &str = "git";
 const DIR: &str = "dir";
 
@@ -30,9 +36,15 @@ pub fn source_fields(
             "project-add-kind",
             strings.source_label,
             match form.draft.kind {
+                SourceKind::Github => GITHUB,
                 SourceKind::Git => GIT,
                 SourceKind::Dir => DIR,
             },
+        )
+        .option(
+            RadioOption::new(GITHUB, strings.source_github_title)
+                .icon(IconName::FolderGit2)
+                .detail(strings.source_github_detail),
         )
         .option(
             RadioOption::new(GIT, strings.source_git_title)
@@ -45,10 +57,10 @@ pub fn source_fields(
                 .detail(strings.source_dir_detail),
         )
         .on_change(move |value, _, cx| {
-            let kind = if value.as_ref() == DIR {
-                SourceKind::Dir
-            } else {
-                SourceKind::Git
+            let kind = match value.as_ref() {
+                GITHUB => SourceKind::Github,
+                DIR => SourceKind::Dir,
+                _ => SourceKind::Git,
             };
 
             entity.update(cx, |form, cx| form.set_kind(kind, cx));
@@ -56,6 +68,7 @@ pub fn source_fields(
     };
 
     let place = match form.draft.kind {
+        SourceKind::Github => repos(form, window, cx),
         SourceKind::Git => {
             let entity = cx.entity();
             let state = bound(
@@ -75,10 +88,10 @@ pub fn source_fields(
             .help(strings.form_source_help)
             .into_any_element()
         }
-        SourceKind::Dir => folders(form, cx),
+        SourceKind::Dir => folders(form, window, cx),
     };
 
-    let branch = (form.draft.kind == SourceKind::Git).then(|| {
+    let branch = (form.draft.kind != SourceKind::Dir).then(|| {
         let entity = cx.entity();
         let state = bound(
             "project-add-branch",
@@ -96,6 +109,21 @@ pub fn source_fields(
         .help(strings.form_branch_help)
     });
 
+    // A private clone needs the git identity the GitHub module installs: warned before it fails.
+    let unreachable = (form.draft.private_repo && !github_module(form, cx)).then(|| {
+        Callout::new(CalloutTone::Warn, strings.github_module)
+            .fix(Some(strings.github_module_fix))
+            .action(
+                Button::new("github-install", strings.github_install)
+                    .icon(IconName::Package)
+                    .on_click(|_, _, cx| {
+                        Navigation::get(cx)
+                            .update(cx, |navigation, cx| navigation.go_to(View::Services, cx));
+                    }),
+            )
+            .bare()
+    });
+
     div()
         .flex()
         .flex_col()
@@ -103,7 +131,20 @@ pub fn source_fields(
         .child(kinds)
         .child(place)
         .children(branch)
+        .children(unreachable)
         .into_any_element()
+}
+
+fn github_module(form: &ProjectAdd, cx: &App) -> bool {
+    Snapshot::get(cx)
+        .read(cx)
+        .of(Some(&form.server))
+        .is_some_and(|snapshot| {
+            snapshot
+                .services
+                .iter()
+                .any(|service| service.id == GITHUB_TOOL)
+        })
 }
 
 /// What the agent is reading, or what it read.
@@ -115,10 +156,12 @@ pub fn source_status(form: &ProjectAdd, cx: &Context<ProjectAdd>) -> Option<AnyE
         Detection::Reading { branch, .. } => {
             let words = match (form.draft.kind, branch) {
                 (SourceKind::Dir, _) => strings.form_source_reading_dir.to_owned(),
-                (SourceKind::Git, Some(branch)) => {
+                (SourceKind::Github | SourceKind::Git, Some(branch)) => {
                     fill(strings.form_source_reading_branch, &[("branch", branch)])
                 }
-                (SourceKind::Git, None) => strings.form_source_reading.to_owned(),
+                (SourceKind::Github | SourceKind::Git, None) => {
+                    strings.form_source_reading.to_owned()
+                }
             };
 
             Some(
@@ -201,7 +244,7 @@ fn crumbs(path: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-fn folders(form: &ProjectAdd, cx: &mut Context<ProjectAdd>) -> AnyElement {
+fn folders(form: &ProjectAdd, window: &mut Window, cx: &mut Context<ProjectAdd>) -> AnyElement {
     let strings = t(cx);
     let colors = cx.theme().colors;
     let Some(folders) = &form.folders else {
@@ -346,16 +389,29 @@ fn folders(form: &ProjectAdd, cx: &mut Context<ProjectAdd>) -> AnyElement {
     let trail = div()
         .flex()
         .flex_wrap()
+        .flex_1()
+        .min_w_0()
         .items_center()
         .gap_1()
         .children(trail);
+    let create = new_folder_button(form, cx);
+    let dialog = folder_dialog(form, window, cx);
 
     div()
         .flex()
         .flex_col()
         .gap_2()
-        .child(trail)
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .justify_between()
+                .gap_3()
+                .child(trail)
+                .child(create),
+        )
         .child(list)
+        .children(dialog)
         .into_any_element()
 }
 

@@ -89,10 +89,11 @@ impl ChoiceSteps {
     fn configured(&mut self, cx: &mut Context<Self>) {
         let replaying = self.onboarding.read(cx).machine.replaying.clone();
 
-        self.onboarding.update(cx, |onboarding, cx| match replaying {
-            Some(module) => onboarding.confirm_replay(&module, cx),
-            None => onboarding.configured(cx),
-        });
+        self.onboarding
+            .update(cx, |onboarding, cx| match replaying {
+                Some(module) => onboarding.confirm_replay(&module, cx),
+                None => onboarding.configured(cx),
+            });
     }
 
     /// The step on screen; the configuration asks only a replayed or a resumed module when there is one.
@@ -104,8 +105,13 @@ impl ChoiceSteps {
             Step::Catalog => self.catalog.clone().into_any_element(),
             Step::Config => {
                 let (only, label) = match (&machine.replaying, machine.remaining.is_empty()) {
-                    (Some(module), _) => (Some(vec![module.clone()]), Some(words.config_replay_submit)),
-                    (None, false) => (Some(machine.remaining.clone()), Some(words.config_resume_submit)),
+                    (Some(module), _) => {
+                        (Some(vec![module.clone()]), Some(words.config_replay_submit))
+                    }
+                    (None, false) => (
+                        Some(machine.remaining.clone()),
+                        Some(words.config_resume_submit),
+                    ),
                     (None, true) => (None, None),
                 };
 

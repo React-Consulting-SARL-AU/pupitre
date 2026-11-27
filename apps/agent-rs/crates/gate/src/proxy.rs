@@ -9,8 +9,8 @@ use flate2::read::MultiGzDecoder;
 
 use crate::handler::UNREACHABLE;
 use crate::http::{
-    Body, Continue, Exchange, Framing, Headers, MAX_HEADERS, Request, Response, body_allowed, canonical, encode_query, finish, frame,
-    interim, over_cap, parse_query, piece, read_head,
+    Body, Continue, Exchange, Framing, Headers, MAX_HEADERS, Request, Response, body_allowed, canonical, chunked, content_length,
+    encode_query, finish, frame, interim, over_cap, parse_query, piece, read_head, trim_value,
 };
 
 mod hangup;
@@ -29,6 +29,9 @@ const EXPECT_CONTINUE: Duration = Duration::from_secs(1);
 const WRITE_WAIT: Duration = Duration::from_millis(50);
 
 const COPY_BUFFER: usize = 32 * 1024;
+
+/// The body sender's copy buffer lives on the heap.
+const SENDER_STACK: usize = 256 << 10;
 
 const HOP_HEADERS: [&str; 9] = [
     "Connection",
@@ -58,6 +61,7 @@ enum Broken {
 
 struct OriginResponse {
     status: u16,
+    minor: u8,
     headers: Headers,
     /// resp.Close: an HTTP/1.0 answer without keep-alive, or one that says Connection: close.
     closes: bool,
@@ -176,9 +180,9 @@ pub(crate) fn forward(
     }
 }
 
-/// The exchange as it stands when the answer goes out: a 100-continue body left unread closes the connection after it.
+/// The exchange as it stands when the answer goes out: a 100-continue body left unread, or one whose framing broke, closes the connection after it.
 pub(crate) fn settled(exchange: Exchange, body: &Body<'_>) -> Exchange {
-    Exchange { wants_close: exchange.wants_close || body.expected_unread(), ..exchange }
+    Exchange { wants_close: exchange.wants_close || body.expected_unread() || body.broken(), ..exchange }
 }
 
 /// One attempt on one origin connection: the body goes out on its own thread while the answer comes back.
@@ -194,11 +198,11 @@ fn round_trip(origin: &mut Origin, body: &mut Body<'_>, attempt: &Attempt<'_, '_
     let (go, wait) = mpsc::channel::<bool>();
 
     thread::scope(|scope| {
-        let sender = has_body.then(|| {
+        let sender = if has_body {
             let wait = attempt.expects.then_some(wait);
             let (sent, hangup) = (&sent, attempt.hangup);
 
-            scope.spawn(move || {
+            let spawned = thread::Builder::new().stack_size(SENDER_STACK).spawn_scoped(scope, move || {
                 let result = send_body(writer, body, wait, hangup);
                 if result.is_err() {
                     let _ = stream.shutdown(Shutdown::Both);
@@ -207,8 +211,17 @@ fn round_trip(origin: &mut Origin, body: &mut Body<'_>, attempt: &Attempt<'_, '_
                 sent.store(result.is_ok() && body.done(), Ordering::SeqCst);
 
                 result.is_ok()
-            })
-        });
+            });
+
+            let Ok(sender) = spawned else {
+                let _ = stream.shutdown(Shutdown::Both);
+                return Trip::Failed;
+            };
+
+            Some(sender)
+        } else {
+            None
+        };
 
         let mut pending_go = attempt.expects.then_some(go);
         let trip = match receive(reader, attempt, answer, &mut pending_go, out) {
@@ -301,7 +314,9 @@ fn respond(
     }
 
     let mut headers = response.headers;
-    let framing = origin_framing(attempt.method, response.status, &mut headers);
+    let Some(framing) = origin_framing(attempt.method, response.status, response.minor, &mut headers) else {
+        return Trip::Failed;
+    };
 
     let Some(declared) = (if framing == Framing::Chunked { trailer_names(&headers) } else { Some(Vec::new()) }) else {
         return Trip::Failed;
@@ -365,18 +380,21 @@ fn relay(status: u16, answer: &Headers, body: &mut dyn Read, exchange: Exchange,
     Ok(Relayed { chunking: framed.chunking, close: framed.close })
 }
 
-/// How the origin's answer ends; a chunked one drops the Content-Length it may also carry.
-fn origin_framing(method: &str, status: u16, headers: &mut Headers) -> Framing {
+/// How the origin's answer ends, None where Go's transport refuses it; a chunked one drops the Content-Length it may also carry.
+fn origin_framing(method: &str, status: u16, minor: u8, headers: &mut Headers) -> Option<Framing> {
+    let chunked = chunked(headers, minor).ok()?;
+    let length = content_length(headers).ok()?;
+
     if method == "HEAD" || !body_allowed(status) {
-        return Framing::Length(0);
+        return Some(Framing::Length(0));
     }
 
-    if headers.contains_token("Transfer-Encoding", "chunked") {
+    if chunked {
         headers.del("Content-Length");
-        return Framing::Chunked;
+        return Some(Framing::Chunked);
     }
 
-    headers.get("Content-Length").parse().map_or(Framing::Close, Framing::Length)
+    Some(length.map_or(Framing::Close, Framing::Length))
 }
 
 /// fixTrailer on the origin's answer: None for a name Go refuses, which fails the round trip.
@@ -440,18 +458,16 @@ fn outgoing(r: &mut Request<'_>) -> Option<(Headers, String)> {
     Some((headers, upgrade))
 }
 
-/// The site sees its own origin as Host, as the exposure used to send it, and the public name in X-Forwarded-Host.
+/// The site sees its own origin as Host and, stricter than Go, always the name the gate routed on as X-Forwarded-Host: the tunnel passes a client's own unchecked.
 fn rewrite(r: &Request<'_>, headers: &mut Headers) {
-    for name in ["X-Forwarded-For", "X-Forwarded-Proto", "X-Forwarded-Host"] {
+    for name in ["X-Forwarded-For", "X-Forwarded-Proto"] {
         let values = r.headers.values(name);
         if !values.is_empty() {
             headers.set_all(name, values.to_vec());
         }
     }
 
-    if headers.get("X-Forwarded-Host").is_empty() {
-        headers.set("X-Forwarded-Host", r.host.clone());
-    }
+    headers.set("X-Forwarded-Host", r.host.clone());
 }
 
 /// Go drops a query parameter it cannot parse before the request leaves, re-encoding the rest.
@@ -551,7 +567,7 @@ fn receive(
         let minor = parsed.version.unwrap_or(1);
         let mut headers = Headers::default();
         for header in parsed.headers.iter() {
-            headers.add(header.name, String::from_utf8_lossy(header.value).trim());
+            headers.add(header.name, trim_value(header.value));
         }
 
         if !(100..200).contains(&status) || status == 101 {
@@ -561,7 +577,7 @@ fn receive(
                 headers.contains_token("Connection", "close")
             };
 
-            return Ok(OriginResponse { status, headers, closes });
+            return Ok(OriginResponse { status, minor, headers, closes });
         }
 
         if status == 100

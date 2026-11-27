@@ -68,7 +68,8 @@ impl Courier for DemoMachines {
 
             Ok(Delivered {
                 arch: "amd64".to_owned(),
-                sha256: "9f2c4e81b07d3a6f5e12c8d94b3a70e6f1d25c8b9a4e037f6c1d82b5e9a0f437".to_owned(),
+                sha256: "9f2c4e81b07d3a6f5e12c8d94b3a70e6f1d25c8b9a4e037f6c1d82b5e9a0f437"
+                    .to_owned(),
                 bytes: 14_862_336,
                 path: "/usr/local/bin/pupitred".to_owned(),
                 enrollment: Some(EnrollmentSummary {

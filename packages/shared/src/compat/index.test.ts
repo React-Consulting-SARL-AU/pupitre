@@ -89,6 +89,17 @@ describe("compatibility", () => {
     expect(compatibility("2.0.0", "1.2.1")).toBe("agent_too_old")
   })
 
+  it("keeps 3.0, the Rust app and agent on protocol 3, in the 2.0 generation both ways", () => {
+    expect(generationOf("app", "3.0.0")).toEqual(generationOf("app", "2.7.0"))
+    expect(generationOf("agent", "3.0.0")).toEqual(
+      generationOf("agent", "2.7.0")
+    )
+    expect(compatibility("2.7.0", "3.0.0")).toBe("ok")
+    expect(compatibility("3.0.0", "2.7.0")).toBe("ok")
+    expect(compatibility("3.0.0", "2.0.0")).toBe("ok")
+    expect(compatibility("3.0.0", "1.4.0")).toBe("agent_too_old")
+  })
+
   it("files a pre-release under the line it announces", () => {
     expect(compatibility("0.1.0-beta.1", "0.1.0")).toBe("ok")
   })

@@ -8,6 +8,8 @@ use crate::stores::navigation::{Navigation, ProjectTab};
 use crate::testing;
 use crate::views::forwards::store::{Forwards, Refused};
 use crate::views::project::config::Part;
+use crate::views::project::dns;
+use crate::views::project::editors::EditorId;
 use crate::views::project::processes::{Edit, SpanProblem};
 use crate::views::project::{ProjectPage, page};
 
@@ -176,4 +178,78 @@ fn an_address_is_reached_once_on_the_sidebars_forwards_and_a_refusal_is_kept(
             Some(Refused::Port(ForwardRefusal::PortRange))
         );
     });
+}
+
+fn with_git(page: &Entity<ProjectPage>, project: &str, cx: &mut TestAppContext) {
+    let git = crate::demo::recording("demo-atelier")
+        .and_then(|recording| recording.git.get(project).cloned())
+        .unwrap_or_else(|| panic!("no git for {project}"));
+
+    cx.update(|cx| page.update(cx, |page, cx| page.show_git(git, cx)));
+}
+
+#[gpui::test]
+fn an_editor_first_asks_for_the_include_line_then_opens_the_folder_by_the_ssh_name(
+    cx: &mut TestAppContext,
+) {
+    let page = opened("flyleaf-api", cx);
+
+    with_git(&page, "flyleaf-api", cx);
+
+    cx.update(|cx| {
+        assert_eq!(page.read(cx).share_first.as_deref(), Some("~/.ssh/config"));
+
+        page.update(cx, |page, cx| page.pick_editor(EditorId::Vscode, cx));
+    });
+
+    assert_eq!(
+        cx.update(|cx| page.read(cx).editor_asking),
+        Some(EditorId::Vscode)
+    );
+    assert_eq!(cx.opened_url(), None);
+
+    cx.update(|cx| page.update(cx, |page, cx| page.share_and_open(EditorId::Vscode, cx)));
+    testing::settle(&cx.executor());
+
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("vscode://vscode-remote/ssh-remote+atelier/home/dev/projects/flyleaf/api")
+    );
+
+    cx.update(|cx| {
+        assert_eq!(page.read(cx).share_first, None);
+        assert_eq!(page.read(cx).editor_asking, None);
+
+        page.update(cx, |page, cx| page.pick_editor(EditorId::Jetbrains, cx));
+
+        assert_eq!(page.read(cx).editor_asking, None);
+    });
+
+    let opened = cx.opened_url().unwrap_or_default();
+
+    assert!(
+        opened.starts_with("jetbrains-gateway://connect#type=ssh&host=atelier&port=22&user=dev"),
+        "{opened}"
+    );
+}
+
+#[gpui::test]
+fn the_demo_account_already_holds_the_recorded_names(cx: &mut TestAppContext) {
+    let records = cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        dns::records(cx)
+    });
+    let exposure = Ok(Some(dns::ServerExposure {
+        tunnel_id: dns::DEMO_TUNNEL.into(),
+        domain: dns::DEMO_ZONE.into(),
+    }));
+    let hostnames = [
+        "intranet.atelier.example".to_owned(),
+        "shop.atelier.example".to_owned(),
+    ];
+
+    assert_eq!(
+        dns::sync_records(records.as_deref(), exposure, &hostnames),
+        Ok(1)
+    );
 }

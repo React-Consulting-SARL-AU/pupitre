@@ -62,7 +62,9 @@ impl Providers for Public {
     }
 
     fn tunnels(&self, token: &str, account: &str) -> Box<dyn Tunnels> {
-        Box::new(CloudflareTunnels(CloudflareApi::new(&self.0, token, account)))
+        Box::new(CloudflareTunnels(CloudflareApi::new(
+            &self.0, token, account,
+        )))
     }
 }
 

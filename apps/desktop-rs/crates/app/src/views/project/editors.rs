@@ -253,7 +253,10 @@ mod tests {
 
         assert_eq!(ids, [EditorId::Vscode, EditorId::Cursor]);
 
-        let with_backend = [service("editor.jetbrains", Some("/opt/idea")), service("editor.zed", None)];
+        let with_backend = [
+            service("editor.jetbrains", Some("/opt/idea")),
+            service("editor.zed", None),
+        ];
         let ids: Vec<EditorId> = editors_for(&with_backend)
             .iter()
             .map(|editor| editor.id)
@@ -268,17 +271,30 @@ mod tests {
         let folder = "/home/dev/projects/flyleaf/api";
 
         assert_eq!(
-            remote_editor_url(editor_by_id(EditorId::Vscode), &app, "atelier", folder, None)
-                .as_deref(),
+            remote_editor_url(
+                editor_by_id(EditorId::Vscode),
+                &app,
+                "atelier",
+                folder,
+                None
+            )
+            .as_deref(),
             Some("vscode://vscode-remote/ssh-remote+atelier/home/dev/projects/flyleaf/api")
         );
         assert_eq!(
-            remote_editor_url(editor_by_id(EditorId::Cursor), &app, "atelier", folder, None)
-                .as_deref(),
+            remote_editor_url(
+                editor_by_id(EditorId::Cursor),
+                &app,
+                "atelier",
+                folder,
+                None
+            )
+            .as_deref(),
             Some("cursor://vscode-remote/ssh-remote+atelier/home/dev/projects/flyleaf/api")
         );
         assert_eq!(
-            remote_editor_url(editor_by_id(EditorId::Zed), &app, "atelier", folder, None).as_deref(),
+            remote_editor_url(editor_by_id(EditorId::Zed), &app, "atelier", folder, None)
+                .as_deref(),
             Some("zed://ssh/atelier/home/dev/projects/flyleaf/api")
         );
         assert_eq!(
@@ -316,12 +332,28 @@ mod tests {
         let app = server(Origin::App);
         let vscode = editor_by_id(EditorId::Vscode);
 
-        for path in ["relative/path", "/home/dev/../root", "/home/dev/a b", "/home/dev/a\nb", "/x?y"] {
-            assert_eq!(remote_editor_url(vscode, &app, "atelier", path, None), None, "{path}");
+        for path in [
+            "relative/path",
+            "/home/dev/../root",
+            "/home/dev/a b",
+            "/home/dev/a\nb",
+            "/x?y",
+        ] {
+            assert_eq!(
+                remote_editor_url(vscode, &app, "atelier", path, None),
+                None,
+                "{path}"
+            );
         }
 
         assert_eq!(
-            remote_editor_url(editor_by_id(EditorId::Jetbrains), &app, "atelier", "/srv", None),
+            remote_editor_url(
+                editor_by_id(EditorId::Jetbrains),
+                &app,
+                "atelier",
+                "/srv",
+                None
+            ),
             None
         );
     }

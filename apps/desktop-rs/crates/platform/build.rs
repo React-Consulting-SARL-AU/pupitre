@@ -43,6 +43,7 @@ fn main() {
     let mut out = String::new();
 
     for (name, key) in [
+        ("ORIGIN_SITE", "site"),
         ("ORIGIN_APP", "app"),
         ("ORIGIN_DEV_TUNNEL", "devTunnel"),
         ("ORIGIN_DEV_CONSOLE", "devConsole"),

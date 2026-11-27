@@ -97,6 +97,29 @@ describe("detectArch", () => {
       offers.filter((offer) => isSuggested(offer, { os: null, arch: null }))
     ).toEqual([])
   })
+
+  it("suggests a universal build to a Mac of either chip", () => {
+    const offers = downloadOffers({
+      ...RELEASE,
+      version: "3.0.0",
+      builds: [
+        {
+          os: "macos",
+          arch: "universal",
+          format: "dmg",
+          url: "https://downloads.pupitre.test/3.0.0/Pupitre-3.0.0-universal.dmg",
+        },
+      ],
+    })
+
+    for (const arch of ["arm64", "x64"] as const) {
+      expect(
+        offers
+          .filter((offer) => isSuggested(offer, { os: "macos", arch }))
+          .map((offer) => offer.arch)
+      ).toEqual(["universal"])
+    }
+  })
 })
 
 describe("downloadOffers", () => {

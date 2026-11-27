@@ -1,5 +1,8 @@
 //! Electron's `useAccount`: the platform account of this computer, its sign-in and its devices.
 
+pub mod approvals;
+#[cfg(test)]
+mod tests;
 mod vault;
 
 use std::path::{Path, PathBuf};
@@ -12,12 +15,12 @@ use futures::StreamExt;
 use futures::channel::mpsc::unbounded;
 use gpui::{App, AppContext, Context, Entity, Global, Task};
 use platform::{
-    Account, AccountDeps, AccountDevice, AccountError, AccountState, Clock, PlatformClient,
-    SUPPORT_CONTACT, SignInProgress,
+    Account, AccountDeps, AccountDevice, AccountError, AccountState, BuildKind, Clock,
+    PlatformClient, SUPPORT_CONTACT, SignInProgress, UsageRight,
 };
 
-use crate::runtime::Runtime;
 use crate::runtime::secrets::Secrets;
+use crate::runtime::{Runtime, Source};
 use crate::stores::account::vault::AppVault;
 
 const ACCOUNT_FILE: &str = "account.json";
@@ -38,6 +41,34 @@ pub enum SignIn {
         verification_uri: String,
     },
     Failed(AccountError),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gate {
+    Reading,
+    Closed,
+    Open,
+}
+
+fn gate_of(state: Option<&AccountState>, bypassed: bool, demo: bool) -> Gate {
+    if demo {
+        return Gate::Open;
+    }
+
+    match state {
+        None => Gate::Reading,
+        Some(state) if granted(state) && (bypassed || state.view.identity.is_some()) => Gate::Open,
+        Some(_) => Gate::Closed,
+    }
+}
+
+/// Not offered once the platform refused: skipping would change nothing.
+fn skippable_of(state: &AccountState) -> bool {
+    state.build == BuildKind::Development && granted(state)
+}
+
+fn granted(state: &AccountState) -> bool {
+    matches!(state.usage, UsageRight::Granted { .. })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,6 +122,10 @@ pub struct AccountArea {
     pub devices: Devices,
     pub revoking: Option<String>,
     pub device_problem: Option<AccountError>,
+    /// A development build told, this run, to work without an account; never kept, so the gate comes back at launch.
+    pub bypassed: bool,
+    /// The demo never shows the gate: its servers are recordings, nothing is installed for real.
+    demo: bool,
     /// Bumped on every start and cancel, so a stale sign-in answer lands nowhere.
     attempt: u64,
     reading: Option<Task<()>>,
@@ -110,6 +145,7 @@ impl AccountArea {
         }
 
         let address = Runtime::get(cx).platform.clone();
+        let demo = Runtime::get(cx).source == Source::Demo;
         let store = Runtime::own_folder(cx).map(|own| AccountStore::open(own.join(ACCOUNT_FILE)));
         let keys: Option<PathBuf> = Runtime::data_folder(cx).map(|folder| folder.join(KEYS_DIR));
         let secrets = Secrets::get(cx);
@@ -140,6 +176,8 @@ impl AccountArea {
                 devices: Devices::Idle,
                 revoking: None,
                 device_problem: None,
+                bypassed: false,
+                demo,
                 attempt: 0,
                 reading: None,
                 signing: None,
@@ -153,6 +191,30 @@ impl AccountArea {
 
         cx.set_global(Held(area.clone()));
         area
+    }
+
+    /// Electron's `shellScreen`: without a granted right, or signed out and not bypassed, the app opens on the gate.
+    /// Before the keychain answers nothing is guessed: the shell waits.
+    pub fn gate(&self) -> Gate {
+        gate_of(self.state.as_ref(), self.bypassed, self.demo)
+    }
+
+    pub fn skippable(&self) -> bool {
+        self.state.as_ref().is_some_and(skippable_of)
+    }
+
+    /// A screen test sees the gate a real run would: the demo's own pass is set aside.
+    #[cfg(test)]
+    pub fn hold_at_gate(&mut self, state: AccountState, cx: &mut Context<Self>) {
+        self.demo = false;
+        self.reading = None;
+        self.state = Some(state);
+        cx.notify();
+    }
+
+    pub fn bypass(&mut self, cx: &mut Context<Self>) {
+        self.bypassed = true;
+        cx.notify();
     }
 
     /// For a service that calls the platform itself (enrolment, fleet, backups); every call blocks: run it off the interface thread.
@@ -187,6 +249,13 @@ impl AccountArea {
 
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.settle(Account::refresh, cx);
+    }
+
+    /// The fleet's and the onboarding's organization switch: the account answers for the chosen one from then on.
+    pub fn switch_organization(&mut self, organization_id: &str, cx: &mut Context<Self>) {
+        let id = organization_id.to_owned();
+
+        self.settle(move |account| account.switch_organization(&id), cx);
     }
 
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {

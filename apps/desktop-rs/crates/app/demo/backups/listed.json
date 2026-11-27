@@ -1,27 +1,84 @@
-{
-  "demo-atelier": [
-    {
-      "id": "20261127T030012Z-4f2a9c",
-      "created_at": "2026-11-27T03:00:12Z",
-      "trigger": "schedule",
-      "bytes": 412318720,
-      "counts": { "databases": 3, "projects": 4, "paths": 1, "home": true }
+[
+  {
+    "id": "20261127T030012Z-4f2a9c",
+    "created_at": "2026-11-27T03:00:12Z",
+    "trigger": "schedule",
+    "bytes": 412318720,
+    "counts": {
+      "setup": true,
+      "home": true,
+      "databases": 3,
+      "projects": 4,
+      "paths": 1
     },
-    {
-      "id": "20261126T164501Z-b81d07",
-      "created_at": "2026-11-26T16:45:01Z",
-      "name": "Before the migration",
-      "trigger": "manual",
-      "bytes": 409993216,
-      "counts": { "databases": 3, "projects": 4, "paths": 1, "home": true }
+    "config_revision": 10,
+    "agent_version": "2.7.0",
+    "recipient": "5w2ABKEabOP7zH6HmX2sRXhTD9g8+6U2D1+R9EyVJhM=",
+    "kdf_salt": "AAECAwQFBgcICQoLDA0ODw==",
+    "location": {
+      "endpoint": "https://0f1e2d3c4b5a69788796a5b4c3d2e1f0.r2.cloudflarestorage.com",
+      "region": "auto",
+      "bucket": "atelier-backups",
+      "key": "pupitre/demo-atelier/20261127T030012Z-4f2a9c/manifest.json",
+      "path_style": true,
+      "sha256": "8f3c1b6e0d2a4f5c9b7e1a3d5c7e9f1b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a1c"
     },
-    {
-      "id": "20261126T030009Z-0c77e1",
-      "created_at": "2026-11-26T03:00:09Z",
-      "trigger": "schedule",
-      "bytes": 398458880,
-      "counts": { "databases": 3, "projects": 3, "paths": 1, "home": true }
-    }
-  ],
-  "demo-labo": []
-}
+    "server_id": "demo-atelier",
+    "server_name": "atelier"
+  },
+  {
+    "id": "20261126T164501Z-b81d07",
+    "created_at": "2026-11-26T16:45:01Z",
+    "name": "Before the migration",
+    "trigger": "manual",
+    "bytes": 409993216,
+    "counts": {
+      "setup": true,
+      "home": true,
+      "databases": 3,
+      "projects": 4,
+      "paths": 1
+    },
+    "config_revision": 10,
+    "agent_version": "2.7.0",
+    "recipient": "5w2ABKEabOP7zH6HmX2sRXhTD9g8+6U2D1+R9EyVJhM=",
+    "kdf_salt": "AAECAwQFBgcICQoLDA0ODw==",
+    "location": {
+      "endpoint": "https://0f1e2d3c4b5a69788796a5b4c3d2e1f0.r2.cloudflarestorage.com",
+      "region": "auto",
+      "bucket": "atelier-backups",
+      "key": "pupitre/demo-atelier/20261126T164501Z-b81d07/manifest.json",
+      "path_style": true,
+      "sha256": "1d3f5b7a9c2e4d6f8b0a1c3e5d7f9b2a4c6e8d0f1b3a5c7e9d2f4b6a8c0e1d3f"
+    },
+    "server_id": "demo-atelier",
+    "server_name": "atelier"
+  },
+  {
+    "id": "20261126T030009Z-0c77e1",
+    "created_at": "2026-11-26T03:00:09Z",
+    "trigger": "schedule",
+    "bytes": 398458880,
+    "counts": {
+      "setup": true,
+      "home": true,
+      "databases": 3,
+      "projects": 3,
+      "paths": 1
+    },
+    "config_revision": 10,
+    "agent_version": "2.7.0",
+    "recipient": "5w2ABKEabOP7zH6HmX2sRXhTD9g8+6U2D1+R9EyVJhM=",
+    "kdf_salt": "AAECAwQFBgcICQoLDA0ODw==",
+    "location": {
+      "endpoint": "https://0f1e2d3c4b5a69788796a5b4c3d2e1f0.r2.cloudflarestorage.com",
+      "region": "auto",
+      "bucket": "atelier-backups",
+      "key": "pupitre/demo-atelier/20261126T030009Z-0c77e1/manifest.json",
+      "path_style": true,
+      "sha256": "a0c2e4b6d8f0a1c3e5d7f9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1"
+    },
+    "server_id": "demo-atelier",
+    "server_name": "atelier"
+  }
+]

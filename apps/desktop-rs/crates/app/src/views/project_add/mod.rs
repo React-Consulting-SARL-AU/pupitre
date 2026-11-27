@@ -1,5 +1,8 @@
+mod folder_create;
+pub(crate) mod github;
+mod repos;
 mod source;
-mod store;
+pub(crate) mod store;
 #[cfg(test)]
 mod tests;
 mod view;

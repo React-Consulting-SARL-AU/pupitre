@@ -138,6 +138,19 @@ describe("download", () => {
     }
   })
 
+  it("tells a Pupitre 2 user to reinstall, and that keys and settings are taken over", async () => {
+    for (const locale of LOCALES) {
+      const html = await render(Download, { path: paths[locale] })
+      const { upgrade } = downloadContent(locale)
+
+      expect(html, locale).toContain(upgrade.title)
+      expect(html, locale).toContain(upgrade.body)
+      expect(html.indexOf(upgrade.title), locale).toBeLessThan(
+        html.indexOf('data-os="macos"')
+      )
+    }
+  })
+
   it("puts signing in to the account on the first step", async () => {
     for (const locale of LOCALES) {
       const html = await render(Download, { path: paths[locale] })

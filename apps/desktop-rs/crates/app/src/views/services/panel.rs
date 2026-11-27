@@ -16,9 +16,11 @@ use crate::views::catalog::store::Catalog;
 use crate::views::scaffold::{Screen, refused};
 use crate::views::services::account::account;
 use crate::views::services::credentials::credentials;
+use crate::views::services::forward::forward;
 use crate::views::services::journal::ServiceJournal;
 use crate::views::services::list::category_of;
 use crate::views::services::removal::{losses_of, removal_button, removal_outcome};
+use crate::views::services::routes::routes;
 use crate::views::services::store::{Control, ServiceDetail, ServicesStore};
 
 fn back(cx: &mut App) {
@@ -207,13 +209,16 @@ pub fn panel(
 
     screen = screen.children(credentials(&detail.credentials, database, store, cx));
 
+    screen = screen.children(routes(store, cx));
+
+    let server = Servers::get(cx)
+        .read(cx)
+        .active()
+        .unwrap_or_default()
+        .to_owned();
+
     if detail.unit.is_some() {
-        let server = Servers::get(cx)
-            .read(cx)
-            .active()
-            .unwrap_or_default()
-            .to_owned();
-        let (module, name) = (module.to_owned(), detail.name.clone());
+        let (server, module, name) = (server.clone(), module.to_owned(), detail.name.clone());
         let journal = window.use_keyed_state(
             ElementId::Name(format!("service-journal-{module}").into()),
             cx,
@@ -223,5 +228,7 @@ pub fn panel(
         screen = screen.child(journal);
     }
 
-    screen.into_any_element()
+    screen
+        .children(forward(detail.port, &server, store, cx))
+        .into_any_element()
 }

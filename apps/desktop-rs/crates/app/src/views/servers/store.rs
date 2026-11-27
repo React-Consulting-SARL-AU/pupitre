@@ -4,22 +4,26 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_client::reach::{REACH_TIMEOUT, reach_ssh};
+use data::host_keys::{SystemSsh as HostKeySsh, forget_host_key, forget_orphan_pin};
 use data::keys::read_public_key;
-use data::servers::{Server, ServersConfig};
-use data::ssh_config::read_system_hosts;
+use data::servers::{Server, ServersConfig, ServersStore};
+use data::ssh_config::{SshPaths, read_system_hosts};
 use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, Task};
+use platform::ServerGrant;
 
 use super::access::{
-    Access, KeyInstall, KeyInstallRun, KeyPhase, Knock, Reach, Runner, SystemSsh, install_key,
-    knock, own_identities, probe_access,
+    Access, DemoSsh, KeyInstall, KeyInstallRun, KeyPhase, Knock, Reach, Runner, SystemSsh,
+    demo_reach, install_key, knock, own_identities, probe_access,
 };
 use super::book::{Book, FileBook, RunBook};
 use super::phrase::Phrase;
 use super::setup::{
     Changes, Creation, Draft, add_server, change_server, remove_server, rename_server,
+    shares_address,
 };
+use crate::runtime::sudo::SudoPasswords;
 use crate::runtime::{Runtime, Source};
 use crate::stores::servers::Servers;
 
@@ -27,7 +31,7 @@ pub enum Addition {
     Idle,
     Adding,
     Added {
-        server: Server,
+        server: Box<Server>,
         public_key: Option<String>,
         copy_id: Option<String>,
     },
@@ -170,19 +174,17 @@ impl ServersArea {
             },
             Source::Demo | Source::Electron(_) => Box::new(RunBook::new(run_config(cx), scratch())),
         };
-        let ssh = Arc::new(SystemSsh {
-            program: Runtime::get(cx).ssh.clone(),
-            timeout: super::access::RUN_TIMEOUT,
-        });
+        let ssh: Arc<dyn Runner> = match Runtime::get(cx).source {
+            Source::Demo => Arc::new(DemoSsh::default()),
+            Source::Own(_) | Source::Electron(_) => Arc::new(SystemSsh {
+                program: Runtime::get(cx).ssh.clone(),
+                timeout: super::access::RUN_TIMEOUT,
+            }),
+        };
         let area = cx.new(|_| Self::new(book, ssh, home));
 
         cx.set_global(Held(area.clone()));
         area
-    }
-
-    #[cfg(test)]
-    pub fn install_for_test(area: Entity<Self>, cx: &mut App) {
-        cx.set_global(Held(area));
     }
 
     pub fn servers(&self) -> &[Server] {
@@ -278,7 +280,7 @@ impl ServersArea {
         let server = created.server.clone();
 
         self.addition = Addition::Added {
-            server: created.server,
+            server: Box::new(created.server),
             public_key: created.public_key.clone(),
             copy_id: created.copy_id,
         };
@@ -388,11 +390,6 @@ impl ServersArea {
         cx.notify();
     }
 
-    pub fn forget_key_install(&mut self, cx: &mut Context<Self>) {
-        self.key_install = KeyInstallState::Idle;
-        cx.notify();
-    }
-
     pub fn forget_addition(&mut self, cx: &mut Context<Self>) {
         self.knock += 1;
         self.install = None;
@@ -409,13 +406,38 @@ impl ServersArea {
         }
     }
 
+    /// A pin nobody reaches any more must go, or a machine rebuilt there is refused with no one to trust it.
+    fn untrust_if_alone(&self, gone: &Server, left: &[Server], cx: &mut Context<Self>) {
+        if gone.origin != data::ssh_config::Origin::App
+            || shares_address(left, &gone.host, gone.port, None)
+        {
+            return;
+        }
+
+        let paths = self.book.paths().clone();
+        let (host, port) = (gone.host.clone(), gone.port);
+
+        cx.background_spawn(async move { forget_host_key(&HostKeySsh, &host, port, &paths) })
+            .detach();
+    }
+
     pub fn update(&mut self, id: &str, changes: &Changes, cx: &mut Context<Self>) {
         self.edit = EditState::Working(id.to_owned());
 
+        let before = self.server(id).cloned();
         let changed = change_server(&self.config.servers, id, changes, &self.reserved());
+
+        // The app's own sessions ride the identifier: one opened at the old address must not stand.
+        if changed.is_ok() && changes.moves_connection() {
+            Runtime::client(cx).close(id);
+        }
 
         self.edit = match changed.map(|changed| {
             let dropped = changed.host_key_dropped;
+
+            if let Some(before) = before.as_ref().filter(|_| dropped) {
+                self.untrust_if_alone(before, &changed.servers, cx);
+            }
 
             self.written(changed.servers, cx).map(|()| dropped)
         }) {
@@ -436,11 +458,73 @@ impl ServersArea {
         cx.notify();
     }
 
+    /// Nothing held for a removed server stays: its sudo password goes, and its channels with it.
+    /// The merge cannot tell a removal from a first encounter, so a granted server's platform id is dismissed.
     pub fn remove(&mut self, id: &str, cx: &mut Context<Self>) {
+        let going = self.server(id).cloned();
         let servers = remove_server(&self.config.servers, id, &self.book.paths().keys_dir);
 
+        SudoPasswords::get(cx).forget(id, cx);
+
+        let Some(going) = going else {
+            return;
+        };
+
+        self.untrust_if_alone(&going, &servers, cx);
+
+        let mut dismissed = self.config.dismissed.clone();
+
+        if let Some(grant) = ServerGrant::read(&going)
+            && !dismissed.contains(&grant.id)
+        {
+            dismissed.push(grant.id);
+        }
+
+        match self.book.write_all(servers, Some(dismissed)) {
+            Ok(written) => self.settle(written, cx),
+            Err(error) => log::warn!("{id} was not removed: {error}"),
+        }
+    }
+
+    /// The platform's list merged into this one: written as the merge left it, hidden grants included.
+    pub fn adopt(&mut self, config: ServersConfig, cx: &mut Context<Self>) {
+        match self.book.write_all(config.servers, Some(config.dismissed)) {
+            Ok(written) => self.settle(written, cx),
+            Err(error) => log::error!("servers.json was not written: {error}"),
+        }
+    }
+
+    /// A granted server the reader opened stops offering to be opened.
+    pub fn note_opened(&mut self, id: &str, cx: &mut Context<Self>) {
+        let servers = self
+            .config
+            .servers
+            .iter()
+            .cloned()
+            .map(|mut server| {
+                if server.id == id
+                    && let Some(grant) = server.grant.as_mut()
+                {
+                    grant.insert("opened".to_owned(), true.into());
+                }
+
+                server
+            })
+            .collect();
+
         if let Err(phrase) = self.written(servers, cx) {
-            log::warn!("{id} was not removed: {phrase:?}");
+            log::warn!("{id} was not noted opened: {phrase:?}");
+        }
+    }
+
+    /// A local removal leaves the platform's grant standing: without this, an accidental one would be final.
+    pub fn restore_dismissed(&mut self, cx: &mut Context<Self>) {
+        match self
+            .book
+            .write_all(self.config.servers.clone(), Some(Vec::new()))
+        {
+            Ok(written) => self.settle(written, cx),
+            Err(error) => log::error!("servers.json was not written: {error}"),
         }
     }
 
@@ -502,18 +586,49 @@ impl ServersArea {
         cx.notify();
     }
 
-    /// The address from its banner, then the account with what this computer holds; nothing is written.
+    /// Where host keys are pinned, for work done off the interface thread; `None` for a run that writes nothing.
+    pub fn host_file(&self) -> Option<(PathBuf, SshPaths)> {
+        self.book
+            .servers_file()
+            .map(|file| (file, self.book.paths().clone()))
+    }
+
+    /// The file changed under another hand: a pin written or dropped.
+    pub fn reread(&mut self, cx: &mut Context<Self>) {
+        let config = self.book.reload();
+
+        self.settle(config, cx);
+    }
+
+    /// The address from its banner, then the account with what this computer holds; only a stale pin is dropped.
     pub fn knock(&self, target: Knock, cx: &mut Context<Self>) -> Task<Reach> {
         let paths = self.book.paths().clone();
+        let file = self.book.servers_file();
         let ssh = self.ssh.clone();
         let identities = own_identities(&self.home);
+        let demo = Runtime::get(cx).source == Source::Demo;
 
         cx.background_spawn(async move {
+            // A pin left by a removed server at this address would refuse a new machine there.
+            let forget_stale_pin = |host: &str, port: u32| {
+                file.as_ref()
+                    .and_then(|file| ServersStore::open(file).ok())
+                    .is_some_and(|store| forget_orphan_pin(&store, &HostKeySsh, &paths, host, port))
+            };
+
             knock(
                 &target,
-                |host, port| reach_ssh(host, port, REACH_TIMEOUT),
+                |host, port| {
+                    if demo {
+                        demo_reach(host, port)
+                    } else {
+                        reach_ssh(host, port, REACH_TIMEOUT)
+                    }
+                },
                 |target| -> Access {
-                    probe_access(target, &paths, ssh.as_ref(), &identities, &|| false)
+                    probe_access(target, &paths, ssh.as_ref(), &identities, &|| {
+                        forget_stale_pin(&target.host, target.port)
+                    })
                 },
             )
         })
@@ -562,6 +677,8 @@ mod tests {
                 .collect(),
         )));
         let home = folder.path().to_path_buf();
+
+        cx.update(|cx| crate::testing::app(crate::i18n::Locale::En, cx));
 
         (
             cx.new(|_| ServersArea::new(Box::new(book), ssh, home)),

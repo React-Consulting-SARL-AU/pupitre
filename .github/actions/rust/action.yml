@@ -1,0 +1,44 @@
+name: Rust workspace
+description: The toolchain a Rust workspace pins, its Cargo cache, and on Linux the libraries GPUI links against.
+
+inputs:
+  workspace:
+    description: apps/agent-rs or apps/desktop-rs
+    required: true
+  purpose:
+    description: what the target folder is built for, so a test cache and a release cache never overwrite each other
+    required: true
+  gui:
+    description: install the X11, Wayland, Vulkan and font libraries the app's window needs on Linux
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # The runner's rustup reads the workspace's rust-toolchain.toml: version, components and targets in one place.
+    - name: Install the pinned toolchain
+      shell: bash
+      working-directory: ${{ inputs.workspace }}
+      run: |
+        rustup toolchain install
+        rustc --version
+
+    - name: Install the window libraries
+      if: inputs.gui == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y -q --no-install-recommends \
+          pkg-config libfontconfig1-dev libfreetype-dev libvulkan-dev \
+          libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+          ${{ inputs.workspace }}/target/
+        key: cargo-${{ inputs.workspace }}-${{ inputs.purpose }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/Cargo.lock', inputs.workspace), format('{0}/rust-toolchain.toml', inputs.workspace)) }}
+        restore-keys: |
+          cargo-${{ inputs.workspace }}-${{ inputs.purpose }}-${{ runner.os }}-${{ runner.arch }}-

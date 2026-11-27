@@ -6,15 +6,18 @@ use ui::tokens::{SPACE_GUTTER, SPACE_SECTION};
 use ui::{Button, ButtonSize, ButtonVariant, EmptyState, IconName, Inset, Panel, Section};
 
 use super::add_form::{AddForm, FormCancelled};
+use super::host_key::{HostKeys, host_key_alert};
 use super::key_install::{KeyDone, KeyInstallView};
 use super::row_edit::{EditClosed, RowEdit};
 use super::store::{Addition, ServersArea};
 use crate::i18n::t;
+use crate::stores::account::AccountArea;
+use crate::views::fleet::Fleet;
 
 /// Settings › Servers: the list, one row per server, the add form and the key that follows an addition.
 pub struct ServersPanel {
     pub(super) area: Entity<ServersArea>,
-    adding: Option<Entity<AddForm>>,
+    pub(super) adding: Option<Entity<AddForm>>,
     pub(super) editing: Option<(String, Entity<RowEdit>)>,
     pub(super) confirming: Option<String>,
     keying: Option<Entity<KeyInstallView>>,
@@ -34,6 +37,24 @@ impl ServersPanel {
         let observed = cx.observe_in(&area, window, |panel, area, window, cx| {
             panel.follow(&area, window, cx);
         });
+        let fleet = Fleet::get(cx);
+        let account = AccountArea::get(cx);
+        let host_keys = HostKeys::get(cx);
+        let redrawn = [
+            cx.observe(&fleet, |_, _, cx| cx.notify()),
+            cx.observe(&account, |_, _, cx| cx.notify()),
+            cx.observe(&host_keys, |_, _, cx| cx.notify()),
+        ];
+
+        let active = area.read(cx).active().map(str::to_owned);
+
+        if let Some(active) = active {
+            host_keys.update(cx, |keys, cx| keys.check(&active, cx));
+        }
+
+        let mut subscriptions = vec![observed];
+
+        subscriptions.extend(redrawn);
 
         Self {
             area,
@@ -41,8 +62,24 @@ impl ServersPanel {
             editing: None,
             confirming: None,
             keying: None,
-            _subscriptions: vec![observed],
+            _subscriptions: subscriptions,
         }
+    }
+
+    /// Members, assignment and revocation live on the console, not here.
+    fn console_button(cx: &mut Context<Self>) -> Option<Button> {
+        let state = AccountArea::get(cx).read(cx).state.clone()?;
+
+        state.view.identity.as_ref()?;
+
+        let url = state.console_url;
+
+        Some(
+            Button::new("servers-console", t(cx).fleet.console_open)
+                .icon(IconName::ExternalLink)
+                .size(ButtonSize::Sm)
+                .on_click(move |_, _, cx| cx.open_url(&url)),
+        )
     }
 
     /// A refusal keeps the form open so the typed values survive next to the remedy.
@@ -156,6 +193,10 @@ impl Render for ServersPanel {
 
         let mut section = Section::new(heading);
 
+        if let Some(console) = Self::console_button(cx) {
+            section = section.action(console);
+        }
+
         if !servers.is_empty() && self.adding.is_none() {
             section = section.action(self.add_button(ButtonVariant::Default, cx));
         }
@@ -173,11 +214,15 @@ impl Render for ServersPanel {
                 .into_any_element()
         };
 
+        let alert = host_key_alert(&servers, cx);
+
         div()
             .flex()
             .flex_col()
             .gap(px(SPACE_SECTION))
+            .children(alert)
             .child(section.child(body))
+            .child(crate::views::fleet::panel(false, window, cx))
             .children(self.adding.clone())
             .children(self.keying.clone())
     }

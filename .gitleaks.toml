@@ -19,4 +19,7 @@ regexes = [
   '''5f0c2a9e41d7b3386e2c1f0a9b8d7e6c''',
   '''cd7fdbd137094d10aadb6f727d3443fe''',
   '''75b815eb5e7143d6b93ddee34763ef0f''',
+  # Public halves of Ed25519 keys: the release key every app and agent trusts, and the fixtures' throwaway one.
+  '''hs05klwUQPR\+pNnh7lVme\+DKN5SUNC3\+OGKrEBTOr48=''',
+  '''6kpsY\+KcUgq\+9VB7Ey7F\+ZVHdq6\+vnuSQh7qaRRG0iw=''',
 ]

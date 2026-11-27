@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use serde::Serialize;
 
-use crate::http::{Headers, Request, Response, escaped_path, path_escape, query_unescape, valid_reference};
+use crate::http::{Framing, Headers, Request, Response, escaped_path, path_escape, query_unescape, valid_reference};
 use crate::limiter::Limiter;
 use crate::page::{locale_of, render, text};
 use crate::proxy::Transport;
@@ -86,7 +86,7 @@ impl Gate {
             return Answer::Local(Response::error(404, "unknown host"));
         };
 
-        r.headers.del(IDENTITY_HEADER);
+        drop_identity(&mut r.headers);
 
         if !route.protected {
             return forward(&route, Headers::default());
@@ -207,8 +207,12 @@ fn open(access: &Access, shown: &str, project: &str) -> Option<Key> {
     Some(key.clone())
 }
 
+/// Stricter than Go: only what a browser sends as a preflight, with its Origin and no body, passes without a key.
 fn preflight(r: &Request<'_>) -> bool {
-    r.method == "OPTIONS" && !r.headers.get("Access-Control-Request-Method").is_empty()
+    r.method == "OPTIONS"
+        && !r.headers.get("Access-Control-Request-Method").is_empty()
+        && !r.headers.get("Origin").is_empty()
+        && r.body.framing() == Framing::Length(0)
 }
 
 /// A browser navigating to a page; anything else is a program, answered in JSON and never redirected.
@@ -227,6 +231,11 @@ fn page(r: &Request<'_>) -> bool {
     }
 
     r.headers.get("Accept").contains("text/html")
+}
+
+/// Stricter than Go: CGI-style origins (PHP, Rack, WSGI) read Pupitre_Identity as Pupitre-Identity, so no spelling of it gets through.
+fn drop_identity(headers: &mut Headers) {
+    headers.retain(|name| !name.replace('_', "-").eq_ignore_ascii_case(IDENTITY_HEADER));
 }
 
 fn strip(r: &mut Request<'_>) {
@@ -248,7 +257,7 @@ fn remove_cookie(headers: &mut Headers) {
         .iter()
         .flat_map(|line| line.split(';'))
         .map(str::trim)
-        .filter(|pair| !pair.is_empty() && pair.split('=').next() != Some(COOKIE))
+        .filter(|pair| !pair.is_empty() && pair.split('=').next().map(str::trim) != Some(COOKIE))
         .collect();
 
     if !kept.is_empty() {

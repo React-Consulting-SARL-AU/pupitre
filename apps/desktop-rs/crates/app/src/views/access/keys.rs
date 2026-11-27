@@ -1,39 +1,83 @@
 use chrono::Datelike;
+use contract::Project;
 use gpui::{
     AnyElement, App, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Styled, div, px,
+    SharedString, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use ui::{
-    ActiveTheme, ButtonSize, ButtonVariant, ConfirmButton, EmptyState, IconButton, IconName, Inset,
-    Panel, Section, SkeletonRows, TypeExt,
+    ActiveTheme, Button, ButtonSize, ButtonVariant, ConfirmButton, EmptyState, Icon, IconButton,
+    IconName, Inset, Label, Menu, MenuItem, MenuTrigger, Panel, Section, SkeletonRows, TypeExt,
 };
 
 use crate::i18n::{Locale, Strings, fill, locale, t};
 use crate::stores::load::Load;
-use crate::views::access::store::{Access, AccessKey, opens, revoke_key};
+use crate::stores::servers::Servers;
+use crate::stores::snapshot::Snapshot;
+use crate::views::access::create::{CreateKey, copied};
+use crate::views::access::store::{
+    Access, AccessKey, CopyForm, Gesture, hostnames_opened_by, opens, revoke_key,
+};
 use crate::views::scaffold::refused;
+
+const HEADER: &str = "header";
+const KEY: &str = "key";
+const LINK: &str = "link:";
 
 /// The keys of the server, or only those that open `project` when a project's page shows them.
 pub fn keys(
     store: &Entity<Access>,
     project: Option<&str>,
     title: &'static str,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> impl IntoElement {
     let strings = t(cx);
-    let access = store.read(cx);
+    let dialog = window.use_keyed_state(
+        SharedString::from(format!("access-create-{}", project.unwrap_or_default())),
+        cx,
+        {
+            let project = project.map(str::to_owned);
 
-    let shown: Vec<&AccessKey> = access
+            move |window, cx| CreateKey::new(project, window, cx)
+        },
+    );
+    let server = Servers::get(cx).read(cx).active().map(str::to_owned);
+    let projects: Vec<Project> = Snapshot::get(cx)
+        .read(cx)
+        .projects(server.as_deref())
+        .to_vec();
+    let access = store.read(cx);
+    let shown: Vec<AccessKey> = access
         .keys
         .ready()
         .map(|keys| {
             keys.iter()
                 .filter(|key| project.is_none_or(|project| opens(key, project)))
+                .cloned()
                 .collect()
         })
         .unwrap_or_default();
+    let ready = access.keys.ready().is_some();
+    let creating = dialog.read(cx).is_open();
+    let last = match &access.gesture {
+        Gesture::Copied { id, .. } | Gesture::Failed { id: Some(id), .. } if !creating => {
+            Some(id.clone())
+        }
+        _ => None,
+    };
 
-    let mut section = Section::new(title);
+    let new_key = {
+        let dialog = dialog.clone();
+
+        Button::new("access-new", strings.access.keys_new)
+            .icon(IconName::Plus)
+            .size(ButtonSize::Sm)
+            .disabled(!ready)
+            .on_click(move |_, window, cx| {
+                dialog.update(cx, |dialog, cx| dialog.show(window, cx));
+            })
+    };
+    let mut section = Section::new(title).action(new_key);
 
     if !shown.is_empty() {
         section = section.aside(
@@ -68,7 +112,11 @@ pub fn keys(
             .into_any_element(),
         Load::Ready(_) => Panel::new()
             .list()
-            .children(shown.iter().map(|key| key_row(store, key, cx)))
+            .children(
+                shown
+                    .iter()
+                    .map(|key| key_row(store, key, &hostnames_opened_by(key, &projects), cx)),
+            )
             .into_any_element(),
     };
 
@@ -76,8 +124,13 @@ pub fn keys(
         .refused
         .as_ref()
         .map(|(_, error)| refused("access-revoke-refused", error, cx));
+    let said = last.and_then(|id| copied(&access.gesture, &id, cx));
 
-    section.child(body).children(refusal)
+    section
+        .child(body)
+        .children(refusal)
+        .children(said)
+        .child(dialog)
 }
 
 fn scope(strings: &Strings, key: &AccessKey) -> String {
@@ -114,19 +167,70 @@ pub fn dated(locale: Locale, stamp: &str) -> String {
     }
 }
 
-fn key_row(store: &Entity<Access>, key: &AccessKey, cx: &App) -> AnyElement {
+/// A key this computer keeps offers its copies; one kept elsewhere says why it cannot.
+fn copy_control(
+    store: &Entity<Access>,
+    key: &AccessKey,
+    hostnames: &[String],
+    held: bool,
+    strings: &Strings,
+) -> AnyElement {
+    let words = &strings.access;
+    let id = key.id.clone();
+
+    if !held {
+        return IconButton::new(
+            ElementId::Name(format!("access-copy-{id}").into()),
+            IconName::Copy,
+            words.key_elsewhere,
+        )
+        .variant(ButtonVariant::Discreet)
+        .disabled(true)
+        .into_any_element();
+    }
+
+    let menu = hostnames.iter().fold(
+        Menu::new(
+            ElementId::Name(format!("access-copy-{id}").into()),
+            fill(words.key_copy, &[("name", &key.name)]),
+            MenuTrigger::Icon(IconName::Copy),
+        ),
+        |menu, hostname| {
+            menu.item(
+                MenuItem::new(
+                    format!("{LINK}{hostname}"),
+                    fill(words.key_copy_link, &[("hostname", hostname)]),
+                )
+                .icon(IconName::Link),
+            )
+        },
+    );
+    let store = store.clone();
+
+    menu.item(MenuItem::new(HEADER, words.key_copy_header).icon(IconName::Type))
+        .item(MenuItem::new(KEY, words.key_copy_key).icon(IconName::Copy))
+        .on_pick(move |choice, _, cx| {
+            let (form, hostname) = match choice.as_ref() {
+                HEADER => (CopyForm::Header, None),
+                KEY => (CopyForm::Key, None),
+                link => (CopyForm::Link, link.strip_prefix(LINK).map(str::to_owned)),
+            };
+
+            store.update(cx, |access, cx| {
+                access.copy(&id, form, hostname.as_deref(), cx);
+            });
+        })
+        .into_any_element()
+}
+
+fn key_row(store: &Entity<Access>, key: &AccessKey, hostnames: &[String], cx: &App) -> AnyElement {
     let strings = t(cx);
     let colors = cx.theme().colors;
+    let access = store.read(cx);
     let id = key.id.clone();
     let row = ElementId::Name(format!("access-key-{id}").into());
-
-    let copy = IconButton::new(
-        ElementId::Name(format!("access-copy-{id}").into()),
-        IconName::Copy,
-        strings.access.key_elsewhere,
-    )
-    .variant(ButtonVariant::Discreet)
-    .disabled(true);
+    let device = access.held.device.as_deref() == Some(id.as_str());
+    let held = access.held.held.contains(&id);
 
     let revoker = store.clone();
     let revoked = id.clone();
@@ -140,7 +244,7 @@ fn key_row(store: &Entity<Access>, key: &AccessKey, cx: &App) -> AnyElement {
     .variant(ButtonVariant::Discreet)
     .icon(IconName::Trash2)
     .size(ButtonSize::Sm)
-    .working(store.read(cx).is_pending(&revoke_key(&id)))
+    .working(access.is_pending(&revoke_key(&id)))
     .on_confirm(move |_, cx| {
         let id = revoked.clone();
 
@@ -163,11 +267,29 @@ fn key_row(store: &Entity<Access>, key: &AccessKey, cx: &App) -> AnyElement {
                 .gap(px(2.))
                 .child(
                     div()
-                        .truncate()
-                        .text_control()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(colors.ink)
-                        .child(key.name.clone()),
+                        .flex()
+                        .min_w_0()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_control()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(colors.ink)
+                                .child(key.name.clone()),
+                        )
+                        .when(device, |line| {
+                            line.child(
+                                div()
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(Icon::new(IconName::Monitor, colors.ink_3).size(11.))
+                                    .child(Label::new(strings.access.key_device)),
+                            )
+                        }),
                 )
                 .child(
                     div()
@@ -183,7 +305,7 @@ fn key_row(store: &Entity<Access>, key: &AccessKey, cx: &App) -> AnyElement {
                         ))),
                 ),
         )
-        .child(copy)
+        .child(copy_control(store, key, hostnames, held, strings))
         .child(revoke)
         .into_any_element()
 }

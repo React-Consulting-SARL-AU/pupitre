@@ -6,7 +6,7 @@ One decision per file, numbered, never rewritten: a decision that changes is rep
 | --- | --- |
 | [0001](./0001-closed-source.md) | Closed product — replaced by 0018 |
 | [0002](./0002-byo-server-first.md) | The "bring your own server" offer first |
-| [0003](./0003-compiled-go-agent.md) | A compiled Go agent rather than scripts |
+| [0003](./0003-compiled-go-agent.md) | A compiled Go agent rather than scripts — replaced by 0024 |
 | [0004](./0004-elysia-better-auth-prisma-neon.md) | Elysia, Better Auth, Prisma 7, Neon |
 | [0005](./0005-tanstack-start-single-worker.md) | TanStack Start on Cloudflare Workers, a single deployment |
 | [0006](./0006-astro-marketing-site.md) | Astro for the site |
@@ -25,3 +25,5 @@ One decision per file, numbered, never rewritten: a decision that changes is rep
 | [0020](./0020-port-spans.md) | A process reserves a span of ports, from its main one on |
 | [0021](./0021-browser-mcp.md) | AI agents drive the server's browser themselves, through Playwright MCP |
 | [0022](./0022-local-agents-through-mcp.md) | An AI agent on the laptop reaches Pupitre through MCP, every change allowed in the app |
+| [0023](./0023-desktop-app-in-rust-on-gpui.md) | The desktop app in Rust on GPUI, reinstalled rather than updated from Electron |
+| [0024](./0024-agent-in-rust.md) | The agent in Rust, a byte-for-byte drop-in for the Go one |

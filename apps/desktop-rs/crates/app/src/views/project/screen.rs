@@ -11,8 +11,8 @@ use ui::{
 use crate::i18n::t;
 use crate::looks::{project_look, runtime_module_of, state_word};
 use crate::stores::navigation::ProjectTab;
-use crate::views::project::config_view::config_body;
 use crate::stores::snapshot::Snapshot;
+use crate::views::project::config_view::config_body;
 use crate::views::project::diff_view::diff_body;
 use crate::views::project::editors::editors;
 use crate::views::project::overview::overview;

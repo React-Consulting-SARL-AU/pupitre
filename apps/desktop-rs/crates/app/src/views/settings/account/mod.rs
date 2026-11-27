@@ -1,39 +1,52 @@
 //! Electron's `AccountPanel`: the sign-in, or who is signed in, and this account's devices.
 
+mod approvals;
 mod devices;
+mod gate;
 mod identity;
+mod license;
 mod sign_in;
+mod usage;
 
 use gpui::{
     AnyElement, App, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div,
 };
-use ui::WaitingLine;
+use ui::{Section, WaitingLine};
 
 use crate::i18n::t;
+use crate::stores::account::approvals::Approvals;
 use crate::stores::account::{AccountArea, Devices};
+use crate::views::settings::account::approvals::approvals;
 use crate::views::settings::account::devices::devices;
 use crate::views::settings::account::identity::identity;
+use crate::views::settings::account::license::license;
 use crate::views::settings::account::sign_in::sign_in;
+use crate::views::settings::account::usage::usage;
+
+pub use gate::gate;
 
 pub struct AccountPanel {
     area: Entity<AccountArea>,
+    approvals: Entity<Approvals>,
 }
 
 impl AccountPanel {
     fn new(cx: &mut Context<Self>) -> Self {
         let area = AccountArea::get(cx);
+        let approvals = Approvals::get(cx);
 
         cx.observe(&area, |panel, area, cx| {
             panel.list_once_signed_in(&area, cx);
             cx.notify();
         })
         .detach();
+        cx.observe(&approvals, |_, _, cx| cx.notify()).detach();
         area.update(cx, |area, cx| area.read(cx));
 
-        Self { area }
+        Self { area, approvals }
     }
 
-    /// The devices are read once a session exists, not before: signed out there is no list to ask for.
+    /// The devices and the approvals are read once a session exists, not before: signed out there is nothing to ask.
     fn list_once_signed_in(&self, area: &Entity<AccountArea>, cx: &mut Context<Self>) {
         let held = area.read(cx);
         let signed_in = held
@@ -43,6 +56,8 @@ impl AccountPanel {
 
         if signed_in && held.devices == Devices::Idle {
             area.update(cx, |area, cx| area.read_devices(cx));
+            self.approvals
+                .update(cx, |approvals, cx| approvals.read(cx));
         }
     }
 }
@@ -56,14 +71,27 @@ impl Render for AccountPanel {
                 .into_any_element();
         };
 
-        let body: Vec<AnyElement> = if state.view.identity.is_some() {
-            vec![
-                identity(&state, &self.area, cx),
-                devices(state.view.device.as_ref(), &self.area, cx),
-            ]
+        let held_identity = state.view.identity.as_ref();
+        let licence = held_identity.and_then(|identity| {
+            identity
+                .servers
+                .as_ref()
+                .map(|servers| license(servers, identity.license_grant.as_ref(), cx))
+        });
+        let mut body: Vec<AnyElement> = vec![
+            Section::new(t(cx).account.usage_title)
+                .child(usage(&state.usage, state.view.checked_at.as_deref(), cx))
+                .children(licence)
+                .into_any_element(),
+        ];
+
+        if held_identity.is_some() {
+            body.push(identity(&state, &self.area, cx));
+            body.extend(approvals(&self.approvals, cx));
+            body.push(devices(state.view.device.as_ref(), &self.area, cx));
         } else {
-            vec![sign_in(&state.console_url, &self.area, cx)]
-        };
+            body.push(sign_in(&state.console_url, &self.area, cx));
+        }
 
         div()
             .flex()

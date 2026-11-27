@@ -17,10 +17,10 @@ use crate::i18n::t;
 use crate::stores::servers::Servers;
 use crate::views::scaffold::Screen;
 
-pub use agents::project_agents;
-pub use console::Consoles;
+pub use agents::{open_first_agent, project_agents};
 #[cfg(test)]
 pub use console::ConsoleTarget;
+pub use console::Consoles;
 pub use console_view::project_console;
 pub use dot::state_word;
 pub use store::{Row, TerminalInfo, Terminals};

@@ -1,17 +1,22 @@
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use agent_client::{AgentClient, Call, CallError};
 use contract::schema::{
-    CompletionsResult, DbUrlResult, FsListParams, FsListResult, FsStatResultKind, ProjectAddParams,
-    ProjectAddResult, ProjectDetectParams, ProjectDetectParams0, ProjectDetectParams1,
-    ProjectDetectResult, ProjectInstallResult, ProjectPullResult,
+    CompletionsResult, DbUrlResult, FsListParams, FsListResult, FsMkdirParams, FsMkdirResult,
+    FsStatResultKind, ProjectAddParams, ProjectAddResult, ProjectDetectParams,
+    ProjectDetectParams0, ProjectDetectParams1, ProjectDetectResult, ProjectInstallResult,
+    ProjectPullResult,
 };
 use contract::{
     ActionResult, AgentError, Project, ProjectLogsParams, ProjectLogsResult, ProjectName,
     ProjectState, ProjectTarget, ProjectsList,
 };
+use futures::StreamExt;
+use futures::channel::mpsc;
+use futures::future::select;
 use gpui::{App, AppContext, Context, Entity, Global, Task};
+use platform::GithubRepo;
 
 use crate::i18n::{fill, t};
 use crate::looks::state_word;
@@ -19,6 +24,7 @@ use crate::runtime::Runtime;
 use crate::stores::load::Load;
 use crate::stores::servers::{Servers, Switched};
 use crate::stores::snapshot::Snapshot;
+use crate::views::project::dns::{publish, records};
 use crate::views::project::ports::{FIRST_PORT, Held, RowProblem, held_by, held_subdomains};
 use crate::views::project::process_card::ProcessForm;
 use crate::views::project::processes::{
@@ -26,6 +32,7 @@ use crate::views::project::processes::{
     follow_processes, on_free_ports, process_problem, process_requests, processes_from_detection,
     processes_from_project, processes_ready, published_subdomains, row_problems, span_problem,
 };
+use crate::views::project_add::github::{self, Kept, Repos, digest, source, token};
 
 const LOG_KEPT: usize = 500;
 const TAIL: i64 = 200;
@@ -111,8 +118,19 @@ fn under(path: &str, name: &str) -> String {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceKind {
+    Github,
     Git,
     Dir,
+}
+
+/// Puts a git identity and a key on the machine: without it a private clone fails.
+pub const GITHUB_TOOL: &str = "tool.github";
+
+/// The new folder's name while the dialog asks it, and the agent's refusal under it.
+#[derive(Default)]
+pub struct FolderNaming {
+    pub name: String,
+    pub refusal: Option<CallError>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,6 +194,8 @@ pub struct Draft {
     pub kind: SourceKind,
     /// A repository address, or a folder relative to the projects root.
     pub source: String,
+    /// Cloning a private repository needs the GitHub module.
+    pub private_repo: bool,
     /// Empty means the repository's own default branch.
     pub branch: String,
     pub name: String,
@@ -246,7 +266,15 @@ pub struct ProjectAdd {
     pub detected: bool,
     pub detection: Detection,
     pub step: Step,
+    pub repos: Repos,
+    kept: Option<Kept>,
+    pub repo_filter: String,
+    /// The list unfolds under the search while it has the focus.
+    pub repos_open: bool,
+    /// A picked repository folds to its summary until the reader asks for another.
+    pub repos_changing: bool,
     pub folders: Option<Folders>,
+    pub folder_naming: Option<FolderNaming>,
     /// The projects root the agent named, read once per server.
     projects_folder: Option<String>,
     pub exposure: Option<Exposure>,
@@ -256,6 +284,9 @@ pub struct ProjectAdd {
     pub settle: Duration,
     work: Option<Task<()>>,
     reading: Option<Task<()>>,
+    listing: Option<Task<()>>,
+    making: Option<Task<()>>,
+    following: Option<Task<()>>,
 }
 
 struct Shown(Entity<ProjectAdd>);
@@ -264,8 +295,9 @@ impl Global for Shown {}
 
 fn empty_draft() -> Draft {
     Draft {
-        kind: SourceKind::Git,
+        kind: SourceKind::Github,
         source: String::new(),
+        private_repo: false,
         branch: String::new(),
         name: String::new(),
         dir: String::new(),
@@ -339,7 +371,13 @@ impl ProjectAdd {
             detected: false,
             detection: Detection::Idle,
             step: Step::Source,
+            repos: Repos::Idle,
+            kept: None,
+            repo_filter: String::new(),
+            repos_open: false,
+            repos_changing: false,
             folders: None,
+            folder_naming: None,
             projects_folder: None,
             exposure: None,
             phases: pending(),
@@ -348,9 +386,13 @@ impl ProjectAdd {
             settle: SETTLE_POLL,
             work: None,
             reading: None,
+            listing: None,
+            making: None,
+            following: None,
         };
 
         form.prepare(cx);
+        form.load_repos(false, cx);
         form
     }
 
@@ -441,7 +483,7 @@ impl ProjectAdd {
         };
         let dir = match next.kind {
             SourceKind::Dir => folder_from_source(&next.source, &name),
-            SourceKind::Git => name.clone(),
+            SourceKind::Github | SourceKind::Git => name.clone(),
         };
         let processes = follow_processes(
             &next.processes,
@@ -507,6 +549,7 @@ impl ProjectAdd {
             kind,
             branch: String::new(),
             source: String::new(),
+            private_repo: false,
             ..self.draft.clone()
         };
 
@@ -515,6 +558,168 @@ impl ProjectAdd {
         if kind == SourceKind::Dir && self.folders.is_none() {
             self.browse(String::new(), cx);
         }
+
+        if kind == SourceKind::Github && matches!(self.repos, Repos::Idle) {
+            self.load_repos(false, cx);
+        }
+    }
+
+    /// The GitHub token stays with the connections: only the list comes back here.
+    pub fn load_repos(&mut self, refresh: bool, cx: &mut Context<Self>) {
+        if self.draft.kind != SourceKind::Github {
+            return;
+        }
+
+        let Some(token) = token(cx) else {
+            self.kept = None;
+            self.repos = Repos::Absent;
+            cx.notify();
+
+            return;
+        };
+        let digest = digest(&token);
+
+        if let Some(kept) = self
+            .kept
+            .as_ref()
+            .filter(|kept| !refresh && kept.serves(&digest, Instant::now()))
+        {
+            self.repos = Repos::Ready(kept.repos.clone());
+            cx.notify();
+
+            return;
+        }
+
+        let read = source(cx);
+        let strings = t(cx);
+        let listed = cx
+            .background_executor()
+            .spawn(async move { read.repos(&token) });
+
+        self.repos = Repos::Loading;
+        cx.notify();
+
+        self.listing = Some(cx.spawn(async move |this, cx| {
+            let answer = listed.await;
+
+            let _ = this.update(cx, |form, cx| {
+                form.repos = match answer {
+                    Ok(repos) => {
+                        form.kept = Some(Kept {
+                            at: Instant::now(),
+                            digest,
+                            repos: repos.clone(),
+                        });
+                        Repos::Ready(repos)
+                    }
+                    Err(reason) => Repos::Failed(github::refused(strings, &reason)),
+                };
+                cx.notify();
+            });
+        }));
+    }
+
+    pub fn pick_repo(&mut self, repo: GithubRepo, cx: &mut Context<Self>) {
+        self.repo_filter.clear();
+        self.repos_open = false;
+        self.repos_changing = false;
+        self.forget_detection(cx);
+
+        let draft = Draft {
+            branch: repo.default_branch,
+            private_repo: repo.private,
+            source: repo.clone_url,
+            ..self.draft.clone()
+        };
+
+        self.refresh(draft, self.edited, cx);
+    }
+
+    pub fn set_repo_filter(&mut self, value: String, cx: &mut Context<Self>) {
+        self.repo_filter = value;
+        self.repos_open = true;
+        cx.notify();
+    }
+
+    pub fn open_repos(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.repos_open = open;
+
+        if !open {
+            self.repos_changing = false;
+        }
+
+        cx.notify();
+    }
+
+    pub fn change_repo(&mut self, cx: &mut Context<Self>) {
+        self.repos_changing = true;
+        self.repos_open = true;
+        cx.notify();
+    }
+
+    pub fn ask_folder(&mut self, asking: bool, cx: &mut Context<Self>) {
+        self.folder_naming = asking.then(FolderNaming::default);
+        cx.notify();
+    }
+
+    pub fn name_folder(&mut self, name: String, cx: &mut Context<Self>) {
+        if let Some(naming) = &mut self.folder_naming {
+            naming.name = name;
+            naming.refusal = None;
+            cx.notify();
+        }
+    }
+
+    /// Made in the folder on screen, then listed again; the agent's refusal stays under the name.
+    pub fn make_folder(&mut self, cx: &mut Context<Self>) {
+        let Some(naming) = &self.folder_naming else {
+            return;
+        };
+        let wanted = naming.name.trim().to_owned();
+        let (Some(root), Some(folders)) = (self.projects_folder.clone(), &self.folders) else {
+            return;
+        };
+
+        if wanted.is_empty() || self.making.is_some() {
+            return;
+        }
+
+        let path = folders.path.clone();
+        let client = self.client.clone();
+        let server = self.server.clone();
+        let params = FsMkdirParams {
+            path: under(&root, &under(&path, &wanted)),
+        };
+
+        cx.notify();
+
+        self.making = Some(cx.spawn(async move |this, cx| {
+            let answer = client
+                .call::<FsMkdirResult>(&server, "fs.mkdir", params, Call::new())
+                .await;
+
+            let _ = this.update(cx, |form, cx| {
+                form.making = None;
+
+                match answer {
+                    Ok(_) => {
+                        form.folder_naming = None;
+                        form.browse(path, cx);
+                    }
+                    Err(error) => {
+                        if let Some(naming) = &mut form.folder_naming {
+                            naming.refusal = Some(error);
+                        }
+                    }
+                }
+
+                cx.notify();
+            });
+        }));
+    }
+
+    pub fn making_folder(&self) -> bool {
+        self.making.is_some()
     }
 
     pub fn set_source(&mut self, value: String, cx: &mut Context<Self>) {
@@ -682,7 +887,7 @@ impl ProjectAdd {
             SourceKind::Dir => ProjectDetectParams::V1(ProjectDetectParams1 {
                 dir: self.draft.dir.clone(),
             }),
-            SourceKind::Git => ProjectDetectParams::V0(ProjectDetectParams0 {
+            SourceKind::Github | SourceKind::Git => ProjectDetectParams::V0(ProjectDetectParams0 {
                 branch: (!branch.is_empty()).then(|| branch.clone()),
                 repo: source.clone(),
             }),
@@ -692,7 +897,7 @@ impl ProjectAdd {
 
         self.detection = Detection::Reading {
             source: source.clone(),
-            branch: (self.draft.kind == SourceKind::Git && !branch.is_empty()).then_some(branch),
+            branch: (self.draft.kind != SourceKind::Dir && !branch.is_empty()).then_some(branch),
         };
         cx.notify();
 
@@ -808,7 +1013,7 @@ impl ProjectAdd {
     /// Optional params at their default are left out: agents older than `boot` and `runtimes` refuse unknown keys.
     pub fn params(&self) -> ProjectAddParams {
         let branch = self.draft.branch.trim();
-        let git = self.draft.kind == SourceKind::Git;
+        let git = self.draft.kind != SourceKind::Dir;
 
         ProjectAddParams {
             boot: self.draft.boot.then_some(true),
@@ -877,6 +1082,54 @@ impl ProjectAdd {
         }
     }
 
+    /// The main process's journal, live, until the reader leaves the outcome.
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        let Some(process) = self
+            .draft
+            .processes
+            .first()
+            .map(|process| process.id.clone())
+        else {
+            return;
+        };
+        let (sender, mut lines) = mpsc::unbounded::<String>();
+        let client = self.client.clone();
+        let server = self.server.clone();
+        let params = ProjectLogsParams {
+            follow: Some(true),
+            lines: Some(TAIL),
+            name: self.draft.name.clone(),
+            process,
+        };
+
+        self.following = Some(cx.spawn(async move |this, cx| {
+            let call = client.call::<ProjectLogsResult>(
+                &server,
+                "project.logs",
+                params,
+                Call::new().on_event(move |event| {
+                    if let Some(line) = event.text("line") {
+                        let _ = sender.unbounded_send(line.to_owned());
+                    }
+                }),
+            );
+            let drain = async {
+                while let Some(line) = lines.next().await {
+                    let appended = this.update(cx, |form, cx| {
+                        form.append(vec![line]);
+                        cx.notify();
+                    });
+
+                    if appended.is_err() {
+                        return;
+                    }
+                }
+            };
+
+            select(Box::pin(call), Box::pin(drain)).await;
+        }));
+    }
+
     pub fn launch(&mut self, cx: &mut Context<Self>) {
         self.logs.clear();
         self.phases = pending();
@@ -895,6 +1148,7 @@ impl ProjectAdd {
     /// Unlike reset, keeps the draft: a reader who leaves for the settings finds the form again.
     pub fn park(&mut self, cx: &mut Context<Self>) {
         self.work = None;
+        self.following = None;
         self.logs.clear();
         self.phases = pending();
         self.run = Run::Idle;
@@ -903,6 +1157,13 @@ impl ProjectAdd {
 
     pub fn reset(&mut self, cx: &mut Context<Self>) {
         self.work = None;
+        self.following = None;
+        self.making = None;
+        self.folder_naming = None;
+        self.repos = Repos::Idle;
+        self.repo_filter.clear();
+        self.repos_open = false;
+        self.repos_changing = false;
         self.projects_folder = None;
         self.server = Servers::get(cx)
             .read(cx)
@@ -919,6 +1180,7 @@ impl ProjectAdd {
         self.phases = pending();
         self.run = Run::Idle;
         self.prepare(cx);
+        self.load_repos(false, cx);
     }
 
     fn sequence(&mut self, from: PhaseId, cx: &mut Context<Self>) {
@@ -951,6 +1213,7 @@ impl ProjectAdd {
             .map(|process| process.id.clone())
             .collect();
         let settle = self.settle;
+        let records = records(cx);
         let strings = t(cx);
         let at = |phase: PhaseId| {
             start
@@ -1069,17 +1332,33 @@ impl ProjectAdd {
                 }
             }
 
+            // Done only once the app wrote the records: the agent's route alone answers nothing on the web.
             if do_publish {
-                let detail = if published.is_empty() {
-                    (
+                if published.is_empty() {
+                    mark(
+                        PhaseId::Publish,
                         PhaseStatus::Skip,
-                        strings.project_add.publish_local.to_owned(),
-                    )
+                        Some(strings.project_add.publish_local.to_owned()),
+                        Vec::new(),
+                        cx,
+                    );
                 } else {
-                    (PhaseStatus::Ok, published.join(" · "))
-                };
+                    step(PhaseId::Publish, cx);
 
-                mark(PhaseId::Publish, detail.0, Some(detail.1), Vec::new(), cx);
+                    if let Err(error) =
+                        publish(client.clone(), server.clone(), records, strings, cx).await
+                    {
+                        return fail(PhaseId::Publish, error, cx);
+                    }
+
+                    mark(
+                        PhaseId::Publish,
+                        PhaseStatus::Ok,
+                        Some(published.join(" · ")),
+                        Vec::new(),
+                        cx,
+                    );
+                }
             }
 
             if do_sources {
@@ -1259,7 +1538,6 @@ impl ProjectAdd {
                         Vec::new(),
                         cx,
                     );
-                    read_logs(cx).await;
 
                     let _ = this.update(cx, |form, cx| {
                         form.run = Run::Done {
@@ -1267,6 +1545,7 @@ impl ProjectAdd {
                             state,
                             url: Some(address.url),
                         };
+                        form.follow(cx);
                         Snapshot::get(cx).update(cx, |snapshot, cx| snapshot.reread(cx));
                         cx.notify();
                     });

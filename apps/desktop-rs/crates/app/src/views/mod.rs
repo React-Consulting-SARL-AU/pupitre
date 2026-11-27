@@ -7,8 +7,10 @@ pub mod backups;
 pub mod band;
 pub mod catalog;
 pub mod config;
+pub mod connections;
 pub mod dashboard;
 pub mod files;
+pub mod fleet;
 pub mod forwards;
 mod gallery;
 pub mod help;
@@ -25,5 +27,6 @@ pub mod settings;
 pub mod shell;
 pub mod terminals;
 pub mod transfers;
+pub mod updates;
 
 pub use gallery::Gallery;

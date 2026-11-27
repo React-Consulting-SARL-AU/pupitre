@@ -1,23 +1,40 @@
+//! A server's Backups page: the setup wizard, then the overview, frequency, content and destination panes; the
+//! revert to a backup; and the restore pieces the onboarding embeds.
+
+pub mod connect;
+pub mod connection;
+pub mod console;
+mod destination;
 mod list;
 mod name_dialog;
 mod outcome;
 mod page;
-mod platform;
+mod phrase;
+pub mod problem;
+pub mod restore;
+pub mod restore_flow;
+pub mod restore_view;
+mod revert;
+#[cfg(test)]
+mod screenshots;
+mod setup;
+mod setup_fields;
 mod status;
-mod store;
+mod storage_form;
+pub mod store;
 #[cfg(test)]
 mod tests;
 mod words;
 
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{AnyElement, App, AppContext, Entity, Global, IntoElement, Window, div};
 
 use crate::runtime::{Runtime, Source};
 use crate::stores::servers::Servers;
-use crate::views::backups::platform::DemoPlatform;
-use crate::views::backups::store::{BackupsPage, Platform};
+use crate::views::backups::console::{Console, DemoConsole};
+use crate::views::backups::store::BackupsPage;
 
 /// One page per server, kept across visits so a run in progress and its steps survive.
 #[derive(Default)]
@@ -25,10 +42,10 @@ struct Pages(HashMap<String, Entity<BackupsPage>>);
 
 impl Global for Pages {}
 
-/// The console's list; only the demo has one until the app holds a session with the console.
-struct Console(Option<Rc<dyn Platform>>);
+/// The console's backups; only the demo has one until the app holds a session with the console.
+struct Held(Option<Arc<dyn Console>>);
 
-impl Global for Console {}
+impl Global for Held {}
 
 pub fn screen(_: &mut Window, cx: &mut App) -> AnyElement {
     page(cx).map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
@@ -42,23 +59,23 @@ fn page(cx: &mut App) -> Option<Entity<BackupsPage>> {
     }
 
     let client = Runtime::client(cx);
-    let platform = console(cx);
-    let page = cx.new(|cx| BackupsPage::new(client, platform, server.clone(), cx));
+    let console = console(cx);
+    let page = cx.new(|cx| BackupsPage::new(client, console, server.clone(), cx));
 
     cx.global_mut::<Pages>().0.insert(server, page.clone());
 
     Some(page)
 }
 
-fn console(cx: &mut App) -> Option<Rc<dyn Platform>> {
-    if !cx.has_global::<Console>() {
-        let platform: Option<Rc<dyn Platform>> = match Runtime::get(cx).source {
-            Source::Demo => Some(Rc::new(DemoPlatform::new())),
+pub fn console(cx: &mut App) -> Option<Arc<dyn Console>> {
+    if !cx.has_global::<Held>() {
+        let console: Option<Arc<dyn Console>> = match Runtime::get(cx).source {
+            Source::Demo => Some(Arc::new(DemoConsole::new())),
             Source::Electron(_) | Source::Own(_) => None,
         };
 
-        cx.set_global(Console(platform));
+        cx.set_global(Held(console));
     }
 
-    cx.global::<Console>().0.clone()
+    cx.global::<Held>().0.clone()
 }

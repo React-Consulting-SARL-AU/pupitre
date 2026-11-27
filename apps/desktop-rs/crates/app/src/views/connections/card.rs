@@ -6,9 +6,8 @@ use gpui::{
 };
 use gpui_base::input::{InputEvent, InputState};
 use ui::{
-    ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, ConfirmButton,
-    ErrorNotice, Field, FieldText, Hint, RadioGroup, RadioOption, StatusDot, StatusShape,
-    TextField, Tone, TypeExt,
+    ActiveTheme, Button, ButtonSize, Callout, CalloutTone, ConfirmButton, ErrorNotice, Field,
+    FieldText, Hint, RadioGroup, RadioOption, StatusDot, StatusShape, TextField, Tone, TypeExt,
 };
 
 use crate::format::since;
@@ -18,9 +17,7 @@ use crate::stores::snapshot::Snapshot;
 use crate::views::catalog::store::Catalog;
 use crate::views::connections::descriptors::{Descriptor, Setting};
 use crate::views::connections::providers::Settings;
-use crate::views::connections::store::{
-    ConnectionsStore, Health, Refused, Scope, Status, forget_scope,
-};
+use crate::views::connections::store::{ConnectionsStore, Health, Scope, Status, forget_scope};
 
 /// Electron's `ConnectionCard`: the token form while absent, the account and its gestures once connected.
 pub struct ConnectionCard {
@@ -73,7 +70,15 @@ impl ConnectionCard {
             .map(|setting| (*setting, input(window, cx, false, setting.initial())))
             .collect();
         let mut subscriptions = vec![
-            cx.observe(&store, |_, _, cx| cx.notify()),
+            cx.observe_in(&store, window, |card: &mut Self, store, window, cx| {
+                let held = store.read(cx).holds(card.descriptor.kind);
+
+                if held && !card.token.read(cx).value().is_empty() {
+                    card.clear(window, cx);
+                }
+
+                cx.notify();
+            }),
             cx.subscribe_in(&token, window, |card, _, event, _, cx| {
                 card.retyped(event, cx);
             }),
@@ -98,29 +103,22 @@ impl ConnectionCard {
 
     /// Another token or setting may open other accounts: the choice offered is dropped.
     fn retyped(&mut self, event: &InputEvent, cx: &mut Context<Self>) {
-        match event {
-            InputEvent::Change => {
-                let kind = self.descriptor.kind;
-
-                self.chosen = None;
-                self.store
-                    .update(cx, |store, cx| store.drop_choice(kind, cx));
-                cx.notify();
-            }
-            InputEvent::PressEnter { .. } if self.ready(cx) => self.submit(cx),
-            _ => {}
+        if !matches!(event, InputEvent::Change) {
+            return;
         }
+
+        let kind = self.descriptor.kind;
+
+        self.chosen = None;
+        self.store
+            .update(cx, |store, cx| store.drop_choice(kind, cx));
+        cx.notify();
     }
 
     fn given(&self, cx: &App) -> Settings {
         self.settings
             .iter()
-            .map(|(setting, state)| {
-                (
-                    setting.key().to_owned(),
-                    state.read(cx).value().to_string(),
-                )
-            })
+            .map(|(setting, state)| (setting.key().to_owned(), state.read(cx).value().to_string()))
             .collect()
     }
 
@@ -132,7 +130,10 @@ impl ConnectionCard {
             .contains_key(self.descriptor.kind);
 
         !self.token.read(cx).value().trim().is_empty()
-            && self.given(cx).values().all(|value| !value.trim().is_empty())
+            && self
+                .given(cx)
+                .values()
+                .all(|value| !value.trim().is_empty())
             && (!choosing || self.chosen.is_some())
     }
 
@@ -161,14 +162,14 @@ impl ConnectionCard {
         self.chosen = None;
     }
 
-    fn scope(&self, cx: &App) -> (Scope, Option<String>) {
+    fn scope(&self, cx: &mut App) -> (Scope, Option<String>) {
+        let catalog = Catalog::get(cx);
         let servers = Servers::get(cx).read(cx);
         let server = servers.server().map(|server| server.name.clone());
         let active = servers.active();
-        let installed: Vec<String> = cx
-            .try_global::<crate::stores::snapshot::Held>()
-            .map(|_| ())
-            .and_then(|()| Snapshot::get(cx).read(cx).of(active).cloned())
+        let installed: Vec<String> = Snapshot::get(cx)
+            .read(cx)
+            .of(active)
             .map(|snapshot| {
                 snapshot
                     .services
@@ -177,16 +178,14 @@ impl ConnectionCard {
                     .collect()
             })
             .unwrap_or_default();
-        let catalog = Catalog::get_existing(cx);
+        let catalog = catalog.read(cx);
         let manifests = catalog
-            .as_ref()
-            .map(|catalog| catalog.read(cx))
-            .filter(|catalog| catalog.server.as_deref() == active)
-            .and_then(|catalog| catalog.view())
-            .map(|view| view.manifests.clone());
+            .view()
+            .filter(|_| catalog.server.as_deref() == active)
+            .map(|view| view.modules.as_slice());
 
         (
-            forget_scope(self.descriptor.kind, &installed, manifests.as_deref()),
+            forget_scope(self.descriptor.kind, &installed, manifests),
             server,
         )
     }
@@ -212,12 +211,15 @@ impl ConnectionCard {
         let verify = self.descriptor.named.then(|| {
             let store = self.store.clone();
 
-            Button::new(SharedString::from(format!("connection-verify-{kind}")), words.verify)
-                .size(ButtonSize::Sm)
-                .loading(matches!(health, Some(Health::Checking)))
-                .on_click(move |_, _, cx| {
-                    store.update(cx, |store, cx| store.verify(kind, cx));
-                })
+            Button::new(
+                SharedString::from(format!("connection-verify-{kind}")),
+                words.verify,
+            )
+            .size(ButtonSize::Sm)
+            .loading(matches!(health, Some(Health::Checking)))
+            .on_click(move |_, _, cx| {
+                store.update(cx, |store, cx| store.verify(kind, cx));
+            })
         });
         let forget = {
             let store = self.store.clone();
@@ -251,12 +253,7 @@ impl ConnectionCard {
                     .child(
                         div()
                             .min_w_0()
-                            .child(
-                                div()
-                                    .text_control()
-                                    .text_color(colors.ink)
-                                    .child(status),
-                            )
+                            .child(div().text_control().text_color(colors.ink).child(status))
                             .when(!sealed, |column| {
                                 column.child(
                                     div()
@@ -282,7 +279,7 @@ impl ConnectionCard {
             .into_any_element()
     }
 
-    fn form(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn form(&self, cx: &mut Context<Self>) -> AnyElement {
         let strings = t(cx);
         let words = self.descriptor.words(strings);
         let kind = self.descriptor.kind;
@@ -299,13 +296,16 @@ impl ConnectionCard {
             words.token_hint,
         )
         .link(strings.config.hint_open, move |_, cx| cx.open_url(url));
+        let entity = cx.entity();
         let token = TextField::line(&self.token)
             .text(FieldText::Prose)
-            .on_submit(window.listener_for(&cx.entity(), |card: &mut Self, _, _, cx| {
-                if card.ready(cx) {
-                    card.submit(cx);
-                }
-            }));
+            .on_submit(move |_, cx| {
+                entity.update(cx, |card, cx| {
+                    if card.ready(cx) {
+                        card.submit(cx);
+                    }
+                });
+            });
 
         div()
             .debug_selector(move || format!("connection-form-{kind}"))
@@ -340,19 +340,24 @@ impl ConnectionCard {
                 let (message, fix) = problem.worded(strings);
 
                 form.child(
-                    ErrorNotice::new(SharedString::from(format!("connection-problem-{kind}")), message)
-                        .fix(Some(fix))
-                        .bare(),
+                    ErrorNotice::new(
+                        SharedString::from(format!("connection-problem-{kind}")),
+                        message,
+                    )
+                    .fix(Some(fix))
+                    .bare(),
                 )
             })
             .child(
                 div().child(
-                    Button::new(SharedString::from(format!("connection-save-{kind}")), strings.connections.save)
-                        .variant(ButtonVariant::Primary)
-                        .size(ButtonSize::Sm)
-                        .disabled(!ready)
-                        .loading(busy)
-                        .on_click(cx.listener(|card, _, _, cx| card.submit(cx))),
+                    Button::new(
+                        SharedString::from(format!("connection-save-{kind}")),
+                        strings.connections.save,
+                    )
+                    .size(ButtonSize::Sm)
+                    .disabled(!ready)
+                    .loading(busy)
+                    .on_click(cx.listener(|card, _, _, cx| card.submit(cx))),
                 ),
             )
             .into_any_element()
@@ -398,10 +403,12 @@ impl ConnectionCard {
                     .text_color(colors.ink_3)
                     .child(words.accounts_help),
             )
-            .child(group.on_change(cx.listener(|card, picked: &SharedString, _, cx| {
-                card.chosen = Some(picked.to_string());
-                cx.notify();
-            })))
+            .child(
+                group.on_change(cx.listener(|card, picked: &SharedString, _, cx| {
+                    card.chosen = Some(picked.to_string());
+                    cx.notify();
+                })),
+            )
             .into_any_element()
     }
 }
@@ -457,18 +464,10 @@ fn health_line(kind: &str, health: &Health, cx: &App) -> AnyElement {
 }
 
 impl Render for ConnectionCard {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let status = self.store.read(cx).status(self.descriptor.kind);
-
-        match status {
-            Status::Connected { account, sealed } => {
-                if !self.token.read(cx).value().is_empty() {
-                    self.clear(window, cx);
-                }
-
-                self.connected(account.as_ref(), sealed, cx)
-            }
-            Status::Absent => self.form(window, cx),
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        match self.store.read(cx).status(self.descriptor.kind) {
+            Status::Connected { account, sealed } => self.connected(account.as_ref(), sealed, cx),
+            Status::Absent => self.form(cx),
         }
     }
 }

@@ -158,6 +158,21 @@ export async function findAppReleaseBuild(
   return builds.sort(byPreference)[0] ?? null
 }
 
+// A link names the visitor's chip; since 3.0 macOS ships one universal build that serves both.
+export async function findDownloadBuild(
+  version: string,
+  os: DesktopSystem,
+  arch: DesktopArchitecture,
+  format?: string
+): Promise<AppRelease | null> {
+  return (
+    (await findAppReleaseBuild(version, os, arch, format)) ??
+    (arch === "universal"
+      ? null
+      : await findAppReleaseBuild(version, os, "universal", format))
+  )
+}
+
 export async function findAppRelease(
   version: string
 ): Promise<AppReleaseView | null> {
