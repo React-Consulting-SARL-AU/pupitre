@@ -177,6 +177,15 @@ pub fn open_address(address: &str, cx: &mut App) {
     Access::get(cx).update(cx, |access, cx| access.open_address(address, cx));
 }
 
+/// A link of any kind: a public address goes through the gate's key, a local or plain one opens as it is.
+pub fn open_link(link: &str, cx: &mut App) {
+    if link.starts_with("https://") {
+        open_address(link, cx);
+    } else {
+        cx.open_url(link);
+    }
+}
+
 impl Access {
     pub fn get(cx: &mut App) -> Entity<Self> {
         if let Some(held) = cx.try_global::<Kept>() {

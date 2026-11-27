@@ -15,6 +15,7 @@ use ui::{ActiveTheme, CheckLine, CopyButton, JournalPane, Section, TypeExt, Wait
 
 use crate::i18n::{fill, locale, t};
 use crate::journal::{JournalBuffer, pane_rows};
+use crate::views::access::store::open_link;
 use crate::views::scaffold::refused;
 
 /// A service looping on an error writes megabytes.
@@ -199,7 +200,7 @@ impl Render for ServiceJournal {
                 .on_follow_change(move |follow, _, cx| {
                     follower.update(cx, |journal, cx| journal.set_follow(follow, cx));
                 })
-                .on_open(|address, _, cx| cx.open_url(address))
+                .on_open(|address, _, cx| open_link(address, cx))
                 .into_any_element()
         };
 

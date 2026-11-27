@@ -8,7 +8,7 @@ use agent_client::{AgentClient, Call, CallError};
 use contract::AgentError;
 use contract::schema::{TunnelSyncResult, TunnelSyncResultProvider};
 use gpui::{App, AppContext, AsyncApp, Global};
-use platform::{CloudflareApi, CloudflareZone, DnsRecord, Endpoints, RECORD_COMMENT};
+use platform::{CloudflareApi, CloudflareZone, DnsRecord, RECORD_COMMENT};
 use serde_json::json;
 
 use crate::i18n::{Strings, fill};
@@ -60,14 +60,7 @@ struct Connected;
 
 impl Reach for Connected {
     fn records(&self, cx: &App) -> Option<Box<dyn Records>> {
-        let held = provided(cx)?.held(CLOUDFLARE)?;
-        let account = held.account_id?;
-
-        Some(Box::new(CloudflareApi::new(
-            &Endpoints::public(),
-            &held.token,
-            &account,
-        )))
+        provided(cx)?.records()
     }
 }
 

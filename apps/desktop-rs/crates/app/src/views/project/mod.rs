@@ -9,6 +9,8 @@ mod editors;
 mod env;
 pub(crate) mod fields;
 mod git_state;
+#[cfg(test)]
+pub(crate) mod harsh;
 mod overview;
 mod patch;
 pub(crate) mod ports;
@@ -17,6 +19,7 @@ mod process_row;
 pub(crate) mod processes;
 mod screen;
 pub(crate) mod share;
+pub(crate) mod shortcuts;
 #[cfg(all(test, target_os = "macos"))]
 mod shots;
 mod store;
@@ -32,6 +35,8 @@ use crate::stores::navigation::Navigation;
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
 
+#[cfg(test)]
+pub use store::Gesture;
 pub use store::ProjectPage;
 
 /// One page per project per server, kept across visits so its git reading and drafts survive.

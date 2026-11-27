@@ -15,8 +15,8 @@ use terminal::completion::{self, Words};
 use terminal::fake::FakeLauncher;
 use terminal::links::loopback_redirect;
 use terminal::run::{
-    Refused, TabKind, TerminalDeps, TerminalRequest, completions, open_agent, terminal_command,
-    work_root,
+    Refused, TabKind, TerminalCommand, TerminalDeps, TerminalRequest, completions, open_agent,
+    terminal_command, work_root,
 };
 use terminal::search::Direction;
 use terminal::session::{SshTmuxLauncher, TmuxLauncher};
@@ -270,6 +270,8 @@ pub struct Terminals {
     next_id: u64,
     watcher: Option<Task<()>>,
     opening: HashMap<String, Task<()>>,
+    /// Held by tab id until the tab starts, so it runs that command and nothing else.
+    reserved: HashMap<String, TerminalCommand>,
     tab_events: HashMap<String, Subscription>,
     _switched: Subscription,
 }
@@ -345,9 +347,17 @@ impl Terminals {
             next_id: 0,
             watcher: None,
             opening: HashMap::new(),
+            reserved: HashMap::new(),
             tab_events: HashMap::new(),
             _switched: switched,
         }
+    }
+
+    /// Tabs as a last run would have left them, dormant, for a screen to count.
+    #[cfg(test)]
+    pub fn hold(&mut self, list: Vec<TerminalInfo>, cx: &mut Context<Self>) {
+        self.list = list;
+        cx.notify();
     }
 
     pub fn group(&self, project: Option<&str>, row: Row) -> Vec<&TerminalInfo> {
@@ -676,29 +686,64 @@ impl Terminals {
             .count()
             + 1;
         let title = title_of(t(cx), kind, rank);
-        let key = group_key(project.as_deref(), row_of(kind));
 
-        if project.is_none() {
+        self.begin_tab(
+            TerminalInfo {
+                id: id.clone(),
+                kind,
+                title,
+                project,
+                dir,
+                session: None,
+                dormant: false,
+            },
+            cx,
+        );
+
+        id
+    }
+
+    /// A server terminal on a command the app was handed (a database's own client), run as is under its session.
+    pub fn open_reserved(
+        &mut self,
+        title: String,
+        command: TerminalCommand,
+        cx: &mut Context<Self>,
+    ) -> String {
+        let id = self.fresh_id();
+        let session = Some(command.session.clone());
+
+        self.reserved.insert(id.clone(), command);
+        self.begin_tab(
+            TerminalInfo {
+                id: id.clone(),
+                kind: TabKind::Shell,
+                title,
+                project: None,
+                dir: None,
+                session,
+                dormant: false,
+            },
+            cx,
+        );
+
+        id
+    }
+
+    fn begin_tab(&mut self, info: TerminalInfo, cx: &mut Context<Self>) {
+        let id = info.id.clone();
+
+        if info.project.is_none() {
             self.active_terminal = Some(id.clone());
             Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(View::Terminals, cx));
         }
 
-        self.active_tabs.insert(key, id.clone());
-        self.list.push(TerminalInfo {
-            id: id.clone(),
-            kind,
-            title,
-            project,
-            dir,
-            session: None,
-            dormant: false,
-        });
+        self.active_tabs.insert(group_key_of(&info), id.clone());
+        self.list.push(info);
         self.persist(cx);
         self.start(&id, cx);
         self.focus_tab(&id, cx);
         cx.notify();
-
-        id
     }
 
     /// A project's terminals open on a shell right away; agents stay the reader's choice.
@@ -959,6 +1004,7 @@ impl Terminals {
         self.active_terminal = None;
         self.states.clear();
         self.opening.clear();
+        self.reserved.clear();
         self.tab_events.clear();
         self.closing = None;
         self.search = None;
@@ -1081,16 +1127,23 @@ impl Terminals {
             client: Runtime::client(cx),
         };
         let id = id.to_owned();
+        let reserved = self.reserved.remove(&id);
         let task = cx.spawn(async move |store, cx| {
-            let request = TerminalRequest {
-                id: &info.id,
-                server: &server,
-                kind: info.kind,
-                project: info.project.as_deref(),
-                session: info.session.as_deref(),
-                dir: info.dir.as_deref(),
+            let decided = match reserved {
+                Some(command) => Ok(command),
+                None => {
+                    let request = TerminalRequest {
+                        id: &info.id,
+                        server: &server,
+                        kind: info.kind,
+                        project: info.project.as_deref(),
+                        session: info.session.as_deref(),
+                        dir: info.dir.as_deref(),
+                    };
+
+                    terminal_command(request, &deps).await
+                }
             };
-            let decided = terminal_command(request, &deps).await;
 
             store
                 .update(cx, |store, cx| {

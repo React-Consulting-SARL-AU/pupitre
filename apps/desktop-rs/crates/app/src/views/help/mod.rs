@@ -9,8 +9,8 @@ use gpui::{
     div, relative,
 };
 use ui::{
-    ActiveTheme, Button, ButtonSize, Callout, CalloutTone, Fact, FactList, IconName, Inset, Panel,
-    Section, TypeExt,
+    ActiveTheme, Button, ButtonSize, Callout, CalloutTone, Fact, FactList, FoldingSection,
+    IconName, Inset, Panel, Section, TypeExt,
 };
 
 use crate::i18n::{fill, t};
@@ -113,7 +113,7 @@ fn claude(target: &Target, installed: bool, cx: &App) -> AnyElement {
     let words = &t(cx).help;
     let server = &target.server;
 
-    Section::new(words.claude_title)
+    FoldingSection::new("help-claude", words.claude_title)
         .child(Panel::new().inset(Inset::Lg).child(module_line(
             CLAUDE,
             &server.name,
@@ -150,7 +150,7 @@ fn claude(target: &Target, installed: bool, cx: &App) -> AnyElement {
 fn codex(target: &Target, installed: bool, cx: &App) -> AnyElement {
     let words = &t(cx).help;
 
-    Section::new(words.codex_title)
+    FoldingSection::new("help-codex", words.codex_title)
         .child(Panel::new().inset(Inset::Lg).child(module_line(
             CODEX,
             &target.server.name,
@@ -184,7 +184,7 @@ fn editors(target: &Target, cx: &App) -> AnyElement {
         ""
     };
 
-    Section::new(words.editors_title)
+    FoldingSection::new("help-editors", words.editors_title)
         .child(
             Panel::new()
                 .inset(Inset::Lg)
@@ -230,7 +230,7 @@ fn troubles(target: &Target, cx: &App) -> AnyElement {
             .bare()
     };
 
-    Section::new(words.troubles_title)
+    FoldingSection::new("help-troubles", words.troubles_title)
         .child(
             Panel::new().inset(Inset::Lg).child(
                 div()

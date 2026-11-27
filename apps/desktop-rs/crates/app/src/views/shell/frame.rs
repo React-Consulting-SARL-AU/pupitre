@@ -1,6 +1,6 @@
 use gpui::{
     AnyElement, App, Context, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
+    KeyDownEvent, ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_base::{h_resizable, resizable_panel};
 use ui::{
@@ -16,6 +16,7 @@ use crate::stores::servers::Servers;
 use crate::stores::snapshot::{Reading, Snapshot};
 use crate::views::band::window_band;
 use crate::views::onboarding::{self, Onboarding};
+use crate::views::project::page as project_page;
 use crate::views::router;
 use crate::views::scaffold::refused;
 use crate::views::settings::account_gate;
@@ -261,6 +262,16 @@ impl Render for Shell {
             })
             .on_action(|_: &OpenPalette, window, cx| {
                 Palette::get(cx).update(cx, |palette, cx| palette.open(window, cx));
+            })
+            .capture_key_down(|event: &KeyDownEvent, _, cx| {
+                let moved = Navigation::get(cx).read(cx).view() == View::Project
+                    && project_page(cx).is_some_and(|page| {
+                        page.update(cx, |page, cx| page.shortcut(&event.keystroke, cx))
+                    });
+
+                if moved {
+                    cx.stop_propagation();
+                }
             })
             .size_full()
             .font_ui()

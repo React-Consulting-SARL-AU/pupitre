@@ -32,6 +32,7 @@ pub struct InstallResult {
 }
 
 /// The verdict names its server, so a screen opened on another one never shows it.
+#[derive(Debug)]
 pub enum InstallState {
     Idle,
     Running,

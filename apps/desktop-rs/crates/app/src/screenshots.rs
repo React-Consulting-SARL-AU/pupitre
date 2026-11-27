@@ -25,7 +25,7 @@ const NARROW: f32 = 940.;
 const SCROLL_STEP: i32 = 36;
 
 /// CoreText measures and Metal draws, off any window: the platform itself is never created.
-fn headless() -> HeadlessAppContext {
+pub fn headless() -> HeadlessAppContext {
     HeadlessAppContext::with_platform(
         Arc::new(gpui_apple::AppleTextSystem::new()),
         Arc::new(ui::Assets),

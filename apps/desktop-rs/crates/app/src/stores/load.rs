@@ -29,6 +29,7 @@ impl<T> Load<T> {
         }
     }
 
+    #[cfg(test)]
     pub fn is_loading(&self) -> bool {
         matches!(self, Self::Loading)
     }

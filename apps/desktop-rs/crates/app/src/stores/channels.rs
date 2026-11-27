@@ -16,7 +16,6 @@ pub type ChannelChange = (String, Purpose, ChannelState);
 /// A channel came back after it was lost: a screen that waited on it reads again by itself.
 pub struct Reconnected {
     pub server: String,
-    pub purpose: Purpose,
 }
 
 /// Electron's `useChannel`: whether each channel of each server is open, and its lost → open transitions.
@@ -99,7 +98,6 @@ impl Channels {
         if before == Some(ChannelState::Lost) && state == ChannelState::Open {
             cx.emit(Reconnected {
                 server: server.to_owned(),
-                purpose,
             });
         }
 

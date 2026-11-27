@@ -74,14 +74,14 @@ pub fn ssh_share(cx: &mut App) -> Arc<dyn SshShare> {
         return held.0.clone();
     }
 
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let user_config = Runtime::home(cx).join(".ssh").join("config");
     // Only our own folder writes the reader's file, as Settings › SSH does; the others keep it for the run.
-    let share: Arc<dyn SshShare> = match (&Runtime::get(cx).source, home) {
-        (Source::Own(folder), Some(home)) => Arc::new(FileShare {
-            user_config: home.join(".ssh").join("config"),
+    let share: Arc<dyn SshShare> = match &Runtime::get(cx).source {
+        Source::Own(folder) => Arc::new(FileShare {
+            user_config,
             app_config: ssh_config(folder),
         }),
-        _ => Arc::new(HeldShare::default()),
+        Source::Demo | Source::Electron(_) => Arc::new(HeldShare::default()),
     };
 
     cx.set_global(Shared(share.clone()));

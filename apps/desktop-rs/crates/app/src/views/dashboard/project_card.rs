@@ -12,6 +12,7 @@ use crate::format::{memory, uptime};
 use crate::i18n::{locale, t};
 use crate::looks::{process_look, project_look, runtime_module_of, state_word};
 use crate::stores::navigation::Navigation;
+use crate::views::access::store::open_link;
 use crate::views::dashboard::store::{ALL, Action, DashboardStore};
 
 /// An address of a running process published on a hostname: the only ones opened from this computer.
@@ -89,7 +90,7 @@ fn open(project: &Project, cx: &App) -> Option<AnyElement> {
                 Button::new(id("one"), label)
                     .icon(IconName::ExternalLink)
                     .size(ButtonSize::Sm)
-                    .on_click(move |_, _, cx| cx.open_url(&url))
+                    .on_click(move |_, _, cx| open_link(&url, cx))
                     .into_any_element(),
             )
         }
@@ -109,7 +110,7 @@ fn open(project: &Project, cx: &App) -> Option<AnyElement> {
                         )
                     },
                 )
-                .on_pick(|url: &SharedString, _, cx| cx.open_url(url))
+                .on_pick(|url: &SharedString, _, cx| open_link(url, cx))
                 .into_any_element(),
         ),
     }

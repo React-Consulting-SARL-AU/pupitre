@@ -197,13 +197,13 @@ mod tests {
             manifest()
                 .build_for(&target("macos", "arm64"))
                 .map(|b| b.url.as_str()),
-            Ok("u1")
+            Ok("https://dl.test/u1")
         );
         assert_eq!(
             manifest()
                 .build_for(&target("linux", "x64"))
                 .map(|b| b.url.as_str()),
-            Ok("u2")
+            Ok("https://dl.test/u2")
         );
     }
 

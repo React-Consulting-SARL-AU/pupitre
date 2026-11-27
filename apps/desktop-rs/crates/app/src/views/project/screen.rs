@@ -16,9 +16,14 @@ use crate::views::project::config_view::config_body;
 use crate::views::project::diff_view::diff_body;
 use crate::views::project::editors::editors;
 use crate::views::project::overview::overview;
+use crate::views::project::shortcuts::chord_label;
 use crate::views::project::store::{Gesture, GitReading, ProjectPage, REMOVE};
 use crate::views::scaffold::{Screen, refused};
 use crate::views::terminals::{Row, Terminals, agent_dot};
+
+pub(crate) const STATE_PILL: &str = "project-state-pill";
+pub(crate) const BRANCH_PILL: &str = "branch-pill";
+const BRANCH_MAX: f32 = 224.;
 
 impl Render for ProjectPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -62,12 +67,18 @@ impl Render for ProjectPage {
         let mut screen = Screen::new("project", project.name.clone())
             .leading(leading)
             .eyebrow(strings.project.header_eyebrow)
-            .meta(StatePill::new(
-                "project-state",
-                look.shape,
-                look.tone,
-                state_word(strings, project.state),
-            ))
+            .meta(
+                div()
+                    .debug_selector(|| STATE_PILL.into())
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .child(StatePill::new(
+                        "project-state",
+                        look.shape,
+                        look.tone,
+                        state_word(strings, project.state),
+                    )),
+            )
             .action(self.actions(&project, window, cx))
             .tabs(self.tabs(cx))
             .fill();
@@ -106,12 +117,16 @@ impl ProjectPage {
         } else {
             div().text_color(colors.ok).child(strings.project.clean)
         };
-        let id = gpui::ElementId::Name("branch-pill".into());
+        let id = gpui::ElementId::Name(BRANCH_PILL.into());
+        let tip = format!("{} · {}", git.current, strings.project.header_see_diff);
 
         let pill = div()
             .id(id.clone())
+            .debug_selector(|| BRANCH_PILL.into())
             .flex()
-            .flex_none()
+            .min_w_0()
+            .max_w_full()
+            .whitespace_nowrap()
             .items_center()
             .gap(px(6.))
             .rounded_full()
@@ -133,23 +148,21 @@ impl ProjectPage {
             })
             .child(
                 svg()
+                    .flex_none()
                     .path(IconName::GitBranch.path())
                     .size(px(10.))
                     .text_color(colors.ink_3),
             )
-            .child(div().max_w(px(224.)).truncate().child(git.current.clone()))
-            .child(changes);
-
-        Some(
-            with_tooltip(
-                pill,
-                &id,
-                strings.project.header_see_diff.into(),
-                window,
-                cx,
+            .child(
+                div()
+                    .min_w_0()
+                    .max_w(px(BRANCH_MAX))
+                    .truncate()
+                    .child(git.current.clone()),
             )
-            .into_any_element(),
-        )
+            .child(changes.flex_none());
+
+        Some(with_tooltip(pill, &id, tip.into(), window, cx).into_any_element())
     }
 
     fn actions(
@@ -232,21 +245,13 @@ impl ProjectPage {
 
         div()
             .flex()
-            .flex_col()
-            .items_end()
+            .flex_wrap()
+            .items_center()
             .gap_2()
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .justify_end()
-                    .items_center()
-                    .gap_2()
-                    .child(primary)
-                    .children(stop)
-                    .child(pull)
-                    .child(remove),
-            )
+            .child(primary)
+            .children(stop)
+            .child(pull)
+            .child(remove)
             .children(editors)
     }
 
@@ -257,15 +262,19 @@ impl ProjectPage {
             GitReading::Read { git, .. } => git.changed as usize,
             GitReading::Reading | GitReading::Failed(_) => 0,
         };
+        let shown = self.shown_tabs();
         let terminals = Terminals::get(cx).read(cx);
         let shells = terminals.group(Some(&self.name), Row::Shell).len();
         let agents = terminals.group(Some(&self.name), Row::Agent).len();
-        let shown = ProjectTab::ALL
-            .into_iter()
-            .filter(|tab| *tab != ProjectTab::Diff || self.repo());
-        let mut bar = TabBar::new("project-tabs", strings.project.tabs);
+        let chord = chord_label(cfg!(target_os = "macos"));
+        let mut bar =
+            TabBar::new("project-tabs", strings.project.tabs).backdrop(cx.theme().colors.surface);
 
-        for tab in shown {
+        if let Some(rank) = shown.iter().position(|tab| *tab == current) {
+            bar = bar.selected(rank);
+        }
+
+        for (rank, tab) in shown.into_iter().enumerate() {
             let page = cx.entity();
             let (label, icon, count) = match tab {
                 ProjectTab::Overview => (strings.project.tab_overview, IconName::LayoutGrid, 0),
@@ -305,6 +314,7 @@ impl ProjectPage {
             )
             .icon(icon)
             .count(count)
+            .hint(format!("{chord}{}", rank + 1))
             .selected(tab == current)
             .on_click(move |_, _, cx| {
                 page.update(cx, |page, cx| page.set_tab(tab, cx));

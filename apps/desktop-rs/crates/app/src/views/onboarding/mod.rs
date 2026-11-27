@@ -22,7 +22,11 @@ use gpui::{AnyElement, App, IntoElement, Window};
 
 pub use entry::entry;
 pub use flow::OnboardingFlow;
+#[cfg(test)]
+pub use machine::Event;
 pub use store::Onboarding;
+#[cfg(test)]
+pub use store::{Hardening, Inspection};
 
 /// The window's content while an onboarding runs; the shell shows it in place of itself.
 pub fn flow(window: &mut Window, cx: &mut App) -> AnyElement {
@@ -31,9 +35,9 @@ pub fn flow(window: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
-#[cfg(all(test, target_os = "macos"))]
-mod screenshots;
 #[cfg(test)]
 mod restoring_tests;
+#[cfg(all(test, target_os = "macos"))]
+mod screenshots;
 #[cfg(test)]
 mod tests;

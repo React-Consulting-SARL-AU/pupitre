@@ -1,3 +1,5 @@
+mod later;
+
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -21,6 +23,8 @@ use crate::runtime::secrets::SECRETS_SERVICE;
 use crate::stores::pending::{Gestures, Pending};
 use crate::views::band::window_band;
 use crate::views::scaffold::Screen;
+
+pub use later::{LaterImport, later_import, start_later_import};
 
 const RUN: &str = "import";
 
@@ -51,6 +55,10 @@ impl ImportScreen {
             outcome: None,
             pending: Pending::default(),
         }
+    }
+
+    pub fn imported(&self) -> bool {
+        matches!(self.outcome, Some(Ok(_)))
     }
 
     fn run(&mut self, cx: &mut Context<Self>) {

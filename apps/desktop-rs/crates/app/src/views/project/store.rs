@@ -11,7 +11,7 @@ use contract::{
     ActionResult, ProjectBranchesResult, ProjectGitStatusResult, ProjectName, ProjectSyncResult,
     ProjectTarget,
 };
-use gpui::{App, AppContext, Context, Entity, Task};
+use gpui::{App, AppContext, Context, Entity, Keystroke, Task};
 
 use crate::fleet::Origin;
 use crate::runtime::Runtime;
@@ -28,6 +28,7 @@ use crate::views::project::patch::ReadDiff;
 use crate::views::project::ports::hostnames_of;
 use crate::views::project::processes::{access_turned, exposure_of};
 use crate::views::project::share::ssh_share;
+use crate::views::project::shortcuts::{tab_after, tab_shortcut_of};
 use crate::views::terminals::{Consoles, Terminals};
 
 pub const CHECKOUT: &str = "checkout";
@@ -221,6 +222,28 @@ impl ProjectPage {
 
     pub fn set_tab(&mut self, tab: ProjectTab, cx: &mut Context<Self>) {
         self.open_tab(tab, Part::General, cx);
+    }
+
+    /// The tabs in the bar's order: the diff only for a repository.
+    pub fn shown_tabs(&self) -> Vec<ProjectTab> {
+        ProjectTab::ALL
+            .into_iter()
+            .filter(|tab| *tab != ProjectTab::Diff || self.repo())
+            .collect()
+    }
+
+    /// Electron's project shortcuts: true when the keystroke moved to another tab.
+    pub fn shortcut(&mut self, keystroke: &Keystroke, cx: &mut Context<Self>) -> bool {
+        let Some(shortcut) = tab_shortcut_of(keystroke, cfg!(target_os = "macos")) else {
+            return false;
+        };
+        let Some(next) = tab_after(&self.shown_tabs(), self.tab(cx), shortcut) else {
+            return false;
+        };
+
+        self.set_tab(next, cx);
+
+        true
     }
 
     /// The configuration opens on `part`; any other tab lets its draft go.

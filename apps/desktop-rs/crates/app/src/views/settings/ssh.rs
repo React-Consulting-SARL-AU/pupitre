@@ -12,7 +12,7 @@ use ui::{ActiveTheme, Fact, FactList, Inset, Panel, Section, SwitchLine, TypeExt
 use crate::fleet::{Origin, Server};
 use crate::i18n::{fill, t};
 use crate::runtime::folder::own_folder;
-use crate::runtime::{Runtime, Source};
+use crate::runtime::{Runtime, Source, home_env};
 use crate::stores::servers::Servers;
 use crate::views::settings::ssh_share::{include_line, share_at, shared_at};
 
@@ -47,8 +47,9 @@ struct Held(Entity<SshSettings>);
 
 impl Global for Held {}
 
-pub fn home() -> PathBuf {
-    std::env::var_os("HOME").map_or_else(PathBuf::new, PathBuf::from)
+/// The reader's own `~/.ssh/config`, under the home the run was given.
+pub fn user_ssh_config(cx: &App) -> PathBuf {
+    Runtime::home(cx).join(".ssh").join("config")
 }
 
 fn ssh_server(server: &Server) -> SshServer {
@@ -101,11 +102,12 @@ impl SshSettings {
             return held.0.clone();
         }
 
-        let user_config = home().join(".ssh").join("config");
+        let user_config = user_ssh_config(cx);
+        let home = Runtime::home(cx);
         let (folder, place) = match &Runtime::get(cx).source {
             Source::Own(folder) => (Some(folder.clone()), Place::Written),
             Source::Electron(folder) => (Some(folder.clone()), Place::Run),
-            Source::Demo => (own_folder(|name| std::env::var(name).ok()), Place::Run),
+            Source::Demo => (own_folder(home_env(home)), Place::Run),
         };
         let app_config = folder
             .unwrap_or_default()

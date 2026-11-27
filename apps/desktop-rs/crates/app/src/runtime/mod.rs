@@ -1,3 +1,4 @@
+pub mod crash;
 pub mod crypt;
 pub mod delivery;
 pub mod folder;
@@ -39,6 +40,8 @@ pub struct Runtime {
     /// The servers as every connection reads them at connect time; `Servers` keeps it current.
     pub servers: SharedServers,
     pub platform: PlatformAddress,
+    /// The reader's home, read once at start: `~/.ssh/config`, the AI clients' files, the downloads folder.
+    pub home: PathBuf,
 }
 
 impl Global for Runtime {}
@@ -50,6 +53,19 @@ pub fn platform_address() -> PlatformAddress {
         origins: Origins::shared(),
         asked: std::env::var("PUPITRE_PLATFORM_URL").ok(),
         asked_for_agent: std::env::var("PUPITRE_AGENT_PLATFORM_URL").ok(),
+    }
+}
+
+/// The environment as a folder lookup reads it, its `HOME` the run's own: nothing below it leaves that home.
+pub fn home_env(home: PathBuf) -> impl Fn(&str) -> Option<String> {
+    let home = home.display().to_string();
+
+    move |name| {
+        if name == "HOME" {
+            Some(home.clone())
+        } else {
+            std::env::var(name).ok()
+        }
     }
 }
 
@@ -78,6 +94,11 @@ impl Runtime {
 
     pub fn client(cx: &App) -> Arc<AgentClient> {
         Self::get(cx).client.clone()
+    }
+
+    /// Every path under the reader's home goes through here, never through the environment.
+    pub fn home(cx: &App) -> PathBuf {
+        Self::get(cx).home.clone()
     }
 
     pub fn own_folder(cx: &App) -> Option<PathBuf> {

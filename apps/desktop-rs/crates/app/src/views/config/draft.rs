@@ -245,6 +245,22 @@ impl ModuleDraft {
         }));
     }
 
+    /// What the server would have recorded, laid in as its answer: a screenshot shows the draft it really reads.
+    #[cfg(test)]
+    pub fn adopt_recorded(
+        &mut self,
+        view: CatalogView,
+        values: Map<String, Value>,
+        cx: &mut Context<Self>,
+    ) {
+        let recorded = Recorded {
+            values,
+            secrets: Vec::new(),
+        };
+
+        self.adopt(Ok(Read { view, recorded }), None, false, cx);
+    }
+
     fn adopt(
         &mut self,
         answer: Result<Read, CallError>,

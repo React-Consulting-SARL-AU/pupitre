@@ -95,7 +95,8 @@ pub fn checked_connection_input(raw: &Value) -> Option<BackupConnectionInput> {
     })
 }
 
-fn settings_of(view: &BackupConnectionView) -> JsonObject {
+/// What `<kind>.json` keeps beside the secret key: the bucket and the organization's identity.
+pub fn settings_of(view: &BackupConnectionView) -> JsonObject {
     let storage = &view.storage;
     let mut out = JsonObject::new();
 

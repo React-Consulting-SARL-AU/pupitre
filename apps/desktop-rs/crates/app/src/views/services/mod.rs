@@ -1,6 +1,8 @@
 mod account;
 mod add;
+mod config;
 mod credentials;
+mod database;
 mod forward;
 mod journal;
 mod list;
@@ -19,6 +21,7 @@ use crate::stores::navigation::Navigation;
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
 use crate::views::scaffold::Screen;
+use crate::views::updates::modules::module_panel;
 
 pub use store::ServicesStore;
 
@@ -67,10 +70,19 @@ pub fn screen(window: &mut Window, cx: &mut App) -> AnyElement {
     } else {
         list::list(&services, cx)
     };
+    let installed: Vec<String> = services.iter().map(|service| service.id.clone()).collect();
+    let name_of = move |id: &str| {
+        services
+            .iter()
+            .find(|service| service.id == id)
+            .map_or_else(|| id.to_owned(), |service| service.name.clone())
+    };
+    let add_button = add("services-add").variant(ButtonVariant::Inverse);
+    let listed = module_panel(&installed, name_of, vec![body], cx);
 
     Screen::new("services", words.screen_title)
         .eyebrow(name)
-        .action(add("services-add").variant(ButtonVariant::Inverse))
-        .child(div().child(body))
+        .action(add_button)
+        .child(div().child(listed))
         .into_any_element()
 }

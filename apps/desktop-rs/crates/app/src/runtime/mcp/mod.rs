@@ -15,7 +15,6 @@ use crate::runtime::Runtime;
 use crate::runtime::mcp::bridge::Bridge;
 use crate::runtime::mcp::deps::AppDeps;
 use crate::stores::account::AccountArea;
-use crate::views::settings::ssh::home;
 
 /// Held for the run: the socket while it listens, the requests waiting on the owner.
 pub struct McpHost {
@@ -53,7 +52,11 @@ pub fn listen(path: PathBuf, cx: &mut App) {
     }
 
     let runtime = Runtime::get(cx);
-    let (client, servers) = (runtime.client.clone(), runtime.servers.clone());
+    let (client, servers, home) = (
+        runtime.client.clone(),
+        runtime.servers.clone(),
+        runtime.home.clone(),
+    );
     let account = AccountArea::get(cx).read(cx).platform();
     let held = host(cx);
     let deps = AppDeps {
@@ -62,7 +65,7 @@ pub fn listen(path: PathBuf, cx: &mut App) {
         client,
         account,
         servers,
-        home: home(),
+        home,
     };
     let server = Arc::new(AppMcp {
         deps,

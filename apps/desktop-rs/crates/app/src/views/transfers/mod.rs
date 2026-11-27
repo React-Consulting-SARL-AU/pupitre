@@ -51,11 +51,8 @@ pub fn queue(cx: &mut App) -> Entity<Transfers> {
     Transfers::get(cx, deps)
 }
 
-fn downloads() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default()
-        .join("Downloads")
+fn downloads(cx: &App) -> PathBuf {
+    Runtime::home(cx).join("Downloads")
 }
 
 /// The system's dialog, then every file or folder picked goes into `remote_dir`.
@@ -111,7 +108,7 @@ pub fn pick_and_download(server: String, remote_path: String, folder: bool, cx: 
         })
         .detach();
     } else {
-        let picked = cx.prompt_for_new_path(&downloads(), Some(&name));
+        let picked = cx.prompt_for_new_path(&downloads(cx), Some(&name));
 
         cx.spawn(async move |cx| {
             download(picked.await.ok().and_then(Result::ok).flatten(), cx);

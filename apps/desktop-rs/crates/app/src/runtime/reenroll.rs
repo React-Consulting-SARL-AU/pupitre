@@ -37,9 +37,13 @@ pub async fn reenroll(steps: &impl ReenrollSteps, arch: String) -> Result<(), Ca
     steps.guard()?;
 
     let platform_id = steps.enroll(arch).await?;
-    let token = steps
-        .token(&platform_id)
-        .ok_or_else(|| refused("internal", spoken().strings().shell.restricted_no_token))?;
+    let words = &spoken().strings().onboarding;
+    let token = steps.token(&platform_id).ok_or_else(|| {
+        CallError::Agent(Box::new(
+            AgentError::new("internal", words.refusal_enrollment_none)
+                .with_fix(words.refusal_enrollment_none_fix),
+        ))
+    })?;
 
     steps.send(token).await
 }
@@ -57,6 +61,7 @@ fn account_refused(error: &platform::AccountError) -> CallError {
 struct SystemSteps {
     server: String,
     folder: PathBuf,
+    home: PathBuf,
     account: Arc<Account>,
     client: Arc<AgentClient>,
     agent_platform_url: String,
@@ -72,9 +77,10 @@ impl ReenrollSteps for SystemSteps {
     }
 
     fn enroll(&self, arch: String) -> LocalBoxFuture<'_, Result<String, CallError>> {
-        let (account, folder, server) = (
+        let (account, folder, home, server) = (
             self.account.clone(),
             self.folder.clone(),
+            self.home.clone(),
             self.server.clone(),
         );
 
@@ -91,9 +97,6 @@ impl ReenrollSteps for SystemSteps {
                     .ok()
                     .and_then(|store| store.by_id(&server).cloned())
                     .ok_or_else(|| refused("bad_request", format!("no server {server}")))?;
-                let home = std::env::var_os("HOME")
-                    .map(PathBuf::from)
-                    .unwrap_or_default();
                 let fingerprint = ed25519_fingerprint(
                     &SystemSsh,
                     &held.host,
@@ -182,6 +185,7 @@ impl Reenroll {
         let steps = SystemSteps {
             server: server.to_owned(),
             folder,
+            home: runtime.home.clone(),
             account,
             client: runtime.client.clone(),
             agent_platform_url: runtime.platform.agent_platform_url(),

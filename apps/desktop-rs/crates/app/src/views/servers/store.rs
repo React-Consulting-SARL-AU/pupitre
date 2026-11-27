@@ -98,12 +98,6 @@ fn scratch() -> PathBuf {
     std::env::temp_dir().join(format!("pupitre-run-{}", std::process::id()))
 }
 
-fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default()
-}
-
 /// The shell's list, for a run that writes nothing: its keys and pins were never in our hands.
 fn run_config(cx: &App) -> ServersConfig {
     let servers = Servers::get(cx).read(cx);
@@ -162,7 +156,7 @@ impl ServersArea {
 
         let home = match Runtime::get(cx).source {
             Source::Demo => scratch(),
-            Source::Own(_) | Source::Electron(_) => home(),
+            Source::Own(_) | Source::Electron(_) => Runtime::home(cx),
         };
         let book: Box<dyn Book> = match &Runtime::get(cx).source {
             Source::Own(folder) => match FileBook::open(folder.clone(), home.clone()) {

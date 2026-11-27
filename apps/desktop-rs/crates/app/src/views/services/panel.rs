@@ -15,7 +15,9 @@ use crate::views::catalog::manifest::Module;
 use crate::views::catalog::store::Catalog;
 use crate::views::scaffold::{Screen, refused};
 use crate::views::services::account::account;
+use crate::views::services::config::config;
 use crate::views::services::credentials::credentials;
+use crate::views::services::database::database as database_sections;
 use crate::views::services::forward::forward;
 use crate::views::services::journal::ServiceJournal;
 use crate::views::services::list::category_of;
@@ -207,9 +209,18 @@ pub fn panel(
 
     let database = category_of(module) == "database";
 
-    screen = screen.children(credentials(&detail.credentials, database, store, cx));
-
-    screen = screen.children(routes(store, cx));
+    screen = screen
+        .children(credentials(&detail.credentials, database, store, cx))
+        .children(config(
+            module,
+            &detail.name,
+            manifest.as_ref(),
+            detail.configured,
+            store,
+            cx,
+        ))
+        .children(database_sections(module, store, cx))
+        .children(routes(store, cx));
 
     let server = Servers::get(cx)
         .read(cx)

@@ -5,6 +5,7 @@ use ui::{
 };
 
 use crate::i18n::{Shortcuts, t};
+use crate::views::project::shortcuts::chord_label as project_chord;
 use crate::views::shell::chord;
 
 /// The Help menu opened the sheet; its close button and Escape put it away.
@@ -41,6 +42,7 @@ fn sheet(mac: bool, words: &Shortcuts) -> Vec<(&'static str, Vec<Line>)> {
     let cmd = if mac { "⌘" } else { "Ctrl+" };
     let agent = if mac { "⌘⇧T" } else { "Ctrl+Shift+T" };
     let terminal = chord_label(mac);
+    let project = project_chord(mac);
     let key = |prefix: &str, key: &str| format!("{prefix}{key}");
     let mut terminal_lines = vec![
         line(words.terminal_new, &[key(terminal, "T")]),
@@ -81,6 +83,12 @@ fn sheet(mac: bool, words: &Shortcuts) -> Vec<(&'static str, Vec<Line>)> {
             vec![
                 line(words.project_shell, &[key(cmd, "T")]),
                 line(words.project_agent, &[agent.to_owned()]),
+                line(words.project_next_tab, &[key(project, "→")]),
+                line(words.project_previous_tab, &[key(project, "←")]),
+                line(
+                    words.project_tab_by_rank,
+                    &[key(project, "1"), key(project, "9")],
+                ),
             ],
         ),
         (words.group_terminal, terminal_lines),

@@ -5,11 +5,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use contract::backup::{default_iterations, derive_backup_identity};
-use data::backup::{BackupConnectionInput, BackupConnectionView, HeldBackup, backup_view_of};
+use data::backup::{
+    BackupConnectionInput, BackupConnectionView, HeldBackup, backup_view_of, settings_of,
+};
 use data::connections::ConnectionAccount;
 use gpui::{App, AppContext, Context, Entity, Global, Task};
 use platform::{ProbeDeps, ProbeRefusal, probe_bucket};
-use serde_json::{Map, Value};
 
 use crate::runtime::{Runtime, Source};
 use crate::views::backups::connect::{
@@ -33,24 +34,6 @@ pub trait Keeper: Send + Sync {
 /// The connections' own holder, so an install's managed values read the same bucket: on disk and in the
 /// keychain for the own folder, for the run otherwise.
 pub struct HolderKeeper(pub Arc<Holder>);
-
-fn settings_of(view: &BackupConnectionView) -> Map<String, Value> {
-    let storage = &view.storage;
-
-    [
-        ("access_key_id", Value::from(storage.access_key_id.clone())),
-        ("bucket", storage.bucket.clone().into()),
-        ("endpoint", storage.endpoint.clone().into()),
-        ("path_style", storage.path_style.into()),
-        ("prefix", storage.prefix.clone().into()),
-        ("region", storage.region.clone().into()),
-        ("recipient", view.recipient.clone().into()),
-        ("kdf_salt", view.kdf_salt.clone().into()),
-    ]
-    .into_iter()
-    .map(|(key, value)| (key.to_owned(), value))
-    .collect()
-}
 
 impl Keeper for HolderKeeper {
     fn held(&self) -> Result<Option<HeldBackup>, String> {

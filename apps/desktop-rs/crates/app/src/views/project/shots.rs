@@ -10,12 +10,13 @@ use gpui::AppContext;
 
 use crate::demo;
 use crate::i18n::Locale;
-use crate::screenshots::{both_themes, open, shell_on};
+use crate::screenshots::{both_themes, capture, open, shell_on};
 use crate::stores::load::Load;
 use crate::stores::navigation::{Navigation, ProjectTab, View};
 use crate::testing;
 use crate::views::install::managed::{Connected, HeldConnection, Tunnels, provide};
 use crate::views::project::config::Part;
+use crate::views::project::harsh::{harsh, harsh_git};
 use crate::views::project::patch::ReadDiff;
 use crate::views::project::{ProjectPage, page};
 use crate::views::project_add::ProjectAdd;
@@ -265,4 +266,32 @@ fn project_shots_narrow() {
         })
     });
     both_themes(&mut cx, window, "project-config-940");
+}
+
+/// The shell's default sidebar width: the window is sized for the page width wanted beside it.
+const SIDEBAR: f32 = 256.;
+
+/// The crowded project, French, from the page 940 px leaves beside the widest sidebar (620 px) upwards; the
+/// headless window cannot drag the sidebar, so the window is narrowed by the same amount instead.
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn project_shots_harsh() {
+    for main in [620., 730., 850., 1000.] {
+        let mut cx = headless();
+
+        cx.update(|cx| {
+            testing::app(Locale::Fr, cx);
+            testing::show_recording("demo-atelier", cx);
+        });
+
+        let window = open(&mut cx, main + SIDEBAR, 840., |_, cx| cx.new(Shell::new));
+        let page = cx.update(harsh);
+
+        cx.run_until_parked();
+        cx.update(|cx| harsh_git(&page, cx));
+        capture(&mut cx, window, &format!("project-harsh-{main}"));
+
+        cx.update(|cx| page.update(cx, |page, cx| page.set_tab(ProjectTab::Agents, cx)));
+        capture(&mut cx, window, &format!("project-harsh-{main}-agents"));
+    }
 }

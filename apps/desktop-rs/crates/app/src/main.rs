@@ -2,6 +2,8 @@ mod args;
 mod background;
 mod boot;
 mod demo;
+#[cfg(test)]
+mod e2e;
 mod fleet;
 mod format;
 mod i18n;
@@ -36,6 +38,10 @@ fn main() {
     env_logger::init();
 
     let env = |name: &str| std::env::var(name).ok();
+
+    if let Some(own) = runtime::folder::own_folder(env) {
+        runtime::crash::install_crash_report(own.join("logs"));
+    }
     let args = match args::parse(&arguments, env) {
         Ok(args) => args,
         Err(error) => {

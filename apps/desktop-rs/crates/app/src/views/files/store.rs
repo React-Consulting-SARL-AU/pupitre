@@ -18,6 +18,7 @@ use crate::views::files::remote::{Shared, call, stat, work_root};
 
 pub const MEMORY_KEY: &str = "files";
 
+#[derive(Debug)]
 pub enum Listing {
     Idle,
     Reading {
@@ -45,6 +46,7 @@ impl Listing {
     }
 }
 
+#[derive(Debug)]
 pub enum Preview {
     Idle,
     Reading {
@@ -97,6 +99,7 @@ impl Preview {
     }
 }
 
+#[derive(Debug)]
 pub enum Write {
     Idle,
     Writing,

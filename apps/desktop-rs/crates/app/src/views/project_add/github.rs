@@ -7,11 +7,11 @@ use std::time::{Duration, Instant};
 use agent_client::CallError;
 use contract::AgentError;
 use gpui::{App, Global};
-use platform::{Endpoints, GithubRepo, github_repos};
+use platform::GithubRepo;
 use sha2::{Digest, Sha256};
 
 use crate::i18n::{Strings, fill};
-use crate::views::install::managed::provided;
+use crate::views::install::managed::{Connected, provided};
 
 const GITHUB: &str = "github";
 const KEPT: Duration = Duration::from_secs(5 * 60);
@@ -22,11 +22,12 @@ pub trait RepoSource: Send + Sync {
     fn repos(&self, token: &str) -> Result<Vec<GithubRepo>, String>;
 }
 
-struct Github;
+/// GitHub as the connections reach it: the public API in the app, the demo's own answers in `--demo`.
+struct Connections(Arc<dyn Connected>);
 
-impl RepoSource for Github {
+impl RepoSource for Connections {
     fn repos(&self, token: &str) -> Result<Vec<GithubRepo>, String> {
-        github_repos(&Endpoints::public(), token).map_err(|error| error.message)
+        self.0.repos(token)
     }
 }
 
@@ -34,11 +35,13 @@ pub struct Sourced(pub Arc<dyn RepoSource>);
 
 impl Global for Sourced {}
 
-pub fn source(cx: &App) -> Arc<dyn RepoSource> {
-    cx.try_global::<Sourced>().map_or_else(
-        || Arc::new(Github) as Arc<dyn RepoSource>,
-        |held| held.0.clone(),
-    )
+/// `None` before the connections are laid, when no token can be read either.
+pub fn source(cx: &App) -> Option<Arc<dyn RepoSource>> {
+    if let Some(held) = cx.try_global::<Sourced>() {
+        return Some(held.0.clone());
+    }
+
+    provided(cx).map(|connected| Arc::new(Connections(connected)) as Arc<dyn RepoSource>)
 }
 
 /// The connected account's token, read at the gesture and handed straight to the call.

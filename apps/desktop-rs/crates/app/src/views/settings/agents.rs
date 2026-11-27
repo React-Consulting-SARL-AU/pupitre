@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,7 +21,7 @@ use crate::runtime::{Runtime, Source, mcp};
 use crate::stores::servers::Servers;
 use crate::views::servers::{ListChanged, ServersArea};
 use crate::views::settings::agents_clients::{Clients, RunClients, SystemClients};
-use crate::views::settings::ssh::{home, names};
+use crate::views::settings::ssh::{names, user_ssh_config};
 use crate::views::settings::store::SettingsStore;
 
 /// Decision 0022: the laptop's Claude Code, Claude Desktop and Codex declare Pupitre's MCP servers on demand.
@@ -40,8 +41,8 @@ struct Held(Entity<LocalAgents>);
 
 impl Global for Held {}
 
-fn machines(servers: &[Server]) -> Vec<MachineEntry> {
-    let names = names(servers, &home().join(".ssh").join("config"));
+fn machines(servers: &[Server], user_config: &Path) -> Vec<MachineEntry> {
+    let names = names(servers, user_config);
 
     servers
         .iter()
@@ -65,7 +66,7 @@ impl LocalAgents {
         }
 
         let clients: Arc<dyn Clients> = match &Runtime::get(cx).source {
-            Source::Own(folder) => Arc::new(SystemClients::new(home(), folder.clone())),
+            Source::Own(folder) => Arc::new(SystemClients::new(Runtime::home(cx), folder.clone())),
             Source::Demo | Source::Electron(_) => Arc::new(RunClients::default()),
         };
 
@@ -118,13 +119,13 @@ impl LocalAgents {
             unattended: preferences.local_agents_unattended,
             supported: self.clients.supported(),
             clients,
-            machines: machines(Servers::get(cx).read(cx).list()),
+            machines: machines(Servers::get(cx).read(cx).list(), &user_ssh_config(cx)),
         }
     }
 
     fn wanted(&self, cx: &App) -> Vec<McpEntry> {
         let servers = Servers::get(cx).read(cx).list().to_vec();
-        let names = names(&servers, &home().join(".ssh").join("config"));
+        let names = names(&servers, &user_ssh_config(cx));
 
         self.clients.entries(&servers, &names)
     }

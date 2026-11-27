@@ -82,7 +82,11 @@ fn screenshots_agent_update() {
         cx.run_until_parked();
         cx.update(|cx| {
             let update = AgentUpdate::get(cx);
-            let server = update.read(cx).server().unwrap_or_default().to_owned();
+            let server = crate::stores::servers::Servers::get(cx)
+                .read(cx)
+                .active()
+                .unwrap_or_default()
+                .to_owned();
 
             update.update(cx, |update, cx| {
                 update.take(&server, Ok(state(order, config)), cx)

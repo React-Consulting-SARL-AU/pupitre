@@ -295,12 +295,32 @@ impl TerminalView {
         }
     }
 
+    /// A release the window never saw (focus lost mid-drag): the drag ends, and a program reading the mouse is told.
+    fn drop_lost_press(&mut self, modifiers: &Modifiers, cx: &mut Context<Self>) {
+        match self.press.take() {
+            Some(Press::Report(button)) => {
+                if let Some(cell) = self.reported_cell.take() {
+                    self.report_mouse(MouseAction::Release(button), cell, modifiers, cx);
+                }
+            }
+            Some(Press::Thumb { .. }) => {
+                self.show_bar();
+                cx.notify();
+            }
+            Some(Press::Select | Press::Link { .. }) | None => {}
+        }
+    }
+
     pub(super) fn mouse_move(
         &mut self,
         event: &MouseMoveEvent,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.press.is_some() && event.pressed_button.is_none() {
+            self.drop_lost_press(&event.modifiers, cx);
+        }
+
         if matches!(self.press, Some(Press::Thumb { .. })) {
             self.drag_thumb(event.position);
             cx.notify();
@@ -397,12 +417,7 @@ impl TerminalView {
     }
 
     /// Trackpads give pixels and scroll by them; a wheel's notches glide there in a few frames.
-    pub(super) fn scroll(
-        &mut self,
-        event: &ScrollEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let line_height = self.line_height();
         let delta = f32::from(event.delta.pixel_delta(px(line_height)).y);
         let mode = self.screen.mode();
@@ -459,7 +474,6 @@ impl TerminalView {
                     to: (from_target + delta).clamp(0., limit),
                     started: Instant::now(),
                 });
-                window.request_animation_frame();
             }
         }
 

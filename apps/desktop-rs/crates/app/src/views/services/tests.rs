@@ -6,7 +6,7 @@ use crate::stores::load::Load;
 use crate::stores::navigation::View;
 use crate::testing::{self, shell_window};
 use crate::views::forwards::store::Forwards;
-use crate::views::services::store::{Control, exposure_of};
+use crate::views::services::store::{Control, database_of_dump, engine_of, exposure_of};
 use contract::schema::{TunnelStatusResult, TunnelSyncResultProvider, TunnelSyncResultState};
 
 #[gpui::test]
@@ -161,4 +161,48 @@ fn a_tunnel_that_cannot_be_read_shows_no_routes(cx: &mut TestAppContext) {
     testing::settle(&cx.executor());
 
     assert!(store.read_with(cx, |store, _| store.tunnel_problem().is_none()));
+}
+
+#[test]
+fn a_dump_feeds_the_database_its_name_carries_as_the_agent_reads_it() {
+    assert_eq!(
+        database_of_dump("dump_flyleaf_1764212400.sql.gz"),
+        "flyleaf"
+    );
+    assert_eq!(
+        database_of_dump("fulldump_shop_main_1764212400.archive"),
+        "shop_main"
+    );
+    assert_eq!(database_of_dump("billing.sql"), "billing");
+    assert_eq!(
+        database_of_dump("dump_without_stamp.sql"),
+        "dump_without_stamp"
+    );
+    assert!(engine_of("db.postgres").is_some());
+    assert!(engine_of("db.redis").is_none());
+    assert!(engine_of("ai.claude").is_none());
+}
+
+#[gpui::test]
+fn a_refused_export_is_said_and_a_refused_listing_offers_to_read_again(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+
+    let store = cx.update(ServicesStore::get);
+
+    store.update(cx, |store, cx| store.show("db.postgres", cx));
+    testing::settle(&cx.executor());
+    store.update(cx, |store, cx| {
+        store.dump(cx);
+        store.read_dumps(cx);
+    });
+    testing::settle(&cx.executor());
+
+    store.read_with(cx, |store, _| {
+        assert!(store.problem().is_some());
+        assert!(store.database.is_none());
+        assert!(matches!(store.dumps, Some(Load::Refused(_))));
+    });
 }

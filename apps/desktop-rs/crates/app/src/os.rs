@@ -7,16 +7,19 @@ use std::time::{Duration, Instant};
 
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
-use gpui::{App, AppContext, Application, Context, Entity, EventEmitter, Global};
+use gpui::{App, AppContext, Application, Context, Entity, Global};
 use integration::{AppUpdater, Boot, BootContext, Session, SystemBootEffects, app_updater, boot};
 use system::{
-    BackgroundNeeds, MenuCommand, MenuTitle, MenuWords, Platform, SystemRole, install_hooks,
-    install_menus, menu_template,
+    AccountQuery, BackgroundNeeds, DeepLink, Directory, MenuCommand, MenuTitle, MenuWords,
+    Platform, SystemRole, install_hooks, install_menus, menu_template, parse_deep_link,
 };
 use updater::{BuildConfig, Installed, Reopen, UpdateState};
 
 use crate::runtime::help::{HelpPage, open_help};
+use crate::stores::account::AccountArea;
 use crate::stores::navigation::{Navigation, SettingsSection, View};
+use crate::stores::servers::Servers;
+use crate::stores::snapshot::Snapshot;
 
 /// How often the timer asks whether a check is due; `CHECK_EVERY` decides whether one is.
 const TICK: Duration = Duration::from_secs(600);
@@ -131,15 +134,10 @@ pub fn hook(application: &Application, arrivals: &Arrivals) {
     );
 }
 
-/// A `pupitre://` link the system handed the app; the screen that answers it subscribes here.
-pub struct OpenedLink(pub String);
-
-/// The links that arrived, kept until a screen takes them: one may come before any window exists.
+/// The `pupitre://` links that arrived, kept until the shell can follow them: one may come before any window.
 pub struct Links {
     waiting: Vec<String>,
 }
-
-impl EventEmitter<OpenedLink> for Links {}
 
 struct HeldLinks(Entity<Links>);
 
@@ -159,14 +157,67 @@ impl Links {
         links
     }
 
-    pub fn take(&mut self) -> Vec<String> {
-        std::mem::take(&mut self.waiting)
+    fn arrive(&mut self, link: String, cx: &mut Context<Self>) {
+        self.waiting.push(link);
+        cx.defer(follow_links);
+    }
+}
+
+/// The servers and projects a link may name: looked up, never trusted.
+struct Known<'a>(&'a App);
+
+impl Directory for Known<'_> {
+    fn knows(&self, server_id: &str) -> bool {
+        Servers::get(self.0)
+            .read(self.0)
+            .list()
+            .iter()
+            .any(|server| server.id == server_id)
     }
 
-    fn arrive(&mut self, link: String, cx: &mut Context<Self>) {
-        self.waiting.push(link.clone());
-        cx.emit(OpenedLink(link));
-        cx.notify();
+    fn declares(&self, server_id: &str, project: &str) -> bool {
+        Snapshot::get(self.0)
+            .read(self.0)
+            .project(Some(server_id), project)
+            .is_some()
+    }
+}
+
+/// Electron's `followLink`: the server first, then its dashboard or the project; an account link reads it again.
+fn follow(link: DeepLink, cx: &mut App) {
+    let server = match &link {
+        DeepLink::Account(query) => {
+            AccountArea::get(cx).update(cx, |area, cx| area.read(cx));
+
+            if *query != AccountQuery::DeviceApproved {
+                open_settings(SettingsSection::Account, cx);
+            }
+
+            return;
+        }
+        DeepLink::Server { server_id } | DeepLink::Project { server_id, .. } => server_id.clone(),
+    };
+
+    Servers::get(cx).update(cx, |servers, cx| servers.activate(&server, cx));
+    Navigation::get(cx).update(cx, |navigation, cx| match &link {
+        DeepLink::Project { name, .. } => navigation.select(name, cx),
+        DeepLink::Server { .. } | DeepLink::Account(_) => navigation.go_to(View::Dashboard, cx),
+    });
+}
+
+/// Called when a link arrives and once the shell is wired: before that, the links wait.
+pub fn follow_links(cx: &mut App) {
+    if Navigation::try_get(cx).is_none() || !cx.has_global::<HeldLinks>() {
+        return;
+    }
+
+    let waiting = Links::get(cx).update(cx, |links, _| std::mem::take(&mut links.waiting));
+
+    for raw in waiting {
+        match parse_deep_link(&raw, &Known(cx)) {
+            Some(link) => follow(link, cx),
+            None => log::warn!("a link names nothing this app knows"),
+        }
     }
 }
 
@@ -320,6 +371,8 @@ fn settle_on(view: View, cx: &mut App) {
 
 /// One handler for every menu command: what has no screen yet in this port does nothing.
 fn on_command(command: MenuCommand, cx: &mut App) {
+    crate::runtime::crash::note_gesture(format!("menu {command:?}"));
+
     match command {
         MenuCommand::Quit => cx.quit(),
         MenuCommand::Preferences => open_settings(SettingsSection::Appearance, cx),

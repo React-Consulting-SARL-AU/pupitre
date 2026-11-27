@@ -20,6 +20,8 @@ pub enum EditorId {
     Zed,
 }
 
+pub(crate) const EDITORS: &str = "project-editors";
+
 pub struct RemoteEditor {
     pub id: EditorId,
     pub name: &'static str,
@@ -166,12 +168,12 @@ pub fn editors(
             &[("editor", editor.name), ("root", &root)],
         );
 
-        IconButton::new(
+        IconButton::logo(
             ElementId::Name(format!("editor-{}", editor.name).into()),
+            editor.module,
             IconName::FolderCode,
             label,
         )
-        .glyph(16.)
         .on_click(move |_, _, cx| {
             entity.update(cx, |page, cx| page.pick_editor(id, cx));
         })
@@ -201,9 +203,11 @@ pub fn editors(
 
     Some(
         div()
-            .id("project-editors")
+            .id(EDITORS)
+            .debug_selector(|| EDITORS.into())
             .aria_label(strings.editors_group)
             .flex()
+            .flex_none()
             .items_center()
             .gap_1()
             .child(

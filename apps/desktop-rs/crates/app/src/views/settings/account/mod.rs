@@ -5,7 +5,7 @@ mod devices;
 mod gate;
 mod identity;
 mod license;
-mod sign_in;
+pub(crate) mod sign_in;
 mod usage;
 
 use gpui::{

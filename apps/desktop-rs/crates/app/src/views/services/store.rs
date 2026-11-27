@@ -4,8 +4,10 @@ use std::time::Duration;
 use agent_client::{Call, CallError};
 use contract::ServiceState;
 use contract::schema::{
-    DbUrlResult, ModuleConfigParams, ServiceRestartResult, ServiceStopResultLogin,
-    TunnelStatusResult, UninstallParams, UninstallResult,
+    DbDumpParams, DbDumpResult, DbImportResult, DbUrlParamsEngine, DbUrlResult, FsListResult,
+    FsListResultEntriesItem, FsRemoveParams, FsRemoveResult, FsStatResultKind, ModuleConfigParams,
+    ServiceRestartResult, ServiceStopResultLogin, TunnelStatusResult, UninstallParams,
+    UninstallResult,
 };
 use gpui::{App, AppContext, ClipboardItem, Context, Entity, Global};
 use serde_json::json;
@@ -18,7 +20,10 @@ use crate::stores::pending::{Gestures, Pending};
 use crate::stores::servers::{Servers, Switched};
 use crate::stores::snapshot::Snapshot;
 use crate::views::catalog::store::Catalog;
+use crate::views::config::draft::ModuleDraft;
+use crate::views::config::module_config::ModuleConfig;
 use crate::views::forwards::store::{Forwards, Opening, Refused};
+use crate::views::install::managed::BACKUP_MODULE;
 use crate::views::project::dns::{publish, records};
 
 /// A service's page as the screen holds it: credential labels only, their values never leave the answer.
@@ -78,6 +83,7 @@ const COPIED_MS: u64 = 1600;
 const EXPOSURE_PREFIX: &str = "exposure.";
 
 /// A removal from its confirmation to the server's answer.
+#[derive(Debug)]
 pub enum Removal {
     Idle,
     Running,
@@ -99,7 +105,64 @@ pub struct ServicesStore {
     /// Read with an exposure module's page, for the routes it serves.
     tunnel: Option<TunnelStatusResult>,
     tunnel_problem: Option<CallError>,
+    /// The open service's settings draft and the form drawn on it.
+    configuring: Option<(Entity<ModuleDraft>, Entity<ModuleConfig>)>,
+    /// What the last export or import of a database engine came to.
+    pub database: Option<DatabaseOutcome>,
+    /// `None` until asked: listing the folder is the reader's gesture.
+    pub dumps: Option<Load<Vec<FsListResultEntriesItem>>>,
+    /// Dumps sent from this computer, imported once their upload lands.
+    pub imports: Vec<PendingImport>,
+    uploads: Option<Subscription>,
+    /// Numbers each database shell's tmux session in this run.
+    shells: usize,
     pending: Pending,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PendingImport {
+    pub transfer: String,
+    pub server: String,
+    pub module: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum DatabaseOutcome {
+    Dump { path: String, bytes: u64 },
+    Import { imported: Vec<String> },
+}
+
+/// The folder under the server's projects root where dumps are dropped and written.
+pub const DUMPS_DIR: &str = "dumps";
+
+/// The engine a `db.<engine>` module answers for; any other module has no database gestures.
+pub fn engine_of(module: &str) -> Option<DbUrlParamsEngine> {
+    match module.strip_prefix("db.")? {
+        "mysql" => Some(DbUrlParamsEngine::Mysql),
+        "postgres" => Some(DbUrlParamsEngine::Postgres),
+        "mongodb" => Some(DbUrlParamsEngine::Mongodb),
+        _ => None,
+    }
+}
+
+/// As the agent parses it: `db.import` takes the database's name, never the file's.
+pub fn database_of_dump(file: &str) -> String {
+    let named = ["fulldump_", "dump_"]
+        .iter()
+        .find_map(|prefix| file.strip_prefix(prefix))
+        .and_then(|rest| {
+            let (base, _) = rest.split_once('.')?;
+            let (name, stamp) = base.rsplit_once('_')?;
+
+            (!name.is_empty()
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                && !stamp.is_empty()
+                && stamp.chars().all(|c| c.is_ascii_digit()))
+            .then(|| name.to_owned())
+        });
+
+    named.unwrap_or_else(|| file.split('.').next().unwrap_or(file).to_owned())
 }
 
 struct Held(Entity<ServicesStore>);
@@ -146,6 +209,12 @@ impl ServicesStore {
                 forward_refused: None,
                 tunnel: None,
                 tunnel_problem: None,
+                configuring: None,
+                database: None,
+                dumps: None,
+                imports: Vec::new(),
+                uploads: None,
+                shells: 0,
                 pending: Pending::default(),
             }
         });
@@ -202,6 +271,10 @@ impl ServicesStore {
         self.forward_refused = None;
         self.tunnel = None;
         self.tunnel_problem = None;
+        self.configuring = None;
+        self.database = None;
+        self.dumps = None;
+        self.imports.clear();
     }
 
     pub fn hide(&mut self, label: &str, cx: &mut Context<Self>) {
@@ -346,13 +419,36 @@ impl ServicesStore {
 
         self.close();
         self.open = Some(module.to_owned());
-        self.gesture("service.status", cx, work, |store, answer, _| {
+        self.gesture("service.status", cx, work, |store, answer, cx| {
             store.detail = Load::from_answer(answer.map(ServiceDetail::from));
+            store.configure(cx);
         });
 
         if module.starts_with(EXPOSURE_PREFIX) {
             self.read_tunnel(cx);
         }
+    }
+
+    /// The service's own settings, read once its page answered; the backups keep theirs on their own page.
+    fn configure(&mut self, cx: &mut Context<Self>) {
+        let (Some(server), Some(module), Load::Ready(detail)) =
+            (active(cx), self.open.clone(), &self.detail)
+        else {
+            return;
+        };
+
+        if module == BACKUP_MODULE {
+            return;
+        }
+
+        let draft = ModuleDraft::open(&server, &module, detail.configured, cx);
+        let form = cx.new(|cx| ModuleConfig::new(draft.clone(), None, cx));
+
+        self.configuring = Some((draft, form));
+    }
+
+    pub fn configuring(&self) -> Option<&(Entity<ModuleDraft>, Entity<ModuleConfig>)> {
+        self.configuring.as_ref()
     }
 
     fn read_tunnel(&mut self, cx: &mut Context<Self>) {
@@ -442,6 +538,303 @@ impl ServicesStore {
 
             Snapshot::get(cx).update(cx, |snapshot, cx| snapshot.reread(cx));
         });
+    }
+
+    pub fn database_busy(&self) -> bool {
+        ["db.dump", "db.import", "fs.remove"]
+            .into_iter()
+            .any(|key| self.pending.is(key))
+    }
+
+    pub fn is_busy(&self, key: &str) -> bool {
+        self.pending.is(key)
+    }
+
+    /// Electron's `dump`: one database, or all of the engine's, written into the server's dumps folder.
+    pub fn dump(&mut self, cx: &mut Context<Self>) {
+        let Some((server, params)) = self.engine_call(None, cx) else {
+            return;
+        };
+        let client = Runtime::client(cx);
+        let work = async move {
+            client
+                .call::<DbDumpResult>(&server, "db.dump", params, Call::new())
+                .await
+        };
+
+        self.database = None;
+        self.problem = None;
+        self.gesture("db.dump", cx, work, |store, answer, cx| match answer {
+            Ok(dumped) => {
+                store.database = Some(DatabaseOutcome::Dump {
+                    path: dumped.path,
+                    bytes: dumped.size_bytes,
+                });
+
+                if store.dumps.is_some() {
+                    store.read_dumps(cx);
+                }
+            }
+            Err(error) => store.problem = Some(error),
+        });
+    }
+
+    /// The dropped dumps of the engine, or the one a file feeds.
+    pub fn import(&mut self, file: Option<&str>, cx: &mut Context<Self>) {
+        let Some((server, params)) = self.engine_call(file.map(database_of_dump), cx) else {
+            return;
+        };
+
+        self.run_import(server, params, cx);
+    }
+
+    fn run_import(&mut self, server: String, params: DbDumpParams, cx: &mut Context<Self>) {
+        let client = Runtime::client(cx);
+        let work = async move {
+            client
+                .call::<DbImportResult>(&server, "db.import", params, Call::new())
+                .await
+        };
+
+        self.database = None;
+        self.problem = None;
+        self.gesture("db.import", cx, work, |store, answer, _| match answer {
+            Ok(imported) => {
+                store.database = Some(DatabaseOutcome::Import {
+                    imported: imported.imported,
+                })
+            }
+            Err(error) => store.problem = Some(error),
+        });
+    }
+
+    pub fn read_dumps(&mut self, cx: &mut Context<Self>) {
+        let Some(server) = active(cx) else {
+            return;
+        };
+        let client = Runtime::client(cx);
+        let work = async move {
+            client
+                .call::<FsListResult>(
+                    &server,
+                    "fs.list",
+                    json!({ "path": DUMPS_DIR }),
+                    Call::new(),
+                )
+                .await
+        };
+
+        if !matches!(self.dumps, Some(Load::Ready(_))) {
+            self.dumps = Some(Load::Loading);
+        }
+
+        self.gesture("fs.list", cx, work, |store, answer, _| {
+            store.dumps = Some(Load::from_answer(answer.map(|listed| {
+                listed
+                    .entries
+                    .into_iter()
+                    .filter(|entry| entry.kind == FsStatResultKind::File)
+                    .collect()
+            })));
+        });
+    }
+
+    pub fn remove_dump(&mut self, file: &str, cx: &mut Context<Self>) {
+        let Some(server) = active(cx) else {
+            return;
+        };
+        let client = Runtime::client(cx);
+        let params = FsRemoveParams {
+            path: format!("{DUMPS_DIR}/{file}"),
+            recursive: None,
+        };
+        let work = async move {
+            client
+                .call::<FsRemoveResult>(&server, "fs.remove", params, Call::new())
+                .await
+        };
+
+        self.problem = None;
+        self.gesture("fs.remove", cx, work, |store, answer, cx| match answer {
+            Ok(_) => store.read_dumps(cx),
+            Err(error) => store.problem = Some(error),
+        });
+    }
+
+    /// Electron's `db.shell`: the engine's own client in a server terminal; the command never leaves this store
+    /// but for the tab that runs it.
+    pub fn shell(&mut self, cx: &mut Context<Self>) {
+        let Some((server, params)) = self.engine_call(None, cx) else {
+            return;
+        };
+        let title = match &self.detail {
+            Load::Ready(detail) => detail.name.clone(),
+            _ => self.open.clone().unwrap_or_default(),
+        };
+
+        self.shells += 1;
+
+        let session = format!("db-{}-{}", params.engine.as_str(), self.shells);
+        let client = Runtime::client(cx);
+        let work = async move {
+            client
+                .call::<DbShellResult>(&server, "db.shell", params, Call::new())
+                .await
+        };
+
+        self.problem = None;
+        self.gesture("db.shell", cx, work, move |store, answer, cx| match answer {
+            Ok(shell) => match database_shell(&session, &shell.command) {
+                Some(command) => {
+                    Terminals::get(cx).update(cx, |terminals, cx| {
+                        terminals.open_reserved(title, command, cx);
+                    });
+                }
+                None => {
+                    store.problem = Some(CallError::Shape {
+                        cmd: "db.shell".to_owned(),
+                        detail: "the command is not a single line".to_owned(),
+                    });
+                }
+            },
+            Err(error) => store.problem = Some(error),
+        });
+    }
+
+    /// The last export, saved on this computer where the reader says.
+    pub fn download_dump(&mut self, cx: &mut Context<Self>) {
+        let (Some(server), Some(DatabaseOutcome::Dump { path, .. })) =
+            (active(cx), self.database.clone())
+        else {
+            return;
+        };
+        let client = Runtime::client(cx);
+        let asked = server.clone();
+        let work = async move { completions(&client, &asked, "").await };
+
+        self.problem = None;
+        self.gesture("dump.download", cx, work, move |store, answer, cx| {
+            let relative = answer.map(|named| {
+                work_root(&named.root).and_then(|root| within(&root, &path))
+            });
+
+            match relative {
+                Ok(Some(relative)) => transfers::pick_and_download(server, relative, false, cx),
+                Ok(None) => {
+                    store.problem = Some(CallError::Shape {
+                        cmd: "db.dump".to_owned(),
+                        detail: "the dump lies outside the server's files".to_owned(),
+                    });
+                }
+                Err(error) => store.problem = Some(error),
+            }
+        });
+    }
+
+    /// Files picked on this computer go to the dumps folder, each imported once it has landed.
+    pub fn import_from_computer(&mut self, cx: &mut Context<Self>) {
+        let (Some(server), Some(module)) = (active(cx), self.open.clone()) else {
+            return;
+        };
+
+        if engine_of(&module).is_none() {
+            return;
+        }
+
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: None,
+        });
+
+        cx.spawn(async move |store, cx| {
+            let Ok(Ok(Some(paths))) = picked.await else {
+                return;
+            };
+
+            store
+                .update(cx, |store, cx| store.send_dumps(&server, &module, &paths, cx))
+                .ok();
+        })
+        .detach();
+    }
+
+    fn send_dumps(&mut self, server: &str, module: &str, paths: &[PathBuf], cx: &mut Context<Self>) {
+        let queue = transfers::queue(cx);
+        let before: Vec<String> = queue
+            .read(cx)
+            .transfers
+            .iter()
+            .map(|transfer| transfer.id.clone())
+            .collect();
+
+        queue.update(cx, |queue, cx| queue.upload(server, DUMPS_DIR, paths, cx));
+
+        let sent = queue
+            .read(cx)
+            .transfers
+            .iter()
+            .filter(|transfer| !before.contains(&transfer.id))
+            .map(|transfer| PendingImport {
+                transfer: transfer.id.clone(),
+                server: server.to_owned(),
+                module: module.to_owned(),
+                name: transfer.name.clone(),
+            })
+            .collect::<Vec<_>>();
+
+        if sent.is_empty() {
+            return;
+        }
+
+        if self.uploads.is_none() {
+            self.uploads = Some(cx.observe(&queue, Self::uploads_moved));
+        }
+
+        self.database = None;
+        self.problem = None;
+        self.imports.extend(sent);
+        cx.notify();
+    }
+
+    /// A landed dump is imported into the database its name feeds; a failed or cancelled upload is let go.
+    fn uploads_moved(&mut self, queue: Entity<Transfers>, cx: &mut Context<Self>) {
+        let mut landed = Vec::new();
+
+        self.imports.retain(|waiting| {
+            let transfer = queue
+                .read(cx)
+                .transfers
+                .iter()
+                .find(|transfer| transfer.id == waiting.transfer);
+
+            match transfer {
+                Some(transfer) if transfer.status == Status::Done => {
+                    landed.push(waiting.clone());
+                    false
+                }
+                Some(transfer) => !transfer.settled(),
+                None => false,
+            }
+        });
+
+        for waiting in landed {
+            if let Some(engine) = engine_of(&waiting.module) {
+                let params = DbDumpParams {
+                    engine,
+                    name: Some(database_of_dump(&waiting.name)),
+                };
+
+                self.run_import(waiting.server, params, cx);
+            }
+        }
+    }
+
+    fn engine_call(&self, name: Option<String>, cx: &App) -> Option<(String, DbDumpParams)> {
+        let engine = engine_of(self.open.as_deref()?)?;
+
+        Some((active(cx)?, DbDumpParams { engine, name }))
     }
 
     pub fn forward_refused(&self) -> Option<&Refused> {

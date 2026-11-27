@@ -228,4 +228,25 @@ mod tests {
 
         assert!(tunnels.is_some_and(|tunnels| tunnels.create("pupitre-atelier", "s").is_ok()));
     }
+
+    #[test]
+    fn dns_and_github_go_through_the_providers_the_connections_reach() {
+        let holder = Holder::new(
+            Records::Run(BTreeMap::new()),
+            Secrets::for_tests(),
+            Arc::new(Demo::default()),
+        );
+
+        assert!(Connected::records(&holder).is_none());
+
+        holder
+            .keep(CLOUDFLARE, "cf-token", Some(&account("acc")), None)
+            .unwrap_or_else(|error| panic!("{error}"));
+
+        let zone = Connected::records(&holder)
+            .and_then(|records| records.zone_of("api.atelier.example").ok().flatten());
+
+        assert!(zone.is_some());
+        assert_eq!(holder.repos("ghp_example"), Ok(Vec::new()));
+    }
 }

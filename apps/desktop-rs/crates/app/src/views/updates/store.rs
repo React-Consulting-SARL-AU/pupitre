@@ -402,10 +402,6 @@ impl AgentUpdate {
         update
     }
 
-    pub fn server(&self) -> Option<&str> {
-        self.server.as_deref()
-    }
-
     pub fn hidden(&self) -> Option<&str> {
         self.hidden.as_deref()
     }

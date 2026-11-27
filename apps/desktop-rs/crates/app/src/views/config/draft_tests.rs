@@ -181,3 +181,46 @@ fn the_embedded_form_draws_only_the_fields_asked_of_it(cx: &mut TestAppContext) 
     assert!(window.debug_bounds("config-group-db.mysql").is_some());
     assert!(window.debug_bounds("config-later").is_none());
 }
+
+#[gpui::test]
+fn an_untouched_backup_settings_draft_is_not_dirty(cx: &mut TestAppContext) {
+    let manifest: Value = serde_json::from_str(include_str!("../../../demo/backups/manifest.json"))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let view = CatalogView::read(json!({ "modules": [manifest], "presets": [] }))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let said = recorded(
+        json!({
+            "endpoint": "https://0f1e2d3c4b5a69788796a5b4c3d2e1f0.r2.cloudflarestorage.com",
+            "region": "auto",
+            "bucket": "atelier-backups",
+            "prefix": "pupitre",
+            "path_style": true,
+            "access_key_id": "4c1e9a0b7d2f6e3a8b5c",
+            "recipient": "5w2ABKEabOP7zH6HmX2sRXhTD9g8+6U2D1+R9EyVJhM=",
+            "kdf_salt": "AAECAwQFBgcICQoLDA0ODw==",
+            "interval_hours": 24,
+            "hour": 3,
+            "keep": 14,
+        }),
+        &["secret_access_key"],
+    );
+    let draft = cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        ModuleDraft::open(SERVER, "core.backup", true, cx)
+    });
+
+    testing::settle(&cx.executor());
+    draft.update(cx, |draft, cx| {
+        draft.adopt(
+            Ok(Read {
+                view,
+                recorded: said,
+            }),
+            None,
+            false,
+            cx,
+        );
+    });
+
+    assert!(!draft.read_with(cx, |draft, cx| draft.dirty(cx)));
+}

@@ -2,8 +2,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    Entity, EntityInputHandler, Modifiers, MouseButton, Point, ScrollDelta, ScrollEvent,
-    TestAppContext, VisualTestContext, point, px,
+    Entity, EntityInputHandler, KeyDownEvent, Keystroke, Modifiers, MouseButton, Point,
+    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px, size,
 };
 
 use super::*;
@@ -377,4 +377,198 @@ fn finds_text_and_scrolls_the_match_into_view(cx: &mut TestAppContext) {
         );
         assert!(!view.at_bottom());
     });
+}
+
+fn wheel(cx: &mut VisualTestContext, position: Point<Pixels>, notches: Point<f32>) {
+    cx.simulate_event(ScrollEvent {
+        position,
+        delta: ScrollDelta::Lines(notches),
+        ..Default::default()
+    });
+}
+
+/// The frames a display would deliver until the glide has landed.
+fn glide_to_rest(view: &Entity<TerminalView>, cx: &mut VisualTestContext) {
+    for _ in 0..20 {
+        if view.read_with(cx, |view, _| view.glide.is_none()) {
+            return;
+        }
+
+        std::thread::sleep(GLIDE / 4);
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        drawn(cx);
+    }
+
+    panic!("the glide never landed");
+}
+
+fn key_held(cx: &mut VisualTestContext, key: &'static str) {
+    cx.simulate_event(KeyDownEvent {
+        keystroke: Keystroke::parse(key).unwrap_or_else(|error| panic!("{error}")),
+        is_held: true,
+        prefer_character_input: false,
+    });
+}
+
+#[gpui::test]
+fn glides_back_through_the_history_under_a_mouse_wheel(cx: &mut TestAppContext) {
+    let (view, cx, _) = opened(cx, history(200));
+    let middle = at(&view, cx, 3.5, 1);
+
+    wheel(cx, middle, point(0., 2.));
+    wheel(cx, middle, point(0., 1.));
+    drawn(cx);
+
+    assert!(view.read_with(cx, |view, _| view.glide.is_some()));
+
+    glide_to_rest(&view, cx);
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.screen.scroll_position().1, 3);
+        assert!(view.scrolling.fraction().abs() < 0.01);
+    });
+
+    wheel(cx, middle, point(3., 0.));
+    drawn(cx);
+    glide_to_rest(&view, cx);
+
+    assert_eq!(
+        view.read_with(cx, |view, _| view.screen.scroll_position().1),
+        3
+    );
+}
+
+#[gpui::test]
+fn turns_wheel_notches_into_arrows_in_a_full_screen_program(cx: &mut TestAppContext) {
+    let (view, cx, sent) = opened(cx, |screen| screen.feed(b"\x1b[?1049hless"));
+    let middle = at(&view, cx, 3.5, 1);
+
+    wheel(cx, middle, point(0., 2.));
+
+    assert_eq!(inputs(&sent), [b"\x1b[A\x1b[A".to_vec()]);
+}
+
+#[gpui::test]
+fn reports_wheel_notches_and_the_middle_button_to_a_program_reading_the_mouse(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, sent) = opened(cx, |screen| screen.feed(b"\x1b[?1000h\x1b[?1006htop"));
+    let cell = at(&view, cx, 2.25, 0);
+
+    wheel(cx, cell, point(0., -1.));
+    cx.simulate_mouse_down(cell, MouseButton::Middle, Modifiers::default());
+    cx.simulate_mouse_up(cell, MouseButton::Middle, Modifiers::default());
+
+    assert_eq!(
+        inputs(&sent),
+        [
+            b"\x1b[<65;3;1M".to_vec(),
+            b"\x1b[<1;3;1M".to_vec(),
+            b"\x1b[<1;3;1m".to_vec(),
+        ]
+    );
+}
+
+#[gpui::test]
+fn a_middle_click_on_a_plain_shell_sends_nothing(cx: &mut TestAppContext) {
+    let (view, cx, sent) = opened(cx, |screen| screen.feed(b"$ "));
+    let cell = at(&view, cx, 2.25, 0);
+
+    cx.simulate_mouse_down(cell, MouseButton::Middle, Modifiers::default());
+    cx.simulate_mouse_up(cell, MouseButton::Middle, Modifiers::default());
+    drawn(cx);
+
+    assert!(inputs(&sent).is_empty());
+}
+
+#[gpui::test]
+fn a_held_key_repeats_into_the_program(cx: &mut TestAppContext) {
+    let (_, cx, sent) = opened(cx, |_| {});
+
+    key_held(cx, "backspace");
+    key_held(cx, "backspace");
+    key_held(cx, "left");
+
+    assert_eq!(
+        inputs(&sent),
+        [b"\x7f".to_vec(), b"\x7f".to_vec(), b"\x1b[D".to_vec()]
+    );
+}
+
+#[gpui::test]
+fn a_resize_while_scrolled_back_keeps_the_view_inside_the_history(cx: &mut TestAppContext) {
+    let (view, cx, sent) = opened(cx, history(200));
+    let middle = at(&view, cx, 3.5, 1);
+
+    wheel(cx, middle, point(0., 5.));
+    drawn(cx);
+    cx.simulate_resize(size(px(300.), px(90.)));
+    drawn(cx);
+    glide_to_rest(&view, cx);
+
+    let top = view.read_with(cx, |view, _| {
+        assert_eq!(view.screen.scroll_position().1, 5);
+
+        view.screen.row_text(view.screen.grid_line(0).0)
+    });
+
+    cx.simulate_resize(size(px(900.), px(600.)));
+    drawn(cx);
+
+    view.read_with(cx, |view, _| {
+        let (history, offset) = view.screen.scroll_position();
+
+        assert!(offset <= history, "{offset} of {history}");
+        assert!(
+            (0..i32::from(view.screen.size().rows))
+                .any(|row| view.screen.row_text(view.screen.grid_line(row).0) == top),
+            "the line that was on top is still in view"
+        );
+    });
+    assert!(
+        sent.borrow()
+            .iter()
+            .filter(|event| matches!(event, TerminalEvent::Resize(_)))
+            .count()
+            >= 2
+    );
+}
+
+#[gpui::test]
+fn a_release_lost_with_the_focus_ends_the_drag(cx: &mut TestAppContext) {
+    let (view, cx, sent) = opened(cx, |screen| {
+        screen.feed(b"\x1b[?1002h\x1b[?1006hhello world")
+    });
+    let cell = at(&view, cx, 2.25, 0);
+    let further = at(&view, cx, 4.75, 0);
+    let furthest = at(&view, cx, 6.75, 0);
+
+    cx.simulate_mouse_down(cell, MouseButton::Left, Modifiers::default());
+    cx.update(|window, cx| window.blur(cx));
+    cx.simulate_mouse_move(further, None, Modifiers::default());
+    cx.simulate_mouse_move(furthest, None, Modifiers::default());
+
+    assert_eq!(
+        inputs(&sent),
+        [b"\x1b[<0;3;1M".to_vec(), b"\x1b[<0;3;1m".to_vec()]
+    );
+}
+
+#[gpui::test]
+fn a_thumb_whose_release_was_lost_stops_following_the_pointer(cx: &mut TestAppContext) {
+    let (view, cx, _) = opened(cx, history(500));
+    let bounds = view.read_with(cx, |view, _| view.layout.get().expect("drawn once").bounds);
+    let edge = bounds.origin.x + bounds.size.width - px(3.);
+    let bottom = bounds.origin.y + bounds.size.height - px(10.);
+
+    cx.simulate_mouse_down(point(edge, bottom), MouseButton::Left, Modifiers::default());
+    cx.update(|window, cx| window.blur(cx));
+    cx.simulate_mouse_move(
+        point(edge, bounds.origin.y - px(200.)),
+        None,
+        Modifiers::default(),
+    );
+    drawn(cx);
+
+    assert!(view.read_with(cx, |view, _| view.press.is_none() && view.at_bottom()));
 }

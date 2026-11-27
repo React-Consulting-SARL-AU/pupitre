@@ -16,8 +16,6 @@ use crate::stores::load::Load;
 use crate::testing;
 use crate::views::catalog::manifest::CatalogView;
 use crate::views::catalog::selection::defaults_of;
-use crate::views::catalog::store::Adopted;
-use crate::views::config::draft::DraftState;
 
 const MANIFEST: &str = include_str!("../../../demo/backups/manifest.json");
 
@@ -97,23 +95,7 @@ fn page(
 
         let draft = page.read(cx).draft.clone();
 
-        draft.update(cx, |draft, cx| {
-            draft.state = DraftState::Ready;
-            draft.answers().clone().update(cx, |answers, cx| {
-                answers.adopt_module(
-                    server,
-                    view,
-                    "core.backup",
-                    Adopted {
-                        values,
-                        held: Vec::new(),
-                        owed: false,
-                    },
-                    cx,
-                );
-            });
-            cx.notify();
-        });
+        draft.update(cx, |draft, cx| draft.adopt_recorded(view, values, cx));
         page.update(cx, |page, cx| {
             page.status = Load::Ready(status(configured));
             page.contents = Load::Ready(

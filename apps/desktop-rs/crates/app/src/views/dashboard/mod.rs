@@ -1,5 +1,6 @@
 mod machine;
 mod project_card;
+mod securing;
 mod services;
 mod stat;
 mod store;
@@ -18,6 +19,7 @@ use crate::i18n::{Locale, fill, locale, t};
 use crate::stores::navigation::{Navigation, View};
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
+use crate::views::dashboard::securing::{needs_securing, securing_notice};
 use crate::views::scaffold::{Screen, refused};
 
 pub use store::DashboardStore;
@@ -178,6 +180,7 @@ pub fn screen(window: &mut Window, cx: &mut App) -> AnyElement {
     let servers = Servers::get(cx).read(cx);
     let active = servers.active().map(str::to_owned);
     let server_name = servers.server().map(|server| server.name.clone());
+    let held_server = servers.server().cloned();
     let Some(snapshot) = Snapshot::get(cx).read(cx).of(active.as_deref()).cloned() else {
         return div().into_any_element();
     };
@@ -215,10 +218,17 @@ pub fn screen(window: &mut Window, cx: &mut App) -> AnyElement {
     if let Some(problem) = store.read(cx).problem() {
         let dismisser = store.clone();
 
-        screen = screen.notice(refused("dashboard-problem", problem, cx).dismiss(
-            strings.common.hide,
-            move |_, cx| dismisser.update(cx, |store, cx| store.dismiss(cx)),
-        ));
+        screen = screen.notice(
+            refused("dashboard-problem", problem, cx).dismiss(strings.common.hide, move |_, cx| {
+                dismisser.update(cx, |store, cx| store.dismiss(cx))
+            }),
+        );
+    }
+
+    if let Some(server) = held_server.as_ref()
+        && let Some(need) = needs_securing(server, machine.sudo)
+    {
+        screen = screen.notice(securing_notice(need, &server.id, cx));
     }
 
     let machine_section = Section::new(words.panel_machine)

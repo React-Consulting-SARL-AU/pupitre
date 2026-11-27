@@ -10,6 +10,7 @@ use updater::{UpdateFailure, UpdateState, UpdateStatus};
 use crate::format::since;
 use crate::i18n::{fill, locale, t};
 use crate::os::Updates;
+use crate::views::import::{later_import, start_later_import};
 
 fn checked_line(state: &UpdateState, cx: &App) -> Option<String> {
     let checked = state.checked_at.as_deref()?;
@@ -146,7 +147,18 @@ pub fn about(cx: &App) -> impl IntoElement {
         facts = facts.child(Fact::new(words.about_channel, words.about_channel_none));
     }
 
-    Section::new(words.section_about).child(
+    let mut section = Section::new(words.section_about);
+
+    if later_import(cx).is_some() {
+        section = section.action(
+            Button::new("about-import", words.about_import)
+                .icon(IconName::Download)
+                .size(ButtonSize::Sm)
+                .on_click(|_, _, cx| start_later_import(cx)),
+        );
+    }
+
+    section.child(
         Panel::new().inset(Inset::Lg).child(facts).child(
             div()
                 .mt_6()

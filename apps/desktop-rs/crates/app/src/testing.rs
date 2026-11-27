@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use agent_client::{AgentClient, ClientOptions, Launcher, Purpose, Refusal, Spawned};
 use gpui::{
-    App, AppContext, BackgroundExecutor, Focusable, KeyDownEvent, KeyUpEvent, Keystroke,
-    TestAppContext, VisualTestContext, px, size,
+    App, AppContext, BackgroundExecutor, Focusable, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers,
+    MouseButton, TestAppContext, VisualTestContext, point, px, size,
 };
 use platform::{Origins, PlatformAddress};
 
@@ -57,6 +57,7 @@ pub fn app(locale: Locale, cx: &mut App) {
         ssh: std::path::PathBuf::from("ssh"),
         servers: Arc::new(std::sync::RwLock::new(demo::fleet().servers)),
         platform: nowhere_platform(),
+        home: std::env::temp_dir().join(format!("pupitre-test-home-{}", std::process::id())),
     });
     let (_, channels) = wire();
 
@@ -114,6 +115,47 @@ pub fn press(key: &'static str, cx: &mut VisualTestContext) {
     });
     cx.simulate_event(KeyUpEvent { keystroke });
     settle(&cx.executor());
+}
+
+/// The sidebar dragged by its edge as far as it goes, as a reader widening it does: the page keeps the least room.
+pub fn widest_sidebar(cx: &mut VisualTestContext) {
+    draw(cx);
+
+    let main = cx
+        .debug_bounds(MAIN_PANEL)
+        .unwrap_or_else(|| panic!("no main panel drawn"));
+    let edge = point(main.left(), main.top() + px(200.));
+    let far = point(main.left() + px(400.), edge.y);
+
+    cx.simulate_mouse_move(edge, None, Modifiers::none());
+    cx.simulate_mouse_down(edge, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(
+        point(edge.x + px(20.), edge.y),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    cx.simulate_mouse_move(far, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(far, MouseButton::Left, Modifiers::none());
+    draw(cx);
+
+    let widened = cx
+        .debug_bounds(MAIN_PANEL)
+        .map(|main| main.left())
+        .unwrap_or_default();
+
+    assert!(
+        widened > main.left(),
+        "the sidebar did not widen: the page still starts at {widened:?}"
+    );
+}
+
+/// One frame drawn after the work in flight settles, so `debug_bounds` reads what the reader sees.
+pub fn draw(cx: &mut VisualTestContext) {
+    settle(&cx.executor());
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
 }
 
 /// Electron's smallest window (`minWidth`), then the widths a reader commonly gives it.

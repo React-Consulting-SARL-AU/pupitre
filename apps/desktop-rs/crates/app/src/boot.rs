@@ -30,10 +30,11 @@ use crate::stores::servers::Servers;
 use crate::stores::{self, Boot};
 use crate::views::backups::restore_flow::provide_restores;
 use crate::views::connections;
-use crate::views::import::{ImportScreen, Imported};
+use crate::views::import::{ImportScreen, Imported, LaterImport};
 use crate::views::servers::{ListChanged, ServersArea};
 use crate::views::settings::LocalAgents;
 use crate::views::shell::Shell;
+use platform::PlatformAddress;
 
 /// What `main` decided before any window: where the servers come from, and whether to offer an import first.
 pub struct Plan {
@@ -49,6 +50,8 @@ pub struct Plan {
     cleanup: Option<PathBuf>,
     system_locale: Locale,
     forced_locale: Option<Locale>,
+    /// Read once here: nothing past the plan asks the environment where the platform is.
+    platform: PlatformAddress,
 }
 
 pub fn plan(args: &Args, env: impl Fn(&str) -> Option<String> + Copy) -> Result<Plan, String> {
@@ -115,10 +118,47 @@ pub fn plan(args: &Args, env: impl Fn(&str) -> Option<String> + Copy) -> Result<
         cleanup,
         system_locale,
         forced_locale: args.locale,
+        platform: platform_address(),
     })
 }
 
 impl Plan {
+    /// Our own folder with the secrets and the platform a harness hands in: no keychain, no address from the
+    /// environment, no import offered.
+    #[cfg(test)]
+    pub(crate) fn for_harness(
+        folder: PathBuf,
+        home: PathBuf,
+        ssh: PathBuf,
+        secrets: Secrets,
+        platform: PlatformAddress,
+    ) -> Self {
+        let servers: SharedServers = Arc::default();
+        let sudo = SudoPasswords::new(secrets.clone());
+        let launcher = fleet_launcher(
+            servers.clone(),
+            ssh_config(&folder),
+            ssh.clone(),
+            sudo.clone(),
+        );
+
+        Self {
+            source: Source::Own(folder),
+            launcher,
+            secrets,
+            sudo,
+            servers,
+            fleet: Fleet::default(),
+            home,
+            ssh,
+            offer: None,
+            cleanup: None,
+            system_locale: Locale::En,
+            forced_locale: Some(Locale::En),
+            platform,
+        }
+    }
+
     pub fn own_folder(&self) -> Option<&std::path::Path> {
         match &self.source {
             Source::Own(folder) => Some(folder),
@@ -155,7 +195,7 @@ fn user_of(servers: &SharedServers, id: &str) -> Option<String> {
 /// Looks the server up at each connection: one added, or moved to `dev` by the hardening, is reachable at once.
 /// The privileged channel runs `pupitred serve --privileged` under sudo, the password on its first line;
 /// a server under the passwordless rule swallows that line, so it is always written, empty when none is held.
-fn fleet_launcher(
+pub(crate) fn fleet_launcher(
     servers: SharedServers,
     config: PathBuf,
     ssh: PathBuf,
@@ -268,7 +308,11 @@ impl Main {
 }
 
 impl Render for Main {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(later) = cx.try_global::<LaterImport>() {
+            return AnyView::from(later.0.clone());
+        }
+
         match &self.stage {
             Stage::Import(screen) => AnyView::from(screen.clone()),
             Stage::Shell(root) => AnyView::from(root.clone()),
@@ -278,8 +322,19 @@ impl Render for Main {
 
 /// The runtime and the stores, then the shell: in our own folder, the servers are read only now.
 fn shell(plan: Plan, window: &mut Window, cx: &mut App) -> Entity<Shell> {
+    wire_runtime(&plan, cx);
+
+    let shell = cx.new(Shell::new);
+
+    window.focus(&shell.read(cx).focus_handle(cx), cx);
+    shell
+}
+
+/// Everything the app wires before its first window: the runtime, the stores and the services laid at boot.
+/// A harness runs this very function, so it never drifts from the app.
+pub(crate) fn wire_runtime(plan: &Plan, cx: &mut App) {
     let (fleet, store) = match &plan.source {
-        Source::Own(folder) => own_servers(folder, &plan),
+        Source::Own(folder) => own_servers(folder, plan),
         Source::Demo | Source::Electron(_) => (plan.fleet.clone(), None),
     };
 
@@ -305,7 +360,8 @@ fn shell(plan: Plan, window: &mut Window, cx: &mut App) -> Entity<Shell> {
         source: plan.source.clone(),
         ssh: plan.ssh.clone(),
         servers: plan.servers.clone(),
-        platform: platform_address(),
+        platform: plan.platform.clone(),
+        home: plan.home.clone(),
     });
 
     stores::init(
@@ -330,10 +386,7 @@ fn shell(plan: Plan, window: &mut Window, cx: &mut App) -> Entity<Shell> {
         LocalAgents::resume(cx);
     }
 
-    let shell = cx.new(Shell::new);
-
-    window.focus(&shell.read(cx).focus_handle(cx), cx);
-    shell
+    crate::os::follow_links(cx);
 }
 
 /// The servers area writes `servers.json`; the shell's list and every connection follow what it wrote.
@@ -431,6 +484,97 @@ pub fn open_window<V: Render + 'static>(
 #[cfg(test)]
 mod tests {
     use contract::compat::{Compatibility, compatibility};
+    use gpui::TestAppContext;
+    use platform::{Origins, is_local};
+
+    use super::*;
+
+    #[gpui::test]
+    fn a_harness_plan_names_no_host_beyond_this_computer(cx: &mut TestAppContext) {
+        let root = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let folder = root.path().join("app");
+        let local = "http://127.0.0.1:9";
+        let platform = PlatformAddress {
+            packaged: false,
+            origins: Origins {
+                app: local.to_owned(),
+                dev_tunnel: local.to_owned(),
+                dev_console: local.to_owned(),
+            },
+            asked: Some(local.to_owned()),
+            asked_for_agent: Some(local.to_owned()),
+        };
+
+        std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
+
+        let plan = Plan::for_harness(
+            folder,
+            root.path().join("home"),
+            PathBuf::from("ssh"),
+            Secrets::for_tests(),
+            platform,
+        );
+
+        cx.update(|cx| {
+            crate::testing::app(Locale::En, cx);
+            wire_runtime(&plan, cx);
+
+            let address = &Runtime::get(cx).platform;
+            let named = [
+                address.platform_url(),
+                address.agent_platform_url(),
+                address.origins.app.clone(),
+                address.origins.dev_tunnel.clone(),
+                address.origins.dev_console.clone(),
+            ];
+
+            for url in named {
+                assert!(is_local(&url), "{url} leaves this computer");
+            }
+        });
+    }
+
+    #[gpui::test]
+    fn a_harness_plan_touches_no_path_outside_its_folder_and_its_home(cx: &mut TestAppContext) {
+        let root = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let (folder, home) = (root.path().join("app"), root.path().join("home"));
+
+        std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
+        std::fs::create_dir_all(&home).unwrap_or_else(|error| panic!("{error}"));
+
+        let plan = Plan::for_harness(
+            folder.clone(),
+            home.clone(),
+            PathBuf::from("ssh"),
+            Secrets::for_tests(),
+            platform_address(),
+        );
+
+        cx.update(|cx| {
+            crate::testing::app(Locale::En, cx);
+            wire_runtime(&plan, cx);
+            crate::views::settings::ssh::SshSettings::get(cx);
+            ServersArea::get(cx);
+            crate::views::project::share::ssh_share(cx);
+
+            assert_eq!(Runtime::home(cx), home);
+            assert_eq!(Runtime::data_folder(cx), Some(folder.clone()));
+            assert!(crate::views::settings::ssh::user_ssh_config(cx).starts_with(&home));
+            assert!(crate::views::import::later_import(cx).is_none());
+        });
+        crate::testing::settle(&cx.executor());
+
+        let made: Vec<_> = std::fs::read_dir(root.path())
+            .unwrap_or_else(|error| panic!("{error}"))
+            .flatten()
+            .map(|entry| entry.path())
+            .collect();
+
+        assert!(
+            made.iter().all(|path| *path == folder || *path == home),
+            "{made:?}"
+        );
+    }
 
     #[test]
     fn the_version_hello_says_is_accepted_by_the_agents_of_its_generation() {

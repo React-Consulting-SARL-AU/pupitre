@@ -24,6 +24,8 @@ pub use console::Consoles;
 pub use console_view::project_console;
 pub use dot::{agent_dot, state_word};
 pub use store::{Row, Terminals};
+#[cfg(test)]
+pub use store::TerminalInfo;
 
 const SHELL: [TabKind; 1] = [TabKind::Shell];
 

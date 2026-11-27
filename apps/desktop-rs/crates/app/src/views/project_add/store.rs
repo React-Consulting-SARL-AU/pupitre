@@ -570,7 +570,7 @@ impl ProjectAdd {
             return;
         }
 
-        let Some(token) = token(cx) else {
+        let (Some(token), Some(read)) = (token(cx), source(cx)) else {
             self.kept = None;
             self.repos = Repos::Absent;
             cx.notify();
@@ -590,7 +590,6 @@ impl ProjectAdd {
             return;
         }
 
-        let read = source(cx);
         let strings = t(cx);
         let listed = cx
             .background_executor()

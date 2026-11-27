@@ -132,7 +132,7 @@ impl Services {
 | send the agent to a new server | the onboarding's `delivery::courier(cx)`; `runtime::delivery::AgentCourier` is laid there at boot (not in the demo): probe, enrolment, signed release (or the carried agent on a development build, `PUPITRE_AGENT_DIST`), the binary over SSH with the sudo password, the agent's token exchange, then `keys.trust` | phases on the `UnboundedSender<SendPhase>`; `runtime::delivery::PROBE_SCRIPT` is the machine report |
 | devices waiting to be allowed | `stores::account::approvals::Approvals::get(cx)`: `list`, `progress`, `read(cx)`, `approve(&approval, cx)`; `approval_said(error, approval, strings)` | signed with the device key by `ssh-keygen -Y sign`; the Settings Account panel shows them |
 | the agent picker shortcut | `views::terminals::open_first_agent(cx)` (menu "New agent", ⌘⇧T) | opens in the project on screen, else at the server |
-| mail to support, site pages | `runtime::contact_support(cx)`; `runtime::help::open_help(HelpPage::{Docs, Legal}, cx)` | `platform::{SUPPORT_CONTACT, SITE_ORIGIN}`; the mail names the build and the system, the pages follow the language |
+| mail to support, site pages | `runtime::contact_support(cx)`; `runtime::help::open_help(HelpPage::{Docs, Legal}, cx)`; Settings › About's "import from the Electron app" (`views::import::start_later_import`) | `platform::{SUPPORT_CONTACT, SITE_ORIGIN}`; the mail names the build and the system, the pages follow the language |
 | sizes, rates and dates | `format::{weight, rate, dated, day, since, clock, memory, uptime}` | strings in `i18n/format.rs` (units, months) |
 | a forward to this computer | `views::forwards::store::Forwards::get(cx).open(server, port, label, Opening, cx)` | `Refused::said(strings)`; the sidebar panel shows it |
 | a sentence for screen readers | `stores::announcements::announce(text, Urgency, cx)` | the shell's `ui::LiveRegion` says it |
@@ -142,6 +142,14 @@ impl Services {
 | a server's key and console id | `fleet::Server::{key_path, platform_id()}` | read from `servers.json`; `runtime::folder::system_hosts(home)` are the `~/.ssh/config` names the app's blocks never take |
 | the agent update's sources | `runtime::updates::provide_updates(cx)` (boot, outside the demo) | carried agent from `runtime::delivery::agent_dist()`, the shell probe for an agent that never answered, the platform's latest release fetched off the interface thread (`views::updates::store::Releases`); the banner sits above the page in the shell |
 | the laptop's AI agents (MCP) | `runtime::mcp::{listen(path, cx), close(cx), pending(cx), answer(id, allowed, cx)}`; `views::settings::LocalAgents::resume(cx)` (boot, own folder) | the switch opens and closes the socket; each MCP connection reaches the app through `runtime::mcp::bridge::Bridge`; a change waits on the allow dialog the shell draws over every page (no window: refused) |
+| the reader's home | `Runtime::home(cx)`; `views::settings::ssh::user_ssh_config(cx)`; `runtime::home_env(home)` for a folder lookup | never `$HOME` past `boot::plan()`: a harness `Plan` keeps every path in its folder and its home |
+| boot wiring | `boot::wire_runtime(&plan, cx)` (the app and the e2e harness run the same); `Plan::for_harness(folder, home, ssh, secrets, platform)` in tests | the platform address comes from the plan, never from the environment past `plan()` |
+| re-enrol a restricted server | `runtime::reenroll::Reenroll::get(cx)`: `repair(server, arch, cx)`, `of(server)` | the shell's notice shows it while the snapshot says `restricted` |
+| the agent's console sync | `runtime::platform_sync(server, cx)` | fire and forget, as the onboarding's `Effect::PlatformSync` |
+| `pupitre://` links | `os::follow_links(cx)` | server, project and account links; held until the shell is wired |
+| the keyboard sheet | `views::shell::open_shortcuts(cx)` (Help menu, ⌘/) | lists only what the app binds |
+| a project's tabs by keyboard | ⌘⌥1–9, ⌘⌥←/→ (`views::project::shortcuts`) | caught by the shell whatever holds focus; `Tab::hint` names them |
+| a link a screen opens | `views::access::store::open_link(link, cx)` | an `https://` address goes through the gate's key (`open_address`), anything else opens as it is |
 
 ## Checks, packaging, release
 

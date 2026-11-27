@@ -204,6 +204,7 @@ pub async fn deliver(
 fn prepare(
     account: &Account,
     folder: &Path,
+    home: &Path,
     server_id: &str,
     arch: &str,
     build: BuildKind,
@@ -214,10 +215,7 @@ fn prepare(
         .by_id(server_id)
         .cloned()
         .ok_or_else(|| refused("bad_request", format!("no server {server_id}")))?;
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    let paths = app_ssh_paths(folder, &home);
+    let paths = app_ssh_paths(folder, home);
     let dist = agent_dist();
     let embedded = |wanted: &str| match &dist {
         Some(dist) => agent_payload(dist, wanted),
@@ -254,6 +252,7 @@ fn prepare(
 struct SystemSteps {
     server: String,
     folder: PathBuf,
+    home: PathBuf,
     ssh: PathBuf,
     target: SshTarget,
     account: Arc<Account>,
@@ -280,15 +279,16 @@ impl Steps for SystemSteps {
     }
 
     fn prepare(&self, arch: String) -> LocalBoxFuture<'_, Result<Prepared, CallError>> {
-        let (account, folder, server, build) = (
+        let (account, folder, home, server, build) = (
             self.account.clone(),
             self.folder.clone(),
+            self.home.clone(),
             self.server.clone(),
             self.build,
         );
 
         self.executor
-            .spawn(async move { prepare(&account, &folder, &server, &arch, build) })
+            .spawn(async move { prepare(&account, &folder, &home, &server, &arch, build) })
             .boxed_local()
     }
 
@@ -389,6 +389,7 @@ impl Courier for AgentCourier {
         let steps = SystemSteps {
             server: server.to_owned(),
             folder,
+            home: runtime.home.clone(),
             ssh: runtime.ssh.clone(),
             target,
             client: runtime.client.clone(),

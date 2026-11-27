@@ -364,6 +364,15 @@ impl Navigation {
 
     /// Browser-like: what was ahead is dropped, and moving where one already stands adds no entry.
     fn move_to(&mut self, next: Location, cx: &mut Context<Self>) {
+        crate::runtime::crash::note_gesture(format!(
+            "went to {}{}",
+            next.view.slug(),
+            next.selection
+                .as_deref()
+                .map(|project| format!(" ({project})"))
+                .unwrap_or_default()
+        ));
+
         if self.here().same_place(&next) {
             self.history[self.cursor] = next;
         } else {
