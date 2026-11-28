@@ -11,7 +11,7 @@ mod environment;
 const DOMAIN: &str = "flyleaf.dev";
 
 fn fixture(name: &str) -> Vec<u8> {
-    std::fs::read(golden::go_agent().join("internal/registry/testdata").join(name)).unwrap()
+    std::fs::read(golden::testdata().join("internal/registry/testdata").join(name)).unwrap()
 }
 
 fn domain_file() -> Vec<u8> {

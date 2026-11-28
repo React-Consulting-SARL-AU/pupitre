@@ -64,11 +64,6 @@ jobs:
         with:
           node-version: 22
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: apps/agent/go.mod
-          cache-dependency-path: apps/agent/go.mod
-
       - name: Restore turbo cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -80,9 +75,6 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
-
-      - name: Install the Go tools
-        run: bun --cwd=apps/agent run tools:install
 
       - name: Generate Prisma client
         run: bun run db:generate
@@ -101,7 +93,7 @@ jobs:
         run: bun run test -- --filter='!@pupitre/agent-rs' --filter='!@pupitre/desktop-rs'
 
       - name: Build
-        run: bun run build -- --filter='!@pupitre/desktop' --filter='!@pupitre/agent-rs' --filter='!@pupitre/desktop-rs'
+        run: bun run build -- --filter='!@pupitre/agent-rs' --filter='!@pupitre/desktop-rs'
 
   # The first place the agent runs on a real amd64 kernel: the whole suite, then the static binaries themselves.
   agent-rs:

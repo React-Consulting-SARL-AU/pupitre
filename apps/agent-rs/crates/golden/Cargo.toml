@@ -1,6 +1,6 @@
 [package]
 name = "pupitre-golden"
-description = "Reads the Go agent's transcripts and fixtures in place, for the parity tests"
+description = "Reads the recorded transcripts and the contract fixtures, for the parity tests"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 const TOKENS: &str = "../../../../packages/design/src/tokens.css";
-const DESKTOP: &str = "../../../desktop/src/renderer/src/styles.css";
+const DESKTOP: &str = "tokens.css";
 const FONTS: [(&str, &str, &str); 2] = [
     (
         "../../../../packages/design/src/fonts/jetbrains-mono-latin.woff2",

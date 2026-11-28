@@ -10,7 +10,7 @@
 
 ## Checks
 
-<!-- The last lines of `bun run lint`, `bun run check:types`, `bun run test`, `bun run build`, and of `go vet` / `go test` if the agent is touched. -->
+<!-- The last lines of `bun run lint`, `bun run check:types`, `bun run test`, `bun run build`; they cover the Rust agent and app through their workspaces. -->
 
 - [ ] The pull request targets `staging`, not `main`.
 - [ ] A contract that crosses a boundary (app ↔ agent, app ↔ platform, console ↔ API) is typed in `packages/shared` first.

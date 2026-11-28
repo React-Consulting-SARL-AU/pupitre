@@ -118,7 +118,7 @@ fn the_state_of_the_contract_is_read_whole() {
 
 #[test]
 fn the_default_platform_is_the_one_shared_names() {
-    let path = golden::go_agent().join("internal/contract/platform.fixtures.json");
+    let path = golden::contract().join("platform.fixtures.json");
     let fixtures: Value = gocompat::json::unmarshal(&std::fs::read(&path).unwrap()).unwrap();
 
     let shared = fixtures["api_url"].as_str().unwrap_or_default();

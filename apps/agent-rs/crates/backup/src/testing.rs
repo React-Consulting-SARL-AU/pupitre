@@ -18,7 +18,7 @@ pub(crate) struct GoVectors {
     pub(crate) private_key: String,
 }
 
-/// Written by Go's archive and seal packages, from the tree `vector_tree` builds, by vectors/go_vectors_test.go.
+/// Written by the archive and seal packages of the Go agent 2.7.0, from the tree `vector_tree` builds.
 pub(crate) fn go_vectors() -> GoVectors {
     serde_json::from_str(include_str!("../vectors/go.json")).unwrap()
 }

@@ -23,8 +23,8 @@ pub struct TranscriptOptions {
     pub register: Option<Register>,
 }
 
-/// Replays every transcript of a Go testdata folder: "> request", "$ secret line", "< expected output", "@directive".
-/// Lines compare as JSON values, as Go compares them; the Go files stay the only record, never rewritten from here.
+/// Replays every transcript of a recorded folder: "> request", "$ secret line", "< expected output", "@directive".
+/// Lines compare as JSON values, as Go compared them.
 pub fn run_transcripts(folder: &str, options: &TranscriptOptions) {
     let paths = golden::transcripts(folder);
     assert!(!paths.is_empty(), "no transcript in {folder}");

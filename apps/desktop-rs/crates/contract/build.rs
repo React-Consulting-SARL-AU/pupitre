@@ -5,13 +5,13 @@ use std::path::PathBuf;
 use serde_json::{Map, Value};
 
 /// The agent's exported contract (schema and fixtures), the one place to change when it moves.
-const AGENT_CONTRACT: &str = "../../../agent/internal/contract";
+const AGENT_CONTRACT: &str = "../../../agent-rs/contract";
 
 /// The app's own contract tables, exported by `packages/shared` next to this workspace.
 const APP_CONTRACT: &str = "../../contract";
 
-/// The transcripts the Electron app's tests recorded against the agent, replayed until they move here.
-const ELECTRON_FIXTURES: &str = "../../../desktop/src/main/__tests__/fixtures";
+/// The transcripts the Electron app's tests recorded against the agent, replayed by this workspace's tests.
+const TRANSCRIPTS: &str = "../../testdata/transcripts";
 
 const KEYWORDS: &[&str] = &[
     "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
@@ -1059,10 +1059,10 @@ fn main() {
     // Tests in every crate read the fixtures beside each contract through these, never through a path of their own.
     let _ = writeln!(
         generator.out,
-        "pub const AGENT_CONTRACT_DIR: &str = {:?};\npub const APP_CONTRACT_DIR: &str = {:?};\npub const ELECTRON_FIXTURES_DIR: &str = {:?};",
+        "pub const AGENT_CONTRACT_DIR: &str = {:?};\npub const APP_CONTRACT_DIR: &str = {:?};\npub const TRANSCRIPTS_DIR: &str = {:?};",
         agent_contract.display().to_string(),
         app_contract.display().to_string(),
-        manifest.join(ELECTRON_FIXTURES).display().to_string()
+        manifest.join(TRANSCRIPTS).display().to_string()
     );
 
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR"));

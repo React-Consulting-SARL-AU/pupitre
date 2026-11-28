@@ -29,7 +29,7 @@ impl Fixtures {
 pub const ISSUED: OffsetDateTime = datetime!(2026-09-25 10:00 UTC);
 
 pub fn fixtures() -> Fixtures {
-    let path = golden::go_agent().join("internal/contract/key-approval.fixtures.json");
+    let path = golden::contract().join("key-approval.fixtures.json");
     let raw = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
 
     gocompat::json::unmarshal(&raw).unwrap()

@@ -12,8 +12,8 @@ pub use verdict::{
     SUPPORTED_ARCH, SUPPORTED_OS, SUPPORTED_VERSIONS, Verdict, decide,
 };
 
-/// probe.sh reaches a bare machine over `ssh <host> 'sh -s' < probe.sh`, before any binary is sent; the Go tree keeps the one copy.
-pub const SCRIPT: &str = include_str!("../../../../agent/internal/probe/probe.sh");
+/// probe.sh reaches a bare machine over `ssh <host> 'sh -s' < probe.sh`, before any binary is sent.
+pub const SCRIPT: &str = include_str!("../assets/probe.sh");
 
 pub const DEFAULT_PROJECTS_DIR: &str = "/home/dev/projects";
 

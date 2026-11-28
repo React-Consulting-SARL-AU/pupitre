@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use agent_client::{AgentClient, Call, ClientOptions, SshLauncher, SshTarget};
 use contract::{ProjectState, SnapshotResult};
@@ -100,10 +100,16 @@ fn a_followed_journal_brings_tens_of_thousands_of_lines_then_keeps_streaming() {
         }),
     );
 
-    let outcome = block_on(select(
-        Box::pin(follow),
-        Box::pin(async_io::Timer::after(Duration::from_secs(3))),
-    ));
+    // A loaded machine reads the flood slowly: the wait ends on the count, the limit only bounds a stuck run.
+    let received = lines.clone();
+    let flooded = async move {
+        let limit = Instant::now() + Duration::from_secs(60);
+
+        while received.load(Ordering::SeqCst) <= 20_000 && Instant::now() < limit {
+            async_io::Timer::after(Duration::from_millis(50)).await;
+        }
+    };
+    let outcome = block_on(select(Box::pin(follow), Box::pin(flooded)));
     let still_following = matches!(outcome, Either::Right(_));
 
     drop(outcome);

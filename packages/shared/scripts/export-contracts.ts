@@ -7,7 +7,7 @@ import { PLATFORM_API_PATH } from "../src/platform-api"
 
 const AGENT_CONTRACT = path.resolve(
   import.meta.dir,
-  "../../../apps/agent/internal/contract"
+  "../../../apps/agent-rs/contract"
 )
 
 const APP_CONTRACT = path.resolve(
@@ -40,7 +40,7 @@ interface Artefact {
   content: string
 }
 
-// Product names stay out of schema.json, so a Go test holds the agent's default platform to this.
+// Product names stay out of schema.json, so an agent test holds its default platform to this.
 function platformFixtures(): string {
   const platform = {
     api_url: `${PUPITRE_ORIGINS.app}${PLATFORM_API_PATH}`,
@@ -49,7 +49,7 @@ function platformFixtures(): string {
   return `${JSON.stringify(platform, null, 2)}\n`
 }
 
-// Fixtures are copied beside the schema: a Go test reading them across workspaces would break the day one moves.
+// Fixtures are copied beside the schema: a Rust test reading them across workspaces would break the day one moves.
 function artefacts(): Artefact[] {
   return [
     {

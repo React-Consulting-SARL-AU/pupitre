@@ -14,12 +14,6 @@
       "port": 3000
     },
     {
-      "name": "desktop",
-      "runtimeExecutable": "bun",
-      "runtimeArgs": ["--cwd=apps/desktop", "run", "dev"],
-      "port": 5173
-    },
-    {
       "name": "email",
       "runtimeExecutable": "env",
       "runtimeArgs": [

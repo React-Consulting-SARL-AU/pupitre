@@ -1,15 +1,19 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The Go agent's tree, which owns the transcripts and fixtures both binaries are held to.
-/// Rust tests read them in place and never rewrite them: `UPDATE_GOLDEN=1 go test` stays the only way to change one.
-pub fn go_agent() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../agent")
+/// The transcripts and fixtures the Go agent 2.7.0 recorded, kept in the layout its tree had: the agent is held to them.
+pub fn testdata() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
 }
 
-/// Every `*.jsonl` of a Go testdata folder, sorted, relative to the Go agent's root.
+/// The schema and the fixtures `bun run contracts:export` writes from `packages/shared`.
+pub fn contract() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contract")
+}
+
+/// Every `*.jsonl` of a recorded folder, sorted, relative to `testdata()`.
 pub fn transcripts(folder: &str) -> Vec<PathBuf> {
-    let dir = go_agent().join(folder);
+    let dir = testdata().join(folder);
     let Ok(entries) = fs::read_dir(&dir) else {
         panic!("no transcripts in {}", dir.display());
     };
@@ -72,7 +76,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_go_transcripts_are_where_the_rust_tests_read_them() {
+    fn the_recorded_transcripts_are_where_the_tests_read_them() {
         let paths = transcripts("internal/protocol/testdata");
         assert!(!paths.is_empty());
 

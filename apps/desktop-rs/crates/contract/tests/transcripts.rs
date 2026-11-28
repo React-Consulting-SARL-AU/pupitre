@@ -4,8 +4,8 @@ use serde_json::Value;
 
 include!(concat!(env!("OUT_DIR"), "/roundtrip.rs"));
 
-fn electron_fixtures() -> PathBuf {
-    PathBuf::from(pupitre_contract::schema::ELECTRON_FIXTURES_DIR)
+fn transcripts() -> PathBuf {
+    PathBuf::from(pupitre_contract::schema::TRANSCRIPTS_DIR)
 }
 
 fn pascal(command: &str) -> String {
@@ -98,8 +98,8 @@ fn without_unknown_keys(value: &Value) -> Value {
 /// Every `(place, definition, value)` the Electron transcripts record as an answer or an event.
 fn recorded() -> Vec<(String, String, Value)> {
     let mut found = Vec::new();
-    let entries = std::fs::read_dir(electron_fixtures())
-        .unwrap_or_else(|error| panic!("Electron fixtures unreadable: {error}"));
+    let entries = std::fs::read_dir(transcripts())
+        .unwrap_or_else(|error| panic!("transcripts unreadable: {error}"));
 
     for entry in entries.flatten() {
         let path = entry.path();
@@ -187,6 +187,6 @@ fn every_recorded_answer_and_event_comes_back_unchanged() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     assert!(
         checked > 100,
-        "only {checked} recorded answers found: the Electron fixtures moved?"
+        "only {checked} recorded answers found: the transcripts moved?"
     );
 }
