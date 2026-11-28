@@ -56,7 +56,7 @@
     "workflows:run": "bun scripts/run-workflow.ts",
     "release": "bun scripts/release/index.ts",
     "test": "bun run test:root && turbo run test",
-    "test:root": "bun test --parallel=2 scripts",
+    "test:root": "bun test --parallel=2 --path-ignore-patterns='**/target/**' scripts",
     "test:affected": "turbo run test --affected",
     "contracts:export": "bun --cwd=packages/shared run contracts:export",
     "contracts:check": "bun --cwd=packages/shared run contracts:check",
