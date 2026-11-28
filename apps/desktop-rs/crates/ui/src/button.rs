@@ -3,12 +3,13 @@ use std::rc::Rc;
 use gpui::{
     App, ClickEvent, CursorStyle, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement,
     RenderOnce, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder, px, relative, svg,
+    prelude::FluentBuilder, relative, svg,
 };
 
 use crate::clipped::Clipped;
 use crate::focus::{Look, child_id, ring};
 use crate::icon::IconName;
+use crate::scale::u;
 use crate::spinner::Spinner;
 use crate::theme::{ActiveTheme, Theme};
 use crate::tooltip::with_tooltip;
@@ -268,7 +269,7 @@ impl RenderOnce for Button {
             self.icon.map(|icon| {
                 svg()
                     .path(icon.path())
-                    .size(px(glyph))
+                    .size(u(glyph))
                     .flex_none()
                     .text_color(shown.ink)
                     .when(!blocked && self.look == Look::Live, |icon| {
@@ -296,9 +297,9 @@ impl RenderOnce for Button {
             .accessibility_label(self.accessible.unwrap_or_else(|| self.label.clone()))
             .min_w_0()
             .max_w_full()
-            .gap(px(gap))
-            .px(px(x))
-            .py(px(y))
+            .gap(u(gap))
+            .px(u(x))
+            .py(u(y))
             .rounded_full()
             .border_1()
             .whitespace_nowrap()
@@ -329,9 +330,9 @@ impl RenderOnce for Button {
                 button.child(
                     svg()
                         .path(trailing.path())
-                        .size(px(12.))
+                        .size(u(12.))
                         .flex_none()
-                        .mr(px(-4.))
+                        .mr(u(-4.))
                         .text_color(theme.colors.ink_3),
                 )
             });

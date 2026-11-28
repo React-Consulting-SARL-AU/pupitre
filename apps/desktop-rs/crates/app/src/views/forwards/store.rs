@@ -352,8 +352,11 @@ impl Forwards {
 
     /// After the computer wakes: every kept forward is restarted at once instead of waiting out its backoff.
     pub fn revive(&mut self, cx: &mut Context<Self>) {
-        self.supervisor.revive(self.now(cx));
-        self.tick(cx);
+        let now = self.now(cx);
+
+        if integration::on_power_event(system::PowerEvent::Resume, &mut self.supervisor, now) {
+            self.tick(cx);
+        }
     }
 
     /// One look at every `ssh`: a dropped one goes or comes back, a reopened one shows once it answers.

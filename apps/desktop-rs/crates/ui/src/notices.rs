@@ -3,13 +3,14 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, prelude::FluentBuilder, px, relative,
+    Styled, Window, div, prelude::FluentBuilder, relative,
 };
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::callout::{Callout, CalloutTone};
 use crate::focus::child_id;
 use crate::icon::IconName;
+use crate::scale::u;
 use crate::status_dot::{StatusDot, StatusShape, Tone};
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_MD;
@@ -239,7 +240,7 @@ impl RenderOnce for WaitingNotice {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(10.))
+                    .gap(u(10.))
                     .py_1()
                     .child(StatusDot::new(shape, Tone::Neutral).size(9.).id(
                         ElementId::NamedInteger(format!("{}-phase", self.id).into(), index as u64),
@@ -260,7 +261,7 @@ impl RenderOnce for WaitingNotice {
         let phases: Vec<_> = phases.collect();
 
         div()
-            .rounded(px(RADIUS_MD))
+            .rounded(u(RADIUS_MD))
             .border_1()
             .border_color(colors.line)
             .bg(colors.surface)

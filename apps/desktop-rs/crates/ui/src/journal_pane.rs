@@ -11,6 +11,7 @@ use gpui::{
 
 use crate::focus::child_id;
 use crate::icon::IconName;
+use crate::scale::{on, u};
 use crate::scroll::scrollbar;
 use crate::theme::ActiveTheme;
 use crate::typography::TypeExt;
@@ -163,9 +164,10 @@ fn catch_up(laid: &Laid, rows: &[JournalRow]) {
 impl RenderOnce for JournalPane {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = cx.theme().colors;
+        let overdraw = on(400., window);
         let laid = window
             .use_keyed_state(child_id(&self.id, "laid"), cx, |_, _| {
-                let state = ListState::new(0, ListAlignment::Top, px(400.));
+                let state = ListState::new(0, ListAlignment::Top, overdraw);
 
                 state.set_follow_mode(FollowMode::Tail);
                 Rc::new(Laid {
@@ -216,13 +218,13 @@ impl RenderOnce for JournalPane {
                             .flex()
                             .flex_none()
                             .items_center()
-                            .gap(px(6.))
+                            .gap(u(6.))
                             .whitespace_nowrap()
                             .text_caption()
                             .child(
                                 svg()
                                     .path(kind.icon().path())
-                                    .size(px(11.))
+                                    .size(u(11.))
                                     .text_color(colors.ink),
                             )
                             .child(text.clone()),
@@ -248,7 +250,7 @@ impl RenderOnce for JournalPane {
                         .collect();
 
                     div()
-                        .min_h(px(1.))
+                        .min_h(u(1.))
                         .child(
                             InteractiveText::new(
                                 ElementId::NamedInteger(link_id.to_string().into(), rows[index].id),

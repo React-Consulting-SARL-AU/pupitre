@@ -4,13 +4,14 @@ use std::rc::Rc;
 use gpui::{
     App, ElementId, Entity, Focusable, InteractiveElement, IntoElement, MouseButton, ParentElement,
     RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, svg,
+    prelude::FluentBuilder, svg,
 };
 use gpui_base::input::{Enter, Escape, InputState, MoveDown, MoveUp};
 
 use crate::focus::{Look, child_id};
 use crate::icon::IconName;
 use crate::listbox::{Pick, Popup, Row, anchor_probe, listbox, set_open, walk};
+use crate::scale::u;
 use crate::text_field::{FieldText, editor_style, field_frame};
 use crate::theme::ActiveTheme;
 
@@ -227,6 +228,7 @@ impl RenderOnce for Combobox {
                 self.value.clone(),
                 &popup,
                 pick,
+                window,
                 cx,
             )
         });
@@ -246,7 +248,7 @@ impl RenderOnce for Combobox {
             .child(
                 svg()
                     .path(IconName::ChevronsUpDown.path())
-                    .size(px(13.))
+                    .size(u(13.))
                     .flex_none()
                     .text_color(colors.ink_3),
             );
@@ -305,7 +307,7 @@ mod tests {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let host = cx.entity().downgrade();
 
-            div().w(px(240.)).child(
+            div().w(u(240.)).child(
                 Combobox::new("region", "Region", &self.query, self.value.clone())
                     .option("fra", "Frankfurt")
                     .option("par", "Paris")

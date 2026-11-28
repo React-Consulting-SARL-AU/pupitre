@@ -1,7 +1,8 @@
 use gpui::{
-    App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
+    App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
 };
 
+use crate::scale::u;
 use crate::status_dot::{StatusDot, StatusShape, Tone};
 use crate::theme::ActiveTheme;
 use crate::typography::TypeExt;
@@ -39,12 +40,12 @@ impl RenderOnce for StatePill {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(6.))
+            .gap(u(6.))
             .rounded_full()
             .border_1()
             .border_color(self.tone.frame(theme))
             .px_2()
-            .py(px(2.))
+            .py(u(2.))
             .font_data()
             .text_caption()
             .text_color(theme.colors.ink_2)

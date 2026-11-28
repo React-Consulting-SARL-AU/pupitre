@@ -2,10 +2,11 @@ use std::rc::Rc;
 
 use gpui::{
     App, ClickEvent, CursorStyle, ElementId, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder, px, relative,
+    RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder, relative,
 };
 
 use crate::focus::{Look, ring};
+use crate::scale::u;
 use crate::theme::{ActiveTheme, Theme};
 use crate::tokens::RADIUS_SM;
 use crate::typography::TypeExt;
@@ -70,9 +71,9 @@ fn track<E: Styled + ParentElement + IntoElement>(
         .flex()
         .flex_none()
         .items_center()
-        .w(px(36.))
-        .h(px(20.))
-        .p(px(2.))
+        .w(u(36.))
+        .h(u(20.))
+        .p(u(2.))
         .rounded_full()
         .border_1()
         .border_color(if hover && !checked {
@@ -83,10 +84,10 @@ fn track<E: Styled + ParentElement + IntoElement>(
         .bg(fill)
         .child(
             div()
-                .size(px(14.))
+                .size(u(14.))
                 .rounded_full()
                 .bg(thumb)
-                .when(checked, |thumb| thumb.ml(px(16.))),
+                .when(checked, |thumb| thumb.ml(u(16.))),
         )
 }
 
@@ -184,9 +185,9 @@ impl RenderOnce for SwitchLine {
             .justify_between()
             .gap_6()
             .w_full()
-            .mx(px(-4.))
+            .mx(u(-4.))
             .px_1()
-            .rounded(px(RADIUS_SM))
+            .rounded(u(RADIUS_SM))
             .font_ui()
             .text_control()
             .line_height(relative(1.5))
@@ -211,7 +212,7 @@ impl RenderOnce for SwitchLine {
                     .flex()
                     .flex_col()
                     .min_w_0()
-                    .gap(px(2.))
+                    .gap(u(2.))
                     .child(div().text_color(colors.ink).child(self.label))
                     .when_some(self.detail, |words, detail| {
                         words.child(
@@ -223,7 +224,7 @@ impl RenderOnce for SwitchLine {
                         )
                     }),
             )
-            .child(div().flex().items_center().min_h(px(21.)).child(track(
+            .child(div().flex().items_center().min_h(u(21.)).child(track(
                 div(),
                 self.checked,
                 self.look == Look::Hover,
@@ -234,7 +235,7 @@ impl RenderOnce for SwitchLine {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext, point};
+    use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext, point, px};
 
     use super::*;
     use crate::check_box::{CheckBox, CheckLine};
@@ -344,7 +345,7 @@ mod tests {
             let (booted, logged) = (cx.entity().downgrade(), cx.entity().downgrade());
 
             div()
-                .w(px(420.))
+                .w(u(420.))
                 .flex()
                 .flex_col()
                 .gap_4()

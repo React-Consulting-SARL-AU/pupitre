@@ -37,6 +37,9 @@ mod panel;
 mod popover;
 mod progress;
 mod radio_group;
+pub mod scale;
+#[cfg(test)]
+mod scale_lint_tests;
 mod scroll;
 mod section;
 mod select;

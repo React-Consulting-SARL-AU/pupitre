@@ -2,12 +2,13 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, prelude::FluentBuilder, px, relative, svg,
+    SharedString, Styled, Window, div, prelude::FluentBuilder, relative, svg,
 };
 
 use crate::button::ButtonVariant;
 use crate::icon::IconName;
 use crate::icon_button::IconButton;
+use crate::scale::u;
 use crate::theme::{ActiveTheme, Theme};
 use crate::tokens::{RADIUS_MD, RADIUS_SM};
 use crate::typography::TypeExt;
@@ -117,7 +118,7 @@ impl RenderOnce for Callout {
             if looks_like_command(&fix) {
                 div()
                     .mt_2()
-                    .rounded(px(RADIUS_SM))
+                    .rounded(u(RADIUS_SM))
                     .bg(colors.sunken)
                     .px_2()
                     .py_1()
@@ -141,19 +142,19 @@ impl RenderOnce for Callout {
             .gap_3()
             .when(!self.bare, |frame| {
                 frame
-                    .rounded(px(RADIUS_MD))
+                    .rounded(u(RADIUS_MD))
                     .border_1()
                     .border_color(colors.line)
                     .bg(colors.surface)
                     .shadow(theme.raised.clone())
-                    .px(px(14.))
+                    .px(u(14.))
                     .py_3()
             })
             .child(
                 svg()
                     .path(icon.path())
-                    .size(px(14.))
-                    .mt(px(2.))
+                    .size(u(14.))
+                    .mt(u(2.))
                     .flex_none()
                     .text_color(tint),
             )
@@ -206,7 +207,7 @@ const CALLOUT_BODY: &str = "callout-body";
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Render, TestAppContext};
+    use gpui::{Context, Render, TestAppContext, px};
 
     use super::*;
     use crate::testing::rooted;
@@ -223,7 +224,7 @@ mod tests {
 
     impl Render for Warnings {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().w(px(400.)).child(
+            div().w(u(400.)).child(
                 Callout::new(CalloutTone::Warn, "The install finished with two warnings")
                     .child(div().child("· php-gd was compiled without WebP"))
                     .child(div().child("· composer is pinned to 2.7")),

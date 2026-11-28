@@ -1,6 +1,7 @@
-use gpui::{App, ElementId, Hsla, IntoElement, RenderOnce, SharedString, Styled, Window, px, svg};
+use gpui::{App, ElementId, Hsla, IntoElement, RenderOnce, SharedString, Styled, Window, svg};
 
 use crate::icon::IconName;
+use crate::scale::u;
 use crate::status_dot::{StatusDot, StatusShape, Tone};
 
 /// What runs in a terminal: an AI agent by its maker's mark, or the plain shell.
@@ -59,7 +60,7 @@ impl RenderOnce for AgentIcon {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         svg()
             .path(self.kind.path())
-            .size(px(self.size))
+            .size(u(self.size))
             .flex_none()
             .text_color(self.color)
     }

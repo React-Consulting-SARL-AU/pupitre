@@ -1,10 +1,11 @@
 use gpui::{
     AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, Refineable,
-    RenderOnce, SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder, px,
+    RenderOnce, SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder,
 };
 
 use crate::clipped::Clipped;
 use crate::focus::child_id;
+use crate::scale::u;
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_MD;
 use crate::typography::TypeExt;
@@ -75,7 +76,7 @@ impl RenderOnce for Panel {
         let mut frame = div()
             .flex()
             .flex_col()
-            .rounded(px(RADIUS_MD))
+            .rounded(u(RADIUS_MD))
             .border_1()
             .border_color(line)
             .bg(theme.colors.surface)
@@ -83,9 +84,9 @@ impl RenderOnce for Panel {
 
         frame = match (self.list, self.inset) {
             (true, _) | (false, Inset::None) => frame.overflow_hidden(),
-            (false, Inset::Sm) => frame.px(px(16.)).py(px(14.)),
-            (false, Inset::Md) => frame.p(px(20.)),
-            (false, Inset::Lg) => frame.p(px(24.)),
+            (false, Inset::Sm) => frame.px(u(16.)).py(u(14.)),
+            (false, Inset::Md) => frame.p(u(20.)),
+            (false, Inset::Lg) => frame.p(u(24.)),
         };
 
         frame.style().refine(&self.style);
@@ -150,7 +151,7 @@ impl RenderOnce for ListRow {
             .items_center()
             .gap_3()
             .px_4()
-            .py(px(14.))
+            .py(u(14.))
             .min_w_0()
             .children(self.leading.map(|leading| div().flex_none().child(leading)))
             .child(
@@ -160,7 +161,7 @@ impl RenderOnce for ListRow {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(2.))
+                    .gap(u(2.))
                     .child(
                         div()
                             .flex()

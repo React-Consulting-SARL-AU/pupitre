@@ -7,6 +7,7 @@ use gpui::{
 };
 
 use crate::focus::child_id;
+use crate::scale::{on, u};
 use crate::tooltip::PointerBubble;
 
 /// A line of text that ends in an ellipsis when its room runs out, and then carries its whole
@@ -69,8 +70,12 @@ fn fit(
     match sizes {
         None if overflows_at(text, None, width, window) => Fit::Cut,
         None => Fit::Whole,
-        Some((large, _)) if !overflows_at(text, Some(px(large)), width, window) => Fit::Whole,
-        Some((_, small)) if !overflows_at(text, Some(px(small)), width, window) => Fit::Smaller,
+        Some((large, _)) if !overflows_at(text, Some(on(large, window)), width, window) => {
+            Fit::Whole
+        }
+        Some((_, small)) if !overflows_at(text, Some(on(small, window)), width, window) => {
+            Fit::Smaller
+        }
         Some(_) => Fit::Cut,
     }
 }
@@ -93,7 +98,7 @@ impl RenderOnce for Clipped {
             .min_w_0()
             .truncate()
             .when_some(sizes, |line, (large, small)| {
-                line.text_size(px(if was == Fit::Whole { large } else { small }))
+                line.text_size(u(if was == Fit::Whole { large } else { small }))
             })
             .child(self.text.clone())
             .child(
@@ -126,7 +131,7 @@ impl RenderOnce for Clipped {
 mod tests {
     use std::time::Duration;
 
-    use gpui::{Context, Modifiers, Render, TestAppContext, point};
+    use gpui::{Context, Modifiers, Render, TestAppContext, point, px};
 
     use super::*;
     use crate::testing::rooted;
@@ -142,7 +147,7 @@ mod tests {
                 .size_full()
                 .child(
                     div()
-                        .w(px(self.width))
+                        .w(u(self.width))
                         .child(Clipped::new("name", "a-rather-long-project-name-that-runs")),
                 )
                 .child(tooltip_layer(window, cx))
@@ -179,7 +184,7 @@ mod tests {
 
     impl Render for Tile {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().w(px(self.width)).child(
+            div().w(u(self.width)).child(
                 div()
                     .debug_selector(|| "figure".into())
                     .child(Clipped::new("memory", "6,0 Go / 16 Go").fit(20., 15.)),

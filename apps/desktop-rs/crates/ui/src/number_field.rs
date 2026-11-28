@@ -1,10 +1,11 @@
 use gpui::{
     App, ElementId, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, TextAlign, Window, div, prelude::FluentBuilder, px, svg,
+    SharedString, Styled, TextAlign, Window, div, prelude::FluentBuilder, svg,
 };
 use gpui_base::input::InputState;
 
 use crate::icon::IconName;
+use crate::scale::u;
 use crate::text_field::field_border;
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_MD;
@@ -70,7 +71,7 @@ impl RenderOnce for NumberField {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .w(px(36.))
+                    .w(u(36.))
                     .h_full()
                     .text_color(colors.ink_3)
                     .when(disabled, |button| button.opacity(0.4))
@@ -80,7 +81,7 @@ impl RenderOnce for NumberField {
                     .child(
                         svg()
                             .path(icon.path())
-                            .size(px(12.))
+                            .size(u(12.))
                             .text_color(colors.ink_3),
                     )
             }
@@ -91,9 +92,9 @@ impl RenderOnce for NumberField {
         div()
             .flex()
             .w_full()
-            .h(px(36.))
+            .h(u(36.))
             .overflow_hidden()
-            .rounded(px(RADIUS_MD))
+            .rounded(u(RADIUS_MD))
             .border_1()
             .border_color(border)
             .bg(colors.sunken)
@@ -126,7 +127,9 @@ impl RenderOnce for NumberField {
 mod tests {
     use std::time::Duration;
 
-    use gpui::{AppContext, Context, Modifiers, Render, TestAppContext, VisualTestContext, point};
+    use gpui::{
+        AppContext, Context, Modifiers, Render, TestAppContext, VisualTestContext, point, px,
+    };
 
     use super::*;
 
@@ -140,7 +143,7 @@ mod tests {
                 .size_full()
                 .child(
                     div()
-                        .w(px(200.))
+                        .w(u(200.))
                         .child(NumberField::new(&self.port, "Lower", "Raise")),
                 )
                 .child(crate::tooltip::tooltip_layer(window, cx))

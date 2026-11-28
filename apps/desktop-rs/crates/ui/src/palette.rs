@@ -4,7 +4,7 @@ use std::rc::Rc;
 use gpui::{
     App, CursorStyle, ElementId, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
     RenderOnce, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
-    UniformListScrollHandle, Window, div, prelude::FluentBuilder, px, svg,
+    UniformListScrollHandle, Window, div, prelude::FluentBuilder, svg,
 };
 use gpui_base::input::{Enter, Escape, InputState, MoveDown, MoveUp};
 
@@ -14,6 +14,7 @@ use crate::focus::child_id;
 use crate::icon::IconName;
 use crate::kbd::Kbd;
 use crate::popover::floating_card;
+use crate::scale::u;
 use crate::text_field::editor_style;
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_SM;
@@ -217,9 +218,9 @@ impl RenderOnce for CommandPalette {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .h(px(ROW))
+                            .h(u(ROW))
                             .px_3()
-                            .rounded(px(RADIUS_SM))
+                            .rounded(u(RADIUS_SM))
                             .text_control()
                             .text_color(colors.ink_2)
                             .cursor(CursorStyle::PointingHand)
@@ -236,7 +237,7 @@ impl RenderOnce for CommandPalette {
                                 row.child(
                                     svg()
                                         .path(icon.path())
-                                        .size(px(14.))
+                                        .size(u(14.))
                                         .flex_none()
                                         .text_color(colors.ink_3),
                                 )
@@ -263,7 +264,7 @@ impl RenderOnce for CommandPalette {
             .debug_selector(|| PALETTE.into())
             .track_focus(&modal.surface)
             .occlude()
-            .w(px(WIDTH))
+            .w(u(WIDTH))
             .flex()
             .flex_col()
             .font_ui()
@@ -291,7 +292,7 @@ impl RenderOnce for CommandPalette {
                     .child(
                         svg()
                             .path(IconName::ChevronRight.path())
-                            .size(px(14.))
+                            .size(u(14.))
                             .text_color(colors.ink_3),
                     )
                     .child(div().flex_1().child(gpui_base::Input::new(&self.query))),
@@ -300,7 +301,7 @@ impl RenderOnce for CommandPalette {
                 surface.child(
                     div()
                         .p_1()
-                        .h(px(ROW * count.min(VISIBLE_ROWS) as f32 + 8.))
+                        .h(u(ROW * count.min(VISIBLE_ROWS) as f32 + 8.))
                         .child(rows),
                 )
             });
@@ -317,7 +318,7 @@ impl RenderOnce for CommandPalette {
                 }
             })
             .items_start()
-            .pt(px(96.))
+            .pt(u(96.))
             .backdrop(backdrop(cx))
             .popup(surface)
             .into_any_element()

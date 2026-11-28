@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use gpui::{
     App, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, Overflow, ParentElement,
-    RenderOnce, SharedString, StyleRefinement, Styled, Window, div, px, rems, transparent_black,
+    RenderOnce, SharedString, StyleRefinement, Styled, Window, div, rems, transparent_black,
 };
 use gpui_base::{TextView, TextViewStyle};
 
+use crate::scale::u;
 use crate::theme::{ActiveTheme, Appearance, Theme};
 use crate::tokens::{
     FONT_CONTROL_SIZE, FONT_HEADING_SIZE, FONT_SMALL_SIZE, FONT_TITLE_SIZE, FONT_UI_SIZE,
@@ -47,26 +48,26 @@ fn style(theme: &Theme) -> TextViewStyle {
             };
 
             StyleRefinement::default()
-                .text_size(px(size))
+                .text_size(u(size))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(colors.ink)
         })
         .with_code_block(
             StyleRefinement::default()
-                .rounded(px(RADIUS_MD))
+                .rounded(u(RADIUS_MD))
                 .bg(colors.sunken)
                 .p_3()
                 .font_data()
-                .text_size(px(FONT_SMALL_SIZE))
+                .text_size(u(FONT_SMALL_SIZE))
                 .text_color(colors.ink),
         )
         .with_inline_code_style(
             StyleRefinement::default()
-                .rounded(px(RADIUS_SM))
+                .rounded(u(RADIUS_SM))
                 .bg(colors.raised)
                 .px_1()
                 .font_data()
-                .text_size(px(FONT_SMALL_SIZE))
+                .text_size(u(FONT_SMALL_SIZE))
                 .text_color(colors.ink),
         )
         .with_blockquote_style(
@@ -145,7 +146,7 @@ pub(crate) const MARKDOWN: &str = "markdown";
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Render, TestAppContext};
+    use gpui::{Context, Render, TestAppContext, px};
 
     use super::*;
     use crate::testing::rooted;
@@ -154,7 +155,7 @@ mod tests {
 
     impl Render for Host {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().w(px(480.)).child(Markdown::new(
+            div().w(u(480.)).child(Markdown::new(
                 "readme",
                 "# Pupitre\n\nA **server** you own.\n\n- one\n- two\n\n```sh\npupitred status\n```\n\n<b>raw</b>",
             ))

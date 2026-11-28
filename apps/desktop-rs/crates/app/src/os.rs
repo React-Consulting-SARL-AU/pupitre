@@ -8,12 +8,15 @@ use std::time::{Duration, Instant};
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{App, AppContext, Application, Context, Entity, Global};
-use integration::{AppUpdater, Boot, BootContext, Session, SystemBootEffects, app_updater, boot};
+use integration::{
+    AppUpdater, Boot, BootContext, PENDING_UPDATE_FILE, Session, SystemBootEffects, app_updater,
+    boot,
+};
 use system::{
     AccountQuery, AppIdentity, BackgroundNeeds, DeepLink, Directory, MenuCommand, MenuTitle,
     MenuWords, Platform, SystemRole, install_hooks, install_menus, menu_template, parse_deep_link,
 };
-use updater::{BuildConfig, Installed, Reopen, UpdateState};
+use updater::{BuildConfig, Installed, LaunchGuard, Reopen, UpdateState};
 
 use crate::runtime::Runtime;
 use crate::runtime::help::{HelpPage, open_help};
@@ -486,7 +489,45 @@ fn open_settings(section: SettingsSection, cx: &mut App) {
     }
 }
 
-/// In `run`: the menus, the queue of arrivals, the update timer; `window_shown` once the window is up.
+/// How long a windowless start of a new version must hold before it counts as working.
+const SETTLE: Duration = Duration::from_secs(30);
+
+fn confirmed(done: std::io::Result<()>) {
+    match done {
+        Ok(()) => log::info!("update: the new version is confirmed"),
+        Err(error) => log::error!("update: the new version was not confirmed: {error}"),
+    }
+}
+
+/// A new version keeps its place only on evidence: a window on screen, or, started in the background, the
+/// runtime still holding the agents or a kept forward after `SETTLE`. A crash before that leaves it unconfirmed,
+/// and the next start rolls back.
+pub(crate) fn confirm_when_proven(
+    confirm: impl FnOnce() -> std::io::Result<()> + 'static,
+    cx: &mut App,
+) {
+    if !cx.windows().is_empty() {
+        confirmed(confirm());
+        return;
+    }
+
+    log::info!("update: a background start of a new version, confirmed once it has held");
+
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(SETTLE).await;
+
+        if cx.update(|cx| crate::background::needs(cx).any()) {
+            confirmed(confirm());
+        } else {
+            log::warn!(
+                "update: the background start holds nothing, the new version stays on trial"
+            );
+        }
+    })
+    .detach();
+}
+
+/// In `run`: the menus, the queue of arrivals, the update timer; a new version confirmed once proven.
 pub fn start(started: Started, arrivals: Arrivals, reopen: fn(&mut App), cx: &mut App) {
     let Started {
         mut session,
@@ -521,8 +562,10 @@ pub fn start(started: Started, arrivals: Arrivals, reopen: fn(&mut App), cx: &mu
     let sender = arrivals.sender.clone();
     let link = session.link.take();
 
-    if let Err(error) = session.window_shown() {
-        log::error!("the new version was not confirmed: {error}");
+    if session.on_trial() {
+        let guard = LaunchGuard::new(folder.join(PENDING_UPDATE_FILE));
+
+        confirm_when_proven(move || guard.confirm(), cx);
     }
 
     let session: Arc<Session> = Arc::from(session);
@@ -578,8 +621,72 @@ pub fn start(started: Started, arrivals: Arrivals, reopen: fn(&mut App), cx: &mu
 mod tests {
     use data::forwards::{ForwardMemory, KeptForward};
     use data::preferences::PreferencesStore;
+    use gpui::TestAppContext;
+    use updater::StartVerdict;
 
     use super::*;
+    use crate::background::AgentsListening;
+    use crate::i18n::Locale;
+    use crate::testing;
+
+    /// A guard armed as the installer leaves it, then started once: the new version is on trial.
+    fn on_trial(folder: &Path) -> LaunchGuard {
+        let guard = LaunchGuard::new(folder.join(PENDING_UPDATE_FILE));
+
+        guard
+            .arm("9.9.9", &folder.join("previous.app"))
+            .unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(guard.on_start("9.9.9").ok(), Some(StartVerdict::Trial));
+        guard
+    }
+
+    #[gpui::test]
+    fn a_background_start_confirms_the_new_version_once_it_has_held(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let guard = on_trial(folder.path());
+
+        cx.update(|cx| {
+            testing::app(Locale::En, cx);
+            cx.set_global(AgentsListening(true));
+            confirm_when_proven(move || guard.confirm(), cx);
+        });
+        testing::settle(&cx.executor());
+
+        let next = LaunchGuard::new(folder.path().join(PENDING_UPDATE_FILE));
+
+        assert!(
+            folder.path().join(PENDING_UPDATE_FILE).exists(),
+            "nothing is confirmed before the settle time"
+        );
+
+        cx.executor().advance_clock(SETTLE);
+        testing::settle(&cx.executor());
+
+        assert_eq!(next.on_start("9.9.9").ok(), Some(StartVerdict::Normal));
+    }
+
+    #[gpui::test]
+    fn a_crash_before_the_settle_time_leaves_the_update_to_roll_back(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let guard = on_trial(folder.path());
+
+        cx.update(|cx| {
+            testing::app(Locale::En, cx);
+            cx.set_global(AgentsListening(true));
+            confirm_when_proven(move || guard.confirm(), cx);
+        });
+        cx.executor().advance_clock(SETTLE / 2);
+        testing::settle(&cx.executor());
+
+        let next = LaunchGuard::new(folder.path().join(PENDING_UPDATE_FILE));
+
+        assert_eq!(
+            next.on_start("9.9.9").ok(),
+            Some(StartVerdict::RollBack {
+                previous: folder.path().join("previous.app")
+            })
+        );
+    }
 
     #[test]
     fn a_login_start_holds_what_the_files_say_the_agents_switch_and_the_kept_forwards() {

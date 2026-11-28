@@ -13,6 +13,7 @@ use crate::icon::IconName;
 use crate::icon_button::IconButton;
 use crate::label::Label;
 use crate::popover::{Popover, floating_card};
+use crate::scale::{on, u};
 use crate::scroll::scrollbar;
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_SM;
@@ -242,7 +243,7 @@ fn menu_state(
 
 /// A menu never runs past the window: taller than it, its lines scroll inside the card.
 fn room(window: &Window) -> Pixels {
-    window.viewport_size().height - px(2. * WINDOW_MARGIN)
+    window.viewport_size().height - on(2. * WINDOW_MARGIN, window)
 }
 
 const WINDOW_MARGIN: f32 = 8.;
@@ -281,6 +282,7 @@ impl RenderOnce for Menu {
             highlight,
             scroll,
             max_height,
+            rem: window.rem_size(),
             pick: self.on_pick,
             focus: focus.clone(),
         };
@@ -304,6 +306,8 @@ struct Lines {
     highlight: Entity<Highlight>,
     scroll: ScrollHandle,
     max_height: Pixels,
+    /// The window's rem at its zoom, for the heights measured against `max_height`.
+    rem: Pixels,
     pick: Option<Pick>,
     focus: FocusHandle,
 }
@@ -318,6 +322,7 @@ impl Lines {
             highlight,
             scroll,
             max_height,
+            rem,
             pick,
             focus,
         } = self;
@@ -342,9 +347,9 @@ impl Lines {
                 .flex()
                 .items_center()
                 .gap_2()
-                .rounded(px(RADIUS_SM))
+                .rounded(u(RADIUS_SM))
                 .px_2()
-                .py(px(6.))
+                .py(u(6.))
                 .text_control()
                 .text_color(colors.ink_2)
                 .when(item.current, |line| {
@@ -377,7 +382,7 @@ impl Lines {
                     line.child(
                         svg()
                             .path(icon.path())
-                            .size(px(13.))
+                            .size(u(13.))
                             .flex_none()
                             .text_color(colors.ink_3),
                     )
@@ -403,9 +408,9 @@ impl Lines {
         });
 
         let heading =
-            heading.map(|heading| div().px_2().pt(px(6.)).pb_1().child(Label::new(heading)));
+            heading.map(|heading| div().px_2().pt(u(6.)).pb_1().child(Label::new(heading)));
         let heading_room = if heading.is_some() {
-            px(HEADING_ROOM)
+            u(HEADING_ROOM).to_pixels(rem)
         } else {
             px(0.)
         };
@@ -414,7 +419,7 @@ impl Lines {
             .debug_selector(|| MENU.into())
             .track_focus(&focus)
             .on_key_down(move |event, window, cx| steering.on_key(event, window, cx))
-            .min_w(px(176.))
+            .min_w(u(176.))
             .max_h(max_height)
             .flex()
             .flex_col()
@@ -428,7 +433,7 @@ impl Lines {
                     .child(
                         div()
                             .id(child_id(&id, "lines"))
-                            .max_h(max_height - px(8.) - heading_room)
+                            .max_h(max_height - u(8.).to_pixels(rem) - heading_room)
                             .overflow_y_scroll()
                             .track_scroll(&scroll)
                             .children(lines),
@@ -519,6 +524,8 @@ impl RenderOnce for ContextMenu {
             .clone();
         let (highlight, scroll) = menu_state(&self.id, window, cx);
         let max_height = room(window);
+        let rem = window.rem_size();
+        let margin = on(WINDOW_MARGIN, window);
         let pointed =
             window.use_keyed_state(child_id(&self.id, "pointed"), cx, |_, _| Pointed::default());
         let at = pointed.read(cx).at;
@@ -537,6 +544,7 @@ impl RenderOnce for ContextMenu {
                 highlight,
                 scroll,
                 max_height,
+                rem,
                 pick: self.on_pick,
                 focus,
             }
@@ -545,7 +553,7 @@ impl RenderOnce for ContextMenu {
             deferred(
                 anchored()
                     .position(at)
-                    .snap_to_window_with_margin(px(WINDOW_MARGIN))
+                    .snap_to_window_with_margin(margin)
                     .child(
                         floating_card(&theme)
                             .id(child_id(&self.id, "card"))
@@ -699,7 +707,7 @@ mod tests {
             let host = cx.entity().downgrade();
 
             div().size_full().child(
-                ContextMenu::new("row-menu", div().size(px(300.)).child("api"))
+                ContextMenu::new("row-menu", div().size(u(300.)).child("api"))
                     .when(self.option_only, |menu| {
                         menu.opens_when(|event, _| event.modifiers.alt)
                     })

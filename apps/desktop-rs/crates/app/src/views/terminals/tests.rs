@@ -18,6 +18,7 @@ use crate::i18n::Locale;
 use crate::memory::recall;
 use crate::stores::navigation::{Navigation, View};
 use crate::testing;
+use crate::views::settings::{SettingsStore, TerminalChoices};
 
 #[gpui::test]
 fn answers_the_tab_shortcuts_within_the_group(cx: &mut TestAppContext) {
@@ -68,6 +69,41 @@ fn answers_the_tab_shortcuts_within_the_group(cx: &mut TestAppContext) {
     });
 
     assert_eq!(titles, ["Terminal", "logs"]);
+}
+
+#[gpui::test]
+fn the_terminal_settings_reach_every_live_session_at_once(cx: &mut TestAppContext) {
+    demo(cx);
+
+    let store = cx.update(Terminals::get);
+    let id = store.update(cx, |store, cx| store.open(None, TabKind::Shell, None, cx));
+
+    settle(cx);
+
+    let choices = cx.update(SettingsStore::get);
+
+    choices.update(cx, |choices, cx| {
+        let terminal = choices.terminal();
+
+        choices.set_terminal(
+            TerminalChoices {
+                scrollback: 100_000,
+                font_size: 16,
+                ..terminal
+            },
+            cx,
+        );
+    });
+
+    let settings = cx.update(|cx| {
+        store
+            .read(cx)
+            .tab(&id)
+            .map(|tab| tab.read(cx).view().read(cx).settings())
+    });
+
+    assert_eq!(settings.map(|settings| settings.scrollback), Some(100_000));
+    assert_eq!(settings.map(|settings| settings.font_size), Some(16.));
 }
 
 /// The fake tmux answers from its own threads, as ssh would.

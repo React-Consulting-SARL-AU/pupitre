@@ -16,6 +16,7 @@ use crate::clipped::Clipped;
 use crate::focus::{Look, child_id, ring};
 use crate::icon::IconName;
 use crate::icon_button::IconButton;
+use crate::scale::{on, u};
 use crate::theme::ActiveTheme;
 use crate::tokens::{RADIUS_SM, SPACE_SECTION};
 use crate::tooltip::PointerBubble;
@@ -117,11 +118,11 @@ enum Way {
 }
 
 /// Where a press of an arrow takes the row: the first tab hidden on that side lands fully in view, clear of the arrow.
-fn paged(scroll: &ScrollHandle, way: Way) -> Pixels {
+fn paged(scroll: &ScrollHandle, way: Way, fade: Pixels) -> Pixels {
     let offset = scroll.offset().x;
     let viewport = scroll.bounds();
-    let edge_left = viewport.left() + px(FADE);
-    let edge_right = viewport.right() - px(FADE);
+    let edge_left = viewport.left() + fade;
+    let edge_right = viewport.right() - fade;
     let tabs = (0..).map_while(|index| scroll.bounds_for_item(index));
     let target = match way {
         Way::On => tabs
@@ -149,8 +150,10 @@ fn eased(progress: f32) -> f32 {
 impl Strip {
     /// Glides a page that way, then keeps paging while the arrow stays pressed.
     fn page(self: &Rc<Self>, way: Way, view: EntityId, window: &mut Window, cx: &mut App) {
+        let fade = on(FADE, window);
+
         if cx.reduce_motion() {
-            let target = paged(&self.scroll, way);
+            let target = paged(&self.scroll, way, fade);
 
             self.scroll
                 .set_offset(point(target, self.scroll.offset().y));
@@ -164,7 +167,7 @@ impl Strip {
 
             loop {
                 let from = strip.scroll.offset().x;
-                let to = paged(&strip.scroll, way);
+                let to = paged(&strip.scroll, way, fade);
 
                 for step in 1..=GLIDE_STEPS {
                     cx.background_executor().timer(GLIDE_STEP).await;
@@ -247,7 +250,7 @@ fn fade(color: Hsla, at_left: bool) -> gpui::Div {
         .absolute()
         .top_0()
         .bottom(px(1.))
-        .w(px(FADE))
+        .w(u(FADE))
         .when(at_left, |fade| fade.left_0().justify_start())
         .when(!at_left, |fade| fade.right_0().justify_end())
         .flex()
@@ -338,9 +341,9 @@ impl RenderOnce for TabBar {
                 .flex_col()
                 .flex_none()
                 .w(relative(VERTICAL_SHARE))
-                .min_w(px(VERTICAL_MIN))
-                .max_w(px(VERTICAL_WIDTH))
-                .gap(px(2.))
+                .min_w(u(VERTICAL_MIN))
+                .max_w(u(VERTICAL_WIDTH))
+                .gap(u(2.))
                 .children(self.tabs)
                 .into_any_element();
         }
@@ -389,7 +392,7 @@ impl RenderOnce for TabBar {
         // so a pane that does not clamp its children still leaves the strip to scroll.
         div()
             .relative()
-            .w(px(0.))
+            .w(u(0.))
             .min_w_full()
             .child(
                 div()
@@ -405,7 +408,7 @@ impl RenderOnce for TabBar {
                     .aria_label(self.label)
                     .debug_selector(|| TAB_STRIP.into())
                     .flex()
-                    .gap(px(2.))
+                    .gap(u(2.))
                     .overflow_x_scroll()
                     .track_scroll(&strip.scroll)
                     .children(tabs),
@@ -529,7 +532,7 @@ impl RenderOnce for Tab {
         let icon = self.icon.map(|icon| {
             svg()
                 .path(icon.path())
-                .size(px(13.))
+                .size(u(13.))
                 .flex_none()
                 .text_color(ink)
                 .when(live, |icon| {
@@ -542,7 +545,7 @@ impl RenderOnce for Tab {
                 .flex_none()
                 .rounded_full()
                 .bg(colors.sunken)
-                .px(px(6.))
+                .px(u(6.))
                 .font_data()
                 .text_caption()
                 .text_color(colors.ink_3)
@@ -565,7 +568,7 @@ impl RenderOnce for Tab {
                 if self.vertical {
                     tab.w_full()
                         .py_2()
-                        .rounded(px(RADIUS_SM))
+                        .rounded(u(RADIUS_SM))
                         .when(self.selected || self.look == Look::Hover, |tab| {
                             tab.bg(colors.raised)
                         })
@@ -574,7 +577,7 @@ impl RenderOnce for Tab {
                         })
                 } else {
                     tab.flex_none()
-                        .py(px(10.))
+                        .py(u(10.))
                         .border_b_2()
                         .border_color(if self.selected {
                             colors.ink
@@ -649,7 +652,7 @@ impl RenderOnce for TabbedPane {
         div()
             .flex()
             .items_start()
-            .gap(px(PANE_GAP))
+            .gap(u(PANE_GAP))
             .w_full()
             .child(self.tabs)
             .child(
@@ -659,8 +662,8 @@ impl RenderOnce for TabbedPane {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .max_w(px(PANE_WIDTH))
-                    .gap(px(SPACE_SECTION))
+                    .max_w(u(PANE_WIDTH))
+                    .gap(u(SPACE_SECTION))
                     .children(self.pane),
             )
     }
@@ -711,7 +714,7 @@ mod tests {
 
             let bar = if self.vertical { bar.vertical() } else { bar };
 
-            div().w(px(480.)).child(bar)
+            div().w(u(480.)).child(bar)
         }
     }
 
@@ -800,7 +803,7 @@ mod tests {
                         Tab::new("terminals", "Terminals")
                             .selected(true)
                             .hint("⌘⌥1")
-                            .trailing(div().debug_selector(|| AGENTS.into()).size(px(8.))),
+                            .trailing(div().debug_selector(|| AGENTS.into()).size(u(8.))),
                     ),
                 )
                 .child(crate::tooltip::tooltip_layer(window, cx))
@@ -864,7 +867,7 @@ mod tests {
             div()
                 .flex()
                 .size_full()
-                .child(div().flex_none().w(px(240.)))
+                .child(div().flex_none().w(u(240.)))
                 .child(
                     // A page that scrolls down under the band, the hardest place for a sideways row to hear a wheel.
                     div()
@@ -874,8 +877,8 @@ mod tests {
                         .flex_col()
                         .flex_1()
                         .overflow_y_scroll()
-                        .child(div().flex_none().pt(px(20.)).child(div().px_8().child(bar)))
-                        .child(div().flex_none().h(px(2000.))),
+                        .child(div().flex_none().pt(u(20.)).child(div().px_8().child(bar)))
+                        .child(div().flex_none().h(u(2000.))),
                 )
         }
     }

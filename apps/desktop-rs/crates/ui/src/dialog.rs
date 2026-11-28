@@ -4,11 +4,12 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Div, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement,
     ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, relative,
+    prelude::FluentBuilder, relative,
 };
 
 use crate::button::{Button, ButtonVariant};
 use crate::focus::child_id;
+use crate::scale::{on, u};
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_LG;
 use crate::typography::TypeExt;
@@ -125,9 +126,9 @@ fn surface(card: Surface, window: &Window, cx: &App) -> AnyElement {
         .flex()
         .flex_col()
         .gap_5()
-        .w(px(width.pixels()).min(room.width - px(32.)))
-        .max_h(room.height - px(64.))
-        .rounded(px(RADIUS_LG))
+        .w(on(width.pixels(), window).min(room.width - on(32., window)))
+        .max_h(room.height - on(64., window))
+        .rounded(u(RADIUS_LG))
         .border_1()
         .border_color(colors.line)
         .bg(colors.surface)
@@ -532,7 +533,7 @@ pub(crate) const DIALOG: &str = "dialog";
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext, point};
+    use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext, point, px};
 
     use super::*;
     use crate::testing::{press, rooted};

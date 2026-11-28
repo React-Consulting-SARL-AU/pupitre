@@ -1,8 +1,9 @@
 use gpui::{
     AnyElement, App, IntoElement, ParentElement, RenderOnce, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 
+use crate::scale::u;
 use crate::status_dot::Tone;
 use crate::theme::ActiveTheme;
 use crate::typography::TypeExt;
@@ -80,7 +81,7 @@ impl RenderOnce for ActionBar {
                 div()
                     .w_full()
                     .px_8()
-                    .when(self.column, |row| row.max_w(px(STEP_COLUMN)).mx_auto())
+                    .when(self.column, |row| row.max_w(u(STEP_COLUMN)).mx_auto())
                     .flex()
                     .flex_wrap()
                     .items_center()

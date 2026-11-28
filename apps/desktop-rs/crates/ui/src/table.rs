@@ -4,12 +4,13 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, ClickEvent, CursorStyle, Div, ElementId, InteractiveElement, IntoElement,
     ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Transformation,
-    Window, div, prelude::FluentBuilder, px, radians, svg,
+    Window, div, prelude::FluentBuilder, radians, svg,
 };
 
 use crate::focus::{child_id, ring};
 use crate::icon::IconName;
 use crate::label::Label;
+use crate::scale::u;
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_MD;
 use crate::typography::TypeExt;
@@ -97,7 +98,7 @@ fn cell(column: &Column) -> Div {
         .min_w_0()
         .px_3()
         .map(|cell| match column.width {
-            Width::Fixed(width) => cell.w(px(width)).flex_none(),
+            Width::Fixed(width) => cell.w(u(width)).flex_none(),
             Width::Fill => cell.flex_1(),
         })
         .when(column.end, |cell| cell.justify_end())
@@ -194,10 +195,10 @@ impl RenderOnce for Table {
                                 .flex()
                                 .items_center()
                                 .gap_1()
-                                .mx(px(-6.))
-                                .px(px(6.))
+                                .mx(u(-6.))
+                                .px(u(6.))
                                 .py_1()
-                                .rounded(px(4.))
+                                .rounded(u(4.))
                                 .cursor(CursorStyle::PointingHand)
                                 .hover(|style| style.bg(colors.raised))
                                 .focus_visible(|style| style.shadow(ring(&theme)))
@@ -208,7 +209,7 @@ impl RenderOnce for Table {
                                 .child(
                                     svg()
                                         .path(IconName::ChevronDown.path())
-                                        .size(px(12.))
+                                        .size(u(12.))
                                         .text_color(if order.is_some() {
                                             colors.ink
                                         } else {
@@ -250,7 +251,7 @@ impl RenderOnce for Table {
                             .flex()
                             .items_center()
                             .w_full()
-                            .h(px(ROW))
+                            .h(u(ROW))
                             .border_b_1()
                             .border_color(colors.line)
                             .text_control()
@@ -279,7 +280,7 @@ impl RenderOnce for Table {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .rounded(px(RADIUS_MD))
+            .rounded(u(RADIUS_MD))
             .border_1()
             .border_color(colors.line)
             .bg(colors.surface)
@@ -287,13 +288,13 @@ impl RenderOnce for Table {
                 div()
                     .flex()
                     .items_center()
-                    .h(px(36.))
+                    .h(u(36.))
                     .border_b_1()
                     .border_color(colors.line)
                     .bg(colors.sunken)
                     .children(headings),
             )
-            .child(div().h(px(self.height)).child(rows))
+            .child(div().h(u(self.height)).child(rows))
     }
 }
 
@@ -302,7 +303,7 @@ pub(crate) const HEADING: &str = "table-heading";
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext, point};
+    use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext, point, px};
 
     use super::*;
     use crate::testing::{press, rooted};

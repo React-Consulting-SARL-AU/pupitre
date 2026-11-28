@@ -7,6 +7,7 @@ pub mod commands;
 pub mod completion;
 pub mod control;
 pub mod fake;
+pub mod flow;
 pub mod folded;
 pub mod keys;
 pub mod links;

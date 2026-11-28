@@ -2,7 +2,7 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use agent_client::{Launcher, Purpose, Refusal, Spawned, SshLauncher, SshTarget};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
@@ -150,7 +150,7 @@ impl TerminalSession {
                 pump(stdout, |chunk| {
                     timing::mark(Step::Read, &label, chunk.len());
 
-                    let received = locked(&attach).receive(chunk);
+                    let received = locked(&attach).receive_at(chunk, Instant::now());
 
                     for event in received {
                         clean |= sent(&events, event);

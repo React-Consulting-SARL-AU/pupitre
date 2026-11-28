@@ -349,9 +349,7 @@ fn a_flood_is_paused_resynced_and_ends_as_tmux_shows_it() {
         }
     }
 
-    link.settle(Duration::from_millis(800));
-
-    while let Ok((_, chunk)) = link.arrivals.try_recv() {
+    while let Ok((_, chunk)) = link.arrivals.recv_timeout(Duration::from_millis(800)) {
         screen.feed(&chunk);
     }
 
@@ -384,8 +382,14 @@ fn a_flood_is_paused_resynced_and_ends_as_tmux_shows_it() {
     );
 
     if ours_trimmed != theirs_trimmed {
-        println!("grid ours:   {:?}", &ours_trimmed[..ours_trimmed.len().min(8)]);
-        println!("grid theirs: {:?}", &theirs_trimmed[..theirs_trimmed.len().min(8)]);
+        println!(
+            "grid ours:   {:?}",
+            &ours_trimmed[..ours_trimmed.len().min(8)]
+        );
+        println!(
+            "grid theirs: {:?}",
+            &theirs_trimmed[..theirs_trimmed.len().min(8)]
+        );
     }
 
     assert!(ours.iter().any(|line| line == "30"), "{ours:?}");

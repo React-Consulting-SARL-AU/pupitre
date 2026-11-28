@@ -1,4 +1,6 @@
-use gpui::{App, Hsla, IntoElement, Pixels, RenderOnce, Styled, Window, px, svg};
+use gpui::{App, Hsla, IntoElement, RenderOnce, Styled, Window, svg};
+
+use crate::scale::u;
 
 /// Every Lucide glyph the Electron app imports, under the same name, so a screen ports without a lookup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -385,7 +387,7 @@ impl IconName {
 #[derive(IntoElement)]
 pub struct Icon {
     name: IconName,
-    size: Pixels,
+    size: f32,
     color: Hsla,
 }
 
@@ -393,13 +395,13 @@ impl Icon {
     pub fn new(name: IconName, color: Hsla) -> Self {
         Self {
             name,
-            size: px(13.),
+            size: 13.,
             color,
         }
     }
 
     pub fn size(mut self, size: f32) -> Self {
-        self.size = px(size);
+        self.size = size;
         self
     }
 }
@@ -408,7 +410,7 @@ impl RenderOnce for Icon {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         svg()
             .path(self.name.path())
-            .size(self.size)
+            .size(u(self.size))
             .flex_none()
             .text_color(self.color)
     }

@@ -1,5 +1,6 @@
-use gpui::{App, IntoElement, ParentElement, RenderOnce, Styled, Window, div, px, svg};
+use gpui::{App, IntoElement, ParentElement, RenderOnce, Styled, Window, div, svg};
 
+use crate::scale::u;
 use crate::theme::ActiveTheme;
 
 /// The `>_` square: black on white in light, white on black in dark, as `packages/design` draws it.
@@ -17,7 +18,7 @@ impl Logo {
 impl RenderOnce for Logo {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = cx.theme().colors;
-        let size = px(self.size);
+        let size = u(self.size);
 
         div()
             .relative()

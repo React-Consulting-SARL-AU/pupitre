@@ -6,12 +6,13 @@ use std::time::Duration;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, AppContext, Bounds, Context, ElementId, Entity,
     FocusHandle, Global, InteractiveElement, IntoElement, ParentElement, Pixels, Render,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Window, WindowId, canvas, div, px,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, Window, WindowId, canvas, div,
     relative,
 };
 use gpui_base::{Placement, TooltipDefaults, TooltipOverlay, TooltipRequest, TooltipTransition};
 
 use crate::focus::child_id;
+use crate::scale::{on, u};
 use crate::theme::ActiveTheme;
 use crate::tokens::{MOTION_FAST, RADIUS_SM};
 use crate::typography::TypeExt;
@@ -71,7 +72,7 @@ impl Layer {
             cx.new(|_| Words(words)).into()
         })
         .with_placement(Placement::Bottom)
-        .with_offset(px(SIDE_OFFSET));
+        .with_offset(on(SIDE_OFFSET, window));
 
         self.owner.replace(Some(Owner {
             trigger: Rc::downgrade(trigger),
@@ -197,8 +198,8 @@ fn bubble(
 
     div()
         .debug_selector(|| BUBBLE.into())
-        .max_w(px(320.))
-        .rounded(px(RADIUS_SM))
+        .max_w(u(320.))
+        .rounded(u(RADIUS_SM))
         .border_1()
         .border_color(theme.colors.line)
         .bg(theme.colors.surface)
@@ -400,7 +401,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point};
+    use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 
     use super::*;
 
@@ -414,7 +415,7 @@ mod tests {
     impl Render for Host {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let id = ElementId::from("trigger");
-            let button = div().size(px(40.)).track_focus(&self.button);
+            let button = div().size(u(40.)).track_focus(&self.button);
             let trigger = self.mounted.then(|| {
                 with_tooltip(
                     div().id(id.clone()).child(button),

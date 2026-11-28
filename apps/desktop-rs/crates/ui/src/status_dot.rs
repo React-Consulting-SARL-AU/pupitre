@@ -2,10 +2,11 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, App, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
+    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div, svg,
 };
 
 use crate::focus::child_id;
+use crate::scale::u;
 use crate::theme::{ActiveTheme, Theme};
 use crate::tokens::MOTION_BREATHE;
 use crate::tooltip::with_pointer_tooltip;
@@ -100,7 +101,7 @@ impl RenderOnce for StatusDot {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let dot = svg()
             .path(self.shape.path())
-            .size(px(self.size))
+            .size(u(self.size))
             .flex_none()
             .text_color(self.tone.color(cx.theme()));
 

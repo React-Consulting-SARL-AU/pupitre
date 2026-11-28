@@ -11,7 +11,7 @@ use crate::fleet::{Fleet, Grant, Organization, Origin, Server};
 use crate::i18n::Menu;
 
 pub const SERVERS_FILE: &str = "servers.json";
-const DEFAULT_BUNDLE_ID: &str = "dev.pupitre.app";
+const DEFAULT_BUNDLE_ID: &str = system::INSTALLED_BUNDLE_ID;
 
 /// A bundle id ending so (`dev.pupitre.app.trial`) names a trial run beside the installed app.
 const TRIAL_SUFFIX: &str = ".trial";

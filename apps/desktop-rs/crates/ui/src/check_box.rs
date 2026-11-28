@@ -2,12 +2,13 @@ use std::rc::Rc;
 
 use gpui::{
     App, ClickEvent, CursorStyle, ElementId, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder, px, relative, svg,
+    RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder, relative, svg,
 };
 use gpui_base::CheckboxState;
 
 use crate::focus::{Look, ring};
 use crate::icon::IconName;
+use crate::scale::u;
 use crate::theme::{ActiveTheme, Theme};
 use crate::tokens::{RADIUS_SM, RADIUS_XS};
 use crate::typography::TypeExt;
@@ -43,8 +44,8 @@ fn square<E: Styled + ParentElement + IntoElement>(
         .flex_none()
         .items_center()
         .justify_center()
-        .size(px(16.))
-        .rounded(px(RADIUS_XS))
+        .size(u(16.))
+        .rounded(u(RADIUS_XS))
         .border_1()
         .border_color(if hover && !checked {
             colors.ink_3
@@ -54,7 +55,7 @@ fn square<E: Styled + ParentElement + IntoElement>(
         .bg(fill)
         .when(disabled && !checked, |square| square.opacity(0.6))
         .when_some(glyph, |square, (icon, size)| {
-            square.child(svg().path(icon.path()).size(px(size)).text_color(ink))
+            square.child(svg().path(icon.path()).size(u(size)).text_color(ink))
         })
 }
 
@@ -206,13 +207,13 @@ impl RenderOnce for CheckLine {
             .flex()
             .items_start()
             .min_w_0()
-            .mx(px(-4.))
+            .mx(u(-4.))
             .px_1()
-            .rounded(px(RADIUS_SM))
+            .rounded(u(RADIUS_SM))
             .font_ui()
             .map(|line| {
                 if self.small {
-                    line.gap(px(6.)).text_caption().text_color(colors.ink_3)
+                    line.gap(u(6.)).text_caption().text_color(colors.ink_3)
                 } else {
                     line.gap_3().text_control().text_color(colors.ink_2)
                 }
@@ -235,7 +236,7 @@ impl RenderOnce for CheckLine {
                 },
             )
             .child(
-                div().flex().items_center().min_h(px(21.)).child(
+                div().flex().items_center().min_h(u(21.)).child(
                     square(
                         div(),
                         self.checked,
@@ -254,7 +255,7 @@ impl RenderOnce for CheckLine {
                     .flex()
                     .flex_col()
                     .min_w_0()
-                    .gap(px(2.))
+                    .gap(u(2.))
                     .child(self.label)
                     .when_some(self.detail, |words, detail| {
                         words.child(

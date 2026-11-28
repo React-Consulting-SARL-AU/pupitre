@@ -3,13 +3,14 @@ use std::rc::Rc;
 use gpui::{
     App, CursorStyle, ElementId, FocusHandle, InteractiveElement, IntoElement, ParentElement,
     RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, svg,
+    prelude::FluentBuilder, svg,
 };
 use gpui_base::actions::{SelectDown, SelectUp};
 
 use crate::focus::{Look, child_id};
 use crate::icon::IconName;
 use crate::listbox::{Pick, Popup, Row, anchor_probe, first_choice, listbox, set_open, walk};
+use crate::scale::u;
 use crate::text_field::{FieldText, field_frame};
 use crate::theme::ActiveTheme;
 
@@ -193,7 +194,7 @@ impl RenderOnce for Select {
             .child(
                 svg()
                     .path(IconName::ChevronsUpDown.path())
-                    .size(px(13.))
+                    .size(u(13.))
                     .flex_none()
                     .text_color(colors.ink_3),
             );
@@ -205,6 +206,7 @@ impl RenderOnce for Select {
                 Some(self.value.clone()),
                 &popup,
                 pick.clone(),
+                window,
                 cx,
             )
         });
@@ -241,7 +243,7 @@ impl RenderOnce for Select {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext, point};
+    use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext, point, px};
 
     use super::*;
     use crate::listbox::LISTBOX;
@@ -254,7 +256,7 @@ mod tests {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let host = cx.entity().downgrade();
 
-            div().w(px(240.)).child(
+            div().w(u(240.)).child(
                 Select::new("runtime", "Runtime", self.value.clone())
                     .option("node", "Node")
                     .option("bun", "Bun")

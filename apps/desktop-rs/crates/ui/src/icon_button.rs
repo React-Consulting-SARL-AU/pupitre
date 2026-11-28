@@ -3,12 +3,13 @@ use std::rc::Rc;
 use gpui::{
     App, ClickEvent, CursorStyle, ElementId, InteractiveElement, IntoElement, ParentElement,
     RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, svg,
+    prelude::FluentBuilder, svg,
 };
 
 use crate::button::{ButtonVariant, Paint, Paints, painted};
 use crate::focus::{Look, child_id, ring};
 use crate::icon::IconName;
+use crate::scale::u;
 use crate::service_logo::logo_mark;
 use crate::spinner::Spinner;
 use crate::theme::{ActiveTheme, Theme};
@@ -217,7 +218,7 @@ impl RenderOnce for IconButton {
                 .unwrap_or_else(|| {
                     svg()
                         .path(self.icon.path())
-                        .size(px(self.glyph))
+                        .size(u(self.glyph))
                         .flex_none()
                         .text_color(shown.ink)
                         .when(live, |icon| {
@@ -234,10 +235,10 @@ impl RenderOnce for IconButton {
             .disabled(blocked)
             .accessibility_label(self.accessible.unwrap_or_else(|| self.label.clone()))
             .flex_none()
-            .min_w(px(28.))
-            .min_h(px(28.))
-            .p(px(6.))
-            .rounded(px(RADIUS_SM))
+            .min_w(u(28.))
+            .min_h(u(28.))
+            .p(u(6.))
+            .rounded(u(RADIUS_SM))
             .border_1()
             .border_color(shown.border)
             .bg(shown.fill)

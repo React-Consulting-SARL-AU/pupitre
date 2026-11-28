@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{
     Anchor, AnyElement, App, Context, DismissEvent, ElementId, FocusHandle, InteractiveElement,
     IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, prelude::FluentBuilder, px, relative, svg,
+    Window, div, prelude::FluentBuilder, relative, svg,
 };
 use gpui_base::PopoverState;
 
@@ -11,6 +11,7 @@ use crate::button::ButtonVariant;
 use crate::focus::child_id;
 use crate::icon::IconName;
 use crate::icon_button::IconButton;
+use crate::scale::{on, u};
 use crate::theme::{ActiveTheme, Theme};
 use crate::tokens::RADIUS_MD;
 use crate::typography::TypeExt;
@@ -22,7 +23,7 @@ type OpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 /// The raised card every floating surface sits on: popovers, menus.
 pub(crate) fn floating_card(theme: &Theme) -> gpui::Div {
     div()
-        .rounded(px(RADIUS_MD))
+        .rounded(u(RADIUS_MD))
         .border_1()
         .border_color(theme.colors.line)
         .bg(theme.colors.surface)
@@ -105,13 +106,13 @@ impl Popover {
 }
 
 impl RenderOnce for Popover {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let trigger = self.trigger;
 
         gpui_base::Popover::new(self.id)
             .anchor(self.anchor)
-            .offset(px(6.))
+            .offset(on(6., window))
             .when(self.fill, |popover| popover.size_full())
             .when_some(self.focus, |popover, focus| popover.track_focus(&focus))
             .when_some(self.open, gpui_base::Popover::open)
@@ -175,8 +176,8 @@ impl RenderOnce for Hint {
             .anchor(Anchor::BottomLeft)
             .content(move |close, _, _| {
                 div()
-                    .max_w(px(320.))
-                    .p(px(14.))
+                    .max_w(u(320.))
+                    .p(u(14.))
                     .font_ui()
                     .text_small()
                     .line_height(relative(1.625))
@@ -186,10 +187,10 @@ impl RenderOnce for Hint {
                         card.child(
                             div()
                                 .id(link_id)
-                                .mt(px(10.))
+                                .mt(u(10.))
                                 .flex()
                                 .items_center()
-                                .gap(px(6.))
+                                .gap(u(6.))
                                 .cursor_pointer()
                                 .text_color(colors.ink)
                                 .underline()
@@ -200,7 +201,7 @@ impl RenderOnce for Hint {
                                 .child(
                                     svg()
                                         .path(IconName::ExternalLink.path())
-                                        .size(px(12.))
+                                        .size(u(12.))
                                         .text_color(colors.ink),
                                 )
                                 .child(label),
@@ -216,7 +217,7 @@ pub(crate) const POPOVER: &str = "popover";
 mod tests {
     use std::cell::Cell;
 
-    use gpui::{Modifiers, Render, TestAppContext, VisualTestContext, point};
+    use gpui::{Modifiers, Render, TestAppContext, VisualTestContext, point, px};
 
     use super::*;
     use crate::testing::{press, rooted};

@@ -13,21 +13,23 @@ use crate::theme::Theme;
 use crate::tokens::{MOTION_EXIT, MOTION_FAST};
 
 /// A thin `line-strong` thumb that arrives with the scroll and leaves once the page rests, widening under the pointer.
-pub(crate) fn install_scrollbar(theme: &Theme, cx: &mut App) {
+/// gpui-base takes the bar's sizes in pixels, so they are set at the zoom in force and set again when it changes.
+pub(crate) fn install_scrollbar(theme: &Theme, scale: f32, cx: &mut App) {
     let rest = theme.colors.line_strong;
     let held = theme.colors.ink_4;
+    let at = |design: f32| px(design * scale);
     let styles = ScrollbarStyles::default()
-        .track(|track| track.bg(gpui::transparent_black()).width(px(12.)))
+        .track(|track| track.bg(gpui::transparent_black()).width(at(12.)))
         .thumb(|thumb| {
             thumb
                 .bg(rest)
-                .width(px(4.))
-                .inset(px(4.))
-                .radius(px(2.))
-                .min_length(px(32.))
+                .width(at(4.))
+                .inset(at(4.))
+                .radius(at(2.))
+                .min_length(at(32.))
         })
-        .thumb_hover(|thumb| thumb.bg(held).width(px(6.)).inset(px(3.)).radius(px(3.)))
-        .thumb_active(|thumb| thumb.bg(held).width(px(6.)).inset(px(3.)).radius(px(3.)));
+        .thumb_hover(|thumb| thumb.bg(held).width(at(6.)).inset(at(3.)).radius(at(3.)))
+        .thumb_active(|thumb| thumb.bg(held).width(at(6.)).inset(at(3.)).radius(at(3.)));
     let motion = ScrollbarMotion::default()
         .with_idle(Duration::from_millis(900))
         .with_enter(Duration::from_millis(MOTION_FAST.millis))

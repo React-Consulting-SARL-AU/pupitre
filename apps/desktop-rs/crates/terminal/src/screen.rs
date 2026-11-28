@@ -345,6 +345,35 @@ mod tests {
     }
 
     #[test]
+    fn a_history_setting_changed_live_trims_or_grows_the_scrollback() {
+        let mut screen = Screen::new(Size { cols: 20, rows: 3 });
+
+        for index in 0..3000 {
+            screen.feed(format!("line {index}\r\n").as_bytes());
+        }
+
+        assert_eq!(screen.scroll_position().0, 2998);
+
+        screen.apply_settings(&TerminalSettings {
+            scrollback: 1000,
+            ..TerminalSettings::default()
+        });
+
+        assert_eq!(screen.scroll_position().0, 1000);
+
+        screen.apply_settings(&TerminalSettings {
+            scrollback: 100_000,
+            ..TerminalSettings::default()
+        });
+
+        for index in 0..5000 {
+            screen.feed(format!("more {index}\r\n").as_bytes());
+        }
+
+        assert_eq!(screen.scroll_position().0, 6000);
+    }
+
+    #[test]
     fn starts_from_a_blank_terminal_so_a_reattach_never_doubles_the_scrollback() {
         let sequence = restore_sequence(&Captured {
             history: strings(&["un"]),

@@ -3,10 +3,11 @@ use std::time::Duration;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ElementId, Hsla, InteractiveElement, IntoElement,
     ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
-    Transformation, Window, div, percentage, px, svg,
+    Transformation, Window, div, percentage, svg,
 };
 
 use crate::focus::child_id;
+use crate::scale::u;
 use crate::status_dot::{StatusDot, StatusShape, Tone};
 use crate::theme::ActiveTheme;
 use crate::tokens::MOTION_SPINNER;
@@ -39,7 +40,7 @@ impl RenderOnce for Spinner {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let glyph = svg()
             .path("shapes/spinner.svg")
-            .size(px(self.size))
+            .size(u(self.size))
             .flex_none()
             .text_color(self.color);
 
@@ -104,7 +105,7 @@ impl RenderOnce for WaitingLine {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, InteractiveElement, Render, TestAppContext};
+    use gpui::{Context, InteractiveElement, Render, TestAppContext, px};
 
     use super::*;
     use crate::testing::rooted;

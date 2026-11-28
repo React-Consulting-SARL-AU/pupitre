@@ -1,10 +1,11 @@
 use gpui::{
     App, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, img, px, svg,
+    StatefulInteractiveElement, Styled, Window, div, img, svg,
 };
 
 use crate::assets::{logo, logo_path};
 use crate::icon::IconName;
+use crate::scale::u;
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_SM;
 
@@ -19,13 +20,13 @@ pub(crate) fn logo_mark(module: &str, size: f32, ink: gpui::Hsla) -> Option<gpui
         if mono {
             svg()
                 .path(logo_path(module))
-                .size(px(size))
+                .size(u(size))
                 .flex_none()
                 .text_color(ink)
                 .into_any_element()
         } else {
             img(logo_path(module))
-                .size(px(size))
+                .size(u(size))
                 .flex_none()
                 .into_any_element()
         }
@@ -61,8 +62,7 @@ impl ServiceLogo {
 impl RenderOnce for ServiceLogo {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = cx.theme().colors;
-        let plate = px(plate_of(self.size));
-        let size = px(self.size);
+        let plate = u(plate_of(self.size));
         let mark = self
             .module
             .as_deref()
@@ -70,7 +70,7 @@ impl RenderOnce for ServiceLogo {
             .unwrap_or_else(|| {
                 svg()
                     .path(self.fallback.path())
-                    .size(size * 0.7)
+                    .size(u(self.size * 0.7))
                     .text_color(colors.ink_3)
                     .into_any_element()
             });
@@ -83,7 +83,7 @@ impl RenderOnce for ServiceLogo {
             .items_center()
             .justify_center()
             .size(plate)
-            .rounded(px(RADIUS_SM))
+            .rounded(u(RADIUS_SM))
             .border_1()
             .border_color(colors.line)
             .bg(colors.surface)

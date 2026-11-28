@@ -3,11 +3,12 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Div, ElementId, Entity, EntityId, FocusHandle, Focusable, Hsla, IntoElement,
-    ParentElement, RenderOnce, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    ParentElement, RenderOnce, Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 use gpui_base::input::{InputEditorStyle, InputEvent, InputState, TextareaState};
 
 use crate::focus::Look;
+use crate::scale::u;
 use crate::theme::{ActiveTheme, Theme};
 use crate::tokens::{Palette, RADIUS_MD};
 use crate::typography::TypeExt;
@@ -250,11 +251,11 @@ pub(crate) fn field_frame(
         .gap_2()
         .w_full()
         .min_w_0()
-        .rounded(px(RADIUS_MD))
+        .rounded(u(RADIUS_MD))
         .border_1()
         .border_color(field_border(colors, wrong, focused))
         .bg(colors.sunken)
-        .px(px(14.))
+        .px(u(14.))
         .py_2()
         .text_control()
         .text_color(if disabled { colors.ink_4 } else { colors.ink })

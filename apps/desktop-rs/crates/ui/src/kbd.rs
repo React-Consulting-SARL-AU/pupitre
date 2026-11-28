@@ -1,5 +1,6 @@
-use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px};
+use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div};
 
+use crate::scale::u;
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_XS;
 use crate::typography::TypeExt;
@@ -25,10 +26,10 @@ impl RenderOnce for Kbd {
             .flex_none()
             .items_center()
             .justify_center()
-            .h(px(20.))
-            .min_w(px(20.))
-            .px(px(6.))
-            .rounded(px(RADIUS_XS))
+            .h(u(20.))
+            .min_w(u(20.))
+            .px(u(6.))
+            .rounded(u(RADIUS_XS))
             .border_1()
             .border_color(theme.colors.line_strong)
             .bg(theme.colors.raised)
@@ -36,7 +37,7 @@ impl RenderOnce for Kbd {
             .whitespace_nowrap()
             .font_ui()
             .text_small()
-            .line_height(px(14.))
+            .line_height(u(14.))
             .text_color(theme.colors.ink_2)
             .child(self.key)
     }

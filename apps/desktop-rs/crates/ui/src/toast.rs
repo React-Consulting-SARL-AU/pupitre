@@ -5,7 +5,7 @@ use std::time::Duration;
 use gpui::{
     Anchor, AnyElement, App, AppContext, Context, ElementId, Entity, FocusHandle, FontWeight,
     Global, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Task, Window,
-    WindowId, deferred, div, prelude::FluentBuilder, px, relative, svg,
+    WindowId, deferred, div, prelude::FluentBuilder, relative, svg,
 };
 use gpui_base::{ToastManager, ToastMotion, ToastOptions, ToastStack, ToastStackState};
 
@@ -14,6 +14,7 @@ use crate::callout::CalloutTone;
 use crate::icon::IconName;
 use crate::icon_button::IconButton;
 use crate::popover::floating_card;
+use crate::scale::u;
 use crate::theme::ActiveTheme;
 use crate::typography::TypeExt;
 
@@ -169,17 +170,17 @@ fn card(id: u64, toast: &Toast, toasts: &Entity<Toasts>, cx: &App) -> AnyElement
 
     floating_card(&theme)
         .debug_selector(|| TOAST.into())
-        .w(px(WIDTH))
+        .w(u(WIDTH))
         .flex()
         .items_start()
         .gap_3()
-        .p(px(14.))
+        .p(u(14.))
         .font_ui()
         .child(
             svg()
                 .path(glyph.path())
-                .size(px(15.))
-                .mt(px(2.))
+                .size(u(15.))
+                .mt(u(2.))
                 .flex_none()
                 .text_color(tint),
         )
@@ -251,9 +252,9 @@ pub fn toast_layer(window: &mut Window, cx: &mut App) -> AnyElement {
     deferred(
         div()
             .absolute()
-            .bottom(px(16.))
-            .right(px(16.))
-            .w(px(WIDTH))
+            .bottom(u(16.))
+            .right(u(16.))
+            .w(u(WIDTH))
             .child(stack),
     )
     .with_priority(ABOVE_DIALOGS)

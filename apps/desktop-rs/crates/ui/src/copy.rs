@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use gpui::{
     App, ClipboardItem, ElementId, Entity, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, prelude::FluentBuilder, px, relative,
+    Styled, Window, div, prelude::FluentBuilder, relative,
 };
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
@@ -11,6 +11,7 @@ use crate::focus::child_id;
 use crate::icon::IconName;
 use crate::icon_button::IconButton;
 use crate::label::Label;
+use crate::scale::u;
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_MD;
 use crate::typography::TypeExt;
@@ -182,11 +183,11 @@ impl RenderOnce for CopyField {
             .child(Label::new(self.label))
             .child(
                 div()
-                    .mt(px(6.))
+                    .mt(u(6.))
                     .flex()
                     .items_start()
                     .gap_2()
-                    .rounded(px(RADIUS_MD))
+                    .rounded(u(RADIUS_MD))
                     .border_1()
                     .border_color(colors.line_strong)
                     .bg(colors.sunken)
@@ -223,7 +224,7 @@ impl RenderOnce for CopyField {
             .when_some(self.help, |field, help| {
                 field.child(
                     div()
-                        .mt(px(6.))
+                        .mt(u(6.))
                         .text_small()
                         .text_color(colors.ink_3)
                         .child(help),
@@ -257,8 +258,8 @@ impl RenderOnce for CountPill {
             .rounded_full()
             .border_1()
             .border_color(colors.line)
-            .px(px(6.))
-            .py(px(2.))
+            .px(u(6.))
+            .py(u(2.))
             .whitespace_nowrap()
             .font_data()
             .text_caption()
@@ -270,7 +271,7 @@ impl RenderOnce for CountPill {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Modifiers, Render, TestAppContext, point};
+    use gpui::{Context, Modifiers, Render, TestAppContext, point, px};
 
     use super::*;
     use crate::testing::rooted;

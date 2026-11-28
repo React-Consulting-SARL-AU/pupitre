@@ -1,9 +1,10 @@
 use gpui::{
     AnyElement, App, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, prelude::FluentBuilder, px, relative,
+    Styled, Window, div, prelude::FluentBuilder, relative,
 };
 
 use crate::label::Label;
+use crate::scale::u;
 use crate::theme::ActiveTheme;
 use crate::typography::TypeExt;
 
@@ -67,7 +68,7 @@ impl RenderOnce for Field {
         let name = div()
             .flex()
             .items_center()
-            .gap(gpui::px(6.))
+            .gap(u(6.))
             .child(Label::new(self.label))
             .when(self.required, |name| {
                 name.child(
@@ -81,7 +82,7 @@ impl RenderOnce for Field {
             // as tall as a neighbour's without one, so controls side by side start level.
             .children(
                 self.hint
-                    .map(|hint| div().flex().items_center().h(px(0.)).child(hint)),
+                    .map(|hint| div().flex().items_center().h(u(0.)).child(hint)),
             );
 
         div()
@@ -123,7 +124,7 @@ impl RenderOnce for RequiredLegend {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         div()
             .flex()
-            .gap(gpui::px(6.))
+            .gap(u(6.))
             .font_ui()
             .text_small()
             .text_color(cx.theme().colors.ink_3)
@@ -193,10 +194,10 @@ mod tests {
                 .gap_4()
                 .child(Field::new(
                     "Host",
-                    div().debug_selector(|| PLAIN.into()).h(px(36.)),
+                    div().debug_selector(|| PLAIN.into()).h(u(36.)),
                 ))
                 .child(
-                    Field::new("Port", div().debug_selector(|| HINTED.into()).h(px(36.))).hint(
+                    Field::new("Port", div().debug_selector(|| HINTED.into()).h(u(36.))).hint(
                         crate::popover::Hint::new(
                             "port-hint",
                             "About the port",

@@ -3,12 +3,13 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement,
     RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, relative,
+    prelude::FluentBuilder, relative,
 };
 
 use crate::details::{Toggle, fold_chevron, fold_state};
 use crate::focus::{child_id, ring};
 use crate::label::Label;
+use crate::scale::u;
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_SM;
 use crate::typography::TypeExt;
@@ -80,10 +81,10 @@ impl RenderOnce for FoldingSection {
             .items_center()
             .justify_start()
             .gap_2()
-            .min_h(px(28.))
-            .px(px(6.))
-            .mx(px(-6.))
-            .rounded(px(RADIUS_SM))
+            .min_h(u(28.))
+            .px(u(6.))
+            .mx(u(-6.))
+            .rounded(u(RADIUS_SM))
             .cursor_pointer()
             .hover(|style| style.bg(colors.raised))
             .focus_visible(|style| style.shadow(ring(&theme)))
@@ -99,7 +100,7 @@ impl RenderOnce for FoldingSection {
         let head = div()
             .flex()
             .flex_wrap()
-            .min_h(px(28.))
+            .min_h(u(28.))
             .items_center()
             .justify_between()
             .gap_3()
@@ -204,7 +205,7 @@ impl RenderOnce for FoldingRow {
             .justify_start()
             .gap_3()
             .px_5()
-            .py(px(14.))
+            .py(u(14.))
             .cursor_pointer()
             .hover(|style| style.bg(colors.raised))
             .focus_visible(|style| style.shadow(ring(&theme)))
@@ -226,10 +227,10 @@ impl RenderOnce for FoldingRow {
                     .when_some(self.detail, |words, detail| {
                         words.child(
                             div()
-                                .mt(px(2.))
+                                .mt(u(2.))
                                 .flex()
                                 .items_center()
-                                .gap(px(6.))
+                                .gap(u(6.))
                                 .min_w_0()
                                 .text_small()
                                 .text_color(colors.ink_3)
@@ -263,7 +264,7 @@ pub(crate) const FOLDED_BODY: &str = "folded-body";
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Modifiers, Render, TestAppContext, point};
+    use gpui::{Context, Modifiers, Render, TestAppContext, point, px};
 
     use super::*;
     use crate::panel::Panel;
@@ -273,9 +274,9 @@ mod tests {
 
     impl Render for Sections {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().p_4().w(px(480.)).child(
+            div().p_4().w(u(480.)).child(
                 FoldingSection::new("advanced", "Advanced")
-                    .child(div().h(px(40.)).child("Port, user, key")),
+                    .child(div().h(u(40.)).child("Port, user, key")),
             )
         }
     }
@@ -301,11 +302,11 @@ mod tests {
 
     impl Render for Rows {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().w(px(480.)).child(
+            div().w(u(480.)).child(
                 Panel::new().list().child(
                     FoldingRow::new("github", "GitHub")
                         .detail(div().child("Held by jordan"))
-                        .child(div().h(px(60.)).child("The connection's card")),
+                        .child(div().h(u(60.)).child("The connection's card")),
                 ),
             )
         }

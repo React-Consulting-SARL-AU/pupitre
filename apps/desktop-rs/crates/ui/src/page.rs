@@ -4,7 +4,7 @@ use std::time::Duration;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClickEvent, CursorStyle, ElementId, FontWeight,
     InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
-    prelude::FluentBuilder, px, relative, svg,
+    prelude::FluentBuilder, relative, svg,
 };
 
 use crate::action_bar::STEP_COLUMN;
@@ -14,6 +14,7 @@ use crate::icon::{Icon, IconName};
 use crate::kbd::Kbd;
 use crate::label::Label;
 use crate::logo::Logo;
+use crate::scale::u;
 use crate::spinner::Spinner;
 use crate::theme::ActiveTheme;
 use crate::tokens::{MOTION_ENTER, RADIUS_MD, SPACE_GUTTER};
@@ -97,7 +98,7 @@ impl RenderOnce for PageHeader {
             .when(self.plain_column, |header| {
                 header
                     .w_full()
-                    .max_w(px(STEP_COLUMN))
+                    .max_w(u(STEP_COLUMN))
                     .mx_auto()
                     .px_8()
                     .pt_10()
@@ -107,18 +108,18 @@ impl RenderOnce for PageHeader {
             .flex_wrap()
             .items_start()
             .justify_between()
-            .gap(px(SPACE_GUTTER))
+            .gap(u(SPACE_GUTTER))
             .child(
                 div()
                     .debug_selector(|| PAGE_HEADING.into())
                     .flex()
                     .flex_1()
-                    .min_w(px(self.title_min))
+                    .min_w(u(self.title_min))
                     .max_w_full()
                     .items_start()
                     .gap_3()
                     .when_some(self.leading, |row, leading| {
-                        row.child(div().flex_none().pt(px(2.)).child(leading))
+                        row.child(div().flex_none().pt(u(2.)).child(leading))
                     })
                     .child(
                         div()
@@ -147,7 +148,7 @@ impl RenderOnce for PageHeader {
                                             .flex()
                                             .min_w_0()
                                             .font_display()
-                                            .text_size(px(24.))
+                                            .text_size(u(24.))
                                             .line_height(relative(1.25))
                                             .text_color(colors.ink)
                                             .child(Clipped::new(
@@ -160,7 +161,7 @@ impl RenderOnce for PageHeader {
                             .when_some(self.description, |column, description| {
                                 column.child(
                                     div()
-                                        .mt(px(6.))
+                                        .mt(u(6.))
                                         .line_height(relative(1.625))
                                         .text_color(colors.ink_3)
                                         .child(description),
@@ -231,7 +232,7 @@ impl RenderOnce for EmptyState {
             .size_full()
             .gap_2()
             .px_8()
-            .py(px(40.))
+            .py(u(40.))
             .text_center()
             .when_some(self.icon, |state, icon| {
                 state.child(Icon::new(icon, ink_3).size(18.))
@@ -240,7 +241,7 @@ impl RenderOnce for EmptyState {
             .when_some(self.detail, |state, detail| {
                 state.child(
                     div()
-                        .max_w(px(448.))
+                        .max_w(u(448.))
                         .text_small()
                         .line_height(relative(1.625))
                         .text_color(ink_3)
@@ -331,7 +332,7 @@ fn rise(id: &ElementId, step: usize, block: gpui::Div, cx: &App) -> AnyElement {
                     (beat * step as u64) as f32 / (MOTION_ENTER.millis + beat * step as u64) as f32;
                 let shown = ((delta - delay) / (1. - delay)).clamp(0., 1.);
 
-                block.relative().opacity(shown).top(px(8. * (1. - shown)))
+                block.relative().opacity(shown).top(u(8. * (1. - shown)))
             },
         )
         .into_any_element()
@@ -349,7 +350,7 @@ impl RenderOnce for GateScreen {
             div()
                 .flex()
                 .items_center()
-                .gap(px(10.))
+                .gap(u(10.))
                 .child(Logo::new(28.))
                 .child(Label::new(self.eyebrow)),
             cx,
@@ -360,7 +361,7 @@ impl RenderOnce for GateScreen {
             div()
                 .mt_4()
                 .font_display()
-                .text_size(px(30.))
+                .text_size(u(30.))
                 .line_height(relative(1.25))
                 .text_color(colors.ink)
                 .child(self.title),
@@ -413,7 +414,7 @@ impl RenderOnce for GateScreen {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(width))
+                    .max_w(u(width))
                     .font_ui()
                     .text_body()
                     .child(head)
@@ -501,7 +502,7 @@ impl RenderOnce for TileButton {
             .w_full()
             .px_5()
             .py_4()
-            .rounded(px(RADIUS_MD))
+            .rounded(u(RADIUS_MD))
             .border_1()
             .border_color(colors.line)
             .bg(colors.surface)
@@ -524,7 +525,7 @@ impl RenderOnce for TileButton {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(2.))
+                    .gap(u(2.))
                     .child(
                         div()
                             .flex()
@@ -552,7 +553,7 @@ impl RenderOnce for TileButton {
             } else {
                 svg()
                     .path(IconName::ArrowRight.path())
-                    .size(px(15.))
+                    .size(u(15.))
                     .flex_none()
                     .text_color(arrow_ink)
                     .opacity(0.)
@@ -597,7 +598,7 @@ impl RenderOnce for Link {
             .accessibility_label(self.text.clone())
             .flex()
             .flex_none()
-            .rounded(px(2.))
+            .rounded(u(2.))
             .underline()
             .cursor(CursorStyle::PointingHand)
             .hover(|style| style.text_color(colors.ink))

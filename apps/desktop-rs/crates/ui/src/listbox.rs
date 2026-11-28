@@ -4,13 +4,13 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, ElementId, Entity, InteractiveElement, IntoElement, ParentElement,
     Pixels, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
-    UniformListScrollHandle, Window, anchored, canvas, deferred, div, prelude::FluentBuilder, px,
-    svg,
+    UniformListScrollHandle, Window, anchored, canvas, deferred, div, prelude::FluentBuilder, svg,
 };
 
 use crate::focus::child_id;
 use crate::icon::IconName;
 use crate::label::Label;
+use crate::scale::{on, u};
 use crate::theme::ActiveTheme;
 use crate::tokens::{RADIUS_MD, RADIUS_SM};
 use crate::typography::TypeExt;
@@ -117,16 +117,18 @@ pub(crate) fn listbox(
     chosen: Option<SharedString>,
     popup: &Entity<Popup>,
     pick: Pick,
+    window: &Window,
     cx: &App,
 ) -> AnyElement {
     let theme = cx.theme().clone();
     let colors = theme.colors;
     let held = popup.read(cx);
     let highlighted = held.highlighted;
-    let width = held.anchor.get().size.width.max(px(160.));
+    let width = held.anchor.get().size.width.max(on(160., window));
     let scroll = held.scroll.clone();
     let count = items.len();
-    let height = px(ROW * count.min(VISIBLE_ROWS) as f32);
+    let height = u(ROW * count.min(VISIBLE_ROWS) as f32);
+    let margin = on(8., window);
     let closer = popup.clone();
     let hover = popup.clone();
     let list_id = child_id(id, "list");
@@ -138,10 +140,10 @@ pub(crate) fn listbox(
                     Row::Choice(value, label) => (value, label),
                     Row::Caption(caption) => {
                         return div()
-                            .h(px(ROW))
+                            .h(u(ROW))
                             .flex()
                             .items_end()
-                            .px(px(10.))
+                            .px(u(10.))
                             .pb_1()
                             .child(Label::new(caption))
                             .into_any_element();
@@ -157,9 +159,9 @@ pub(crate) fn listbox(
                     .flex()
                     .items_center()
                     .gap_2()
-                    .h(px(ROW))
-                    .rounded(px(RADIUS_SM))
-                    .px(px(10.))
+                    .h(u(ROW))
+                    .rounded(u(RADIUS_SM))
+                    .px(u(10.))
                     .text_control()
                     .text_color(colors.ink_2)
                     .when(index == highlighted, |row| {
@@ -179,7 +181,7 @@ pub(crate) fn listbox(
                         row.child(
                             svg()
                                 .path(IconName::Check.path())
-                                .size(px(12.))
+                                .size(u(12.))
                                 .flex_none()
                                 .text_color(colors.ink),
                         )
@@ -191,14 +193,14 @@ pub(crate) fn listbox(
     .scroll(&scroll);
 
     deferred(
-        anchored().snap_to_window_with_margin(px(8.)).child(
+        anchored().snap_to_window_with_margin(margin).child(
             div()
                 .id(child_id(id, "listbox"))
                 .debug_selector(|| LISTBOX.into())
                 .occlude()
                 .mt_1()
                 .w(width)
-                .rounded(px(RADIUS_MD))
+                .rounded(u(RADIUS_MD))
                 .border_1()
                 .border_color(colors.line)
                 .bg(colors.surface)

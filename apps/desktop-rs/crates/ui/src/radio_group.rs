@@ -3,12 +3,13 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, ClickEvent, CursorStyle, ElementId, FocusHandle, FontWeight,
     InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative, svg,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, relative, svg,
 };
 
 use crate::focus::{child_id, ring};
 use crate::icon::IconName;
 use crate::label::Label;
+use crate::scale::u;
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_MD;
 use crate::typography::TypeExt;
@@ -222,7 +223,7 @@ impl RenderOnce for RadioGroup {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .rounded(px(RADIUS_MD))
+                    .rounded(u(RADIUS_MD))
                     .px_2()
                     .py_2()
                     .when(!disabled, |line| {
@@ -234,7 +235,7 @@ impl RenderOnce for RadioGroup {
                             .flex_none()
                             .items_center()
                             .justify_center()
-                            .size(px(16.))
+                            .size(u(16.))
                             .rounded_full()
                             .border_1()
                             .border_color(if checked {
@@ -243,7 +244,7 @@ impl RenderOnce for RadioGroup {
                                 colors.line_strong
                             })
                             .when(checked, |dot| {
-                                dot.child(div().size(px(8.)).rounded_full().bg(colors.inverse))
+                                dot.child(div().size(u(8.)).rounded_full().bg(colors.inverse))
                             }),
                     )
                     .children(option.leading)
@@ -252,7 +253,7 @@ impl RenderOnce for RadioGroup {
                             .flex()
                             .flex_col()
                             .min_w_0()
-                            .gap(px(2.))
+                            .gap(u(2.))
                             .child(
                                 div()
                                     .text_control()
@@ -274,8 +275,8 @@ impl RenderOnce for RadioGroup {
                     .flex_none()
                     .items_center()
                     .rounded_full()
-                    .px(px(10.))
-                    .py(px(2.))
+                    .px(u(10.))
+                    .py(u(2.))
                     .text_caption()
                     .whitespace_nowrap()
                     .map(|word| {
@@ -296,8 +297,8 @@ impl RenderOnce for RadioGroup {
                     // A share a little under 1/n leaves room for the gaps, so n cards fit a row while each keeps its minimum.
                     .flex_grow(1.)
                     .flex_basis(relative(share))
-                    .min_w(px(CARD_MIN))
-                    .rounded(px(RADIUS_MD))
+                    .min_w(u(CARD_MIN))
+                    .rounded(u(RADIUS_MD))
                     .border_1()
                     .p_4()
                     .text_control()
@@ -326,7 +327,7 @@ impl RenderOnce for RadioGroup {
                                 title.child(
                                     svg()
                                         .path(icon.path())
-                                        .size(px(14.))
+                                        .size(u(14.))
                                         .flex_none()
                                         .text_color(colors.ink),
                                 )
@@ -354,11 +355,11 @@ impl RenderOnce for RadioGroup {
                 Shape::Segmented => group
                     .flex_none()
                     .items_center()
-                    .gap(px(2.))
+                    .gap(u(2.))
                     .rounded_full()
                     .border_1()
                     .border_color(colors.line)
-                    .p(px(2.)),
+                    .p(u(2.)),
                 Shape::Cards => group.flex_wrap().items_stretch().gap_4(),
             })
             .when_some(arrows, |group, change| {
@@ -386,7 +387,7 @@ impl RenderOnce for RadioGroup {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext, point};
+    use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext, point, px};
 
     use super::*;
     use crate::testing::{press, rooted};

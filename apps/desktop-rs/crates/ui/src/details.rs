@@ -4,11 +4,12 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement,
     RenderOnce, SharedString, StatefulInteractiveElement, Styled, Transformation, Window, div,
-    prelude::FluentBuilder, px, radians, relative, svg,
+    prelude::FluentBuilder, radians, relative, svg,
 };
 
 use crate::focus::{child_id, ring};
 use crate::icon::IconName;
+use crate::scale::u;
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_SM;
 use crate::typography::TypeExt;
@@ -92,7 +93,7 @@ pub(crate) fn fold_state(
 pub(crate) fn fold_chevron(open: bool, size: f32, color: gpui::Hsla) -> gpui::Svg {
     svg()
         .path(IconName::ChevronRight.path())
-        .size(px(size))
+        .size(u(size))
         .flex_none()
         .text_color(color)
         .when(open, |chevron| {
@@ -113,10 +114,10 @@ impl RenderOnce for Details {
             .items_center()
             .justify_start()
             .gap_1()
-            .min_h(px(28.))
-            .px(px(6.))
-            .ml(px(-6.))
-            .rounded(px(RADIUS_SM))
+            .min_h(u(28.))
+            .px(u(6.))
+            .ml(u(-6.))
+            .rounded(u(RADIUS_SM))
             .text_color(colors.ink_2)
             .cursor_pointer()
             .hover(|style| style.bg(colors.raised).text_color(colors.ink))
@@ -152,7 +153,7 @@ const DETAILS_BODY: &str = "details-body";
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext, point};
+    use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext, point, px};
 
     use super::*;
     use crate::testing::{press, rooted};

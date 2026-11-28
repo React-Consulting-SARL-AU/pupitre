@@ -1,10 +1,11 @@
 use gpui::{
     AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, prelude::FluentBuilder, px, relative,
+    SharedString, Styled, Window, div, prelude::FluentBuilder, relative,
 };
 
 use crate::clipped::Clipped;
 use crate::label::Label;
+use crate::scale::u;
 use crate::theme::ActiveTheme;
 use crate::typography::TypeExt;
 
@@ -81,7 +82,7 @@ impl RenderOnce for Fact {
             .when_some(self.detail, |fact, detail| {
                 fact.child(
                     div()
-                        .mt(px(2.))
+                        .mt(u(2.))
                         .font_data()
                         .text_small()
                         .text_color(colors.ink_3)
@@ -144,7 +145,7 @@ impl RenderOnce for FactList {
                         } else {
                             cell.flex_grow(1.)
                                 .flex_basis(relative(share))
-                                .min_w(px(FACT_MIN))
+                                .min_w(u(FACT_MIN))
                         }
                     })
                     .child(fact)
@@ -153,7 +154,7 @@ impl RenderOnce for FactList {
         div()
             .flex()
             .flex_wrap()
-            .gap_x(px(24.))
+            .gap_x(u(24.))
             .gap_y_4()
             .children(facts)
     }

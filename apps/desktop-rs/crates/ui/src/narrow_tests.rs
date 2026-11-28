@@ -15,6 +15,7 @@ use crate::markdown::{MARKDOWN, Markdown};
 use crate::menu::{ContextMenu, MENU, MenuItem};
 use crate::page::{PAGE_ACTIONS, PAGE_HEADER, PAGE_HEADING, PageHeader};
 use crate::panel::{ListRow, Panel, ROW_GESTURES, ROW_WORDS};
+use crate::scale::{self, u};
 use crate::section::{SECTION_ACTIONS, SECTION_HEAD, Section};
 use crate::select::{SHOWN, Select};
 use crate::table::{Column, TABLE, Table, Width};
@@ -47,7 +48,11 @@ impl Render for Host {
     }
 }
 
-/// Draws `build` at every audited width and hands each layout to `check`.
+/// The zooms the audit draws at: actual size, and the menu's Zoom In twice and a half, where text crowds most.
+const ZOOMS: [f32; 2] = [1., 1.25];
+
+/// Draws `build` at every audited width and zoom and hands each layout to `check`. A zoomed window is as wide
+/// as the zoom asks, so the same design widths are drawn: whatever does not follow the zoom shows as a difference.
 fn at_every_width(
     build: Build,
     cx: &mut TestAppContext,
@@ -55,10 +60,21 @@ fn at_every_width(
 ) {
     let (_, cx) = rooted(cx, move |_, _| Host { build });
 
-    for width in WIDTHS {
-        at_width(width, cx);
-        check(cx, width);
+    for zoom in ZOOMS {
+        cx.update(|_, cx| scale::set(zoom, cx));
+
+        for width in WIDTHS {
+            let width = (width * zoom).round();
+
+            at_width(width, cx);
+            check(cx, width);
+        }
     }
+}
+
+/// A design pixel at the zoom in force, for measures the checks compare with.
+fn zoomed(design: f32, cx: &mut VisualTestContext) -> gpui::Pixels {
+    px(design * cx.update(|_, cx| scale::get(cx)))
 }
 
 fn all_inside_and_apart(selectors: &[&'static str], cx: &mut VisualTestContext, width: f32) {
@@ -178,7 +194,7 @@ fn facts_on_a_narrow_card_wrap_by_the_card_not_by_the_window(cx: &mut TestAppCon
         |_, _| {
             div()
                 .debug_selector(|| "server-card".into())
-                .w(px(330.))
+                .w(u(330.))
                 .child(
                     FactList::new()
                         .columns(3)
@@ -197,7 +213,7 @@ fn facts_on_a_narrow_card_wrap_by_the_card_not_by_the_window(cx: &mut TestAppCon
 
                 assert_inside(card, bounds, &format!("{fact} at {width}"));
                 assert!(
-                    bounds.size.width >= px(159.5),
+                    bounds.size.width >= zoomed(159.5, cx),
                     "{fact} keeps room for its caption at {width}: {bounds:?}"
                 );
             }
@@ -205,7 +221,7 @@ fn facts_on_a_narrow_card_wrap_by_the_card_not_by_the_window(cx: &mut TestAppCon
             let address = drawn("fact-1", cx);
 
             assert!(
-                address.size.height < px(48.),
+                address.size.height < zoomed(48., cx),
                 "the address stays on one line at {width}: {address:?}"
             );
         },
@@ -286,7 +302,7 @@ fn a_select_at_the_right_edge_opens_its_list_inside_the_window(cx: &mut TestAppC
                 .flex()
                 .justify_end()
                 .child(
-                    div().w(px(160.)).child(
+                    div().w(u(160.)).child(
                         Select::new("zone", "Zone", "fsn1")
                             .option("fsn1", "Falkenstein, Germany, data centre 14")
                             .option("hel1", "Helsinki, Finland, data centre 2")
@@ -326,7 +342,7 @@ fn a_menu_opened_in_the_corner_stays_in_the_window(cx: &mut TestAppContext) {
         cx,
         |cx, width| {
             cx.simulate_mouse_down(
-                point(px(width - 40.), px(760.)),
+                point(px(width - 60.), px(740.)),
                 MouseButton::Right,
                 Modifiers::none(),
             );
@@ -382,7 +398,7 @@ fn a_large_dialog_keeps_a_margin_at_every_width(cx: &mut TestAppContext) {
 
             assert_inside(page, dialog, &format!("dialog at {width}"));
             assert!(
-                dialog.left() - page.left() >= px(15.5),
+                dialog.left() - page.left() >= zoomed(15.5, cx),
                 "a margin at {width}"
             );
         },
@@ -409,7 +425,7 @@ fn a_page_header_sends_four_actions_under_a_long_name_rather_than_crushing_it(
             all_inside_and_apart(&[PAGE_HEADER], cx, width);
 
             assert!(
-                drawn(PAGE_HEADING, cx).size.width >= px(279.5),
+                drawn(PAGE_HEADING, cx).size.width >= zoomed(279.5, cx),
                 "the name keeps its room at {width}"
             );
         },
@@ -432,7 +448,7 @@ fn a_markdown_table_wraps_between_words_and_stays_in_the_page(cx: &mut TestAppCo
 
             assert_inside(drawn(PAGE, cx), page, &format!("table at {width}"));
             // Three rows on one line each; a word cut letter by letter would stack them far higher.
-            assert!(page.size.height < px(140.), "{page:?} at {width}");
+            assert!(page.size.height < zoomed(140., cx), "{page:?} at {width}");
         },
     );
 }
@@ -454,7 +470,10 @@ fn a_plain_column_header_sits_centred_in_the_step_column(cx: &mut TestAppContext
             let right = page.right() - header.right();
 
             assert_inside(page, header, &format!("header at {width}"));
-            assert!(header.size.width <= px(STEP_COLUMN + 0.5), "at {width}");
+            assert!(
+                header.size.width <= zoomed(STEP_COLUMN, cx) + px(0.5),
+                "at {width}"
+            );
             assert!((left - right).abs() < px(1.), "centred at {width}");
         },
     );
@@ -489,11 +508,7 @@ fn the_settings_column_gives_way_so_the_page_keeps_its_room(cx: &mut TestAppCont
             }
 
             TabbedPane::new(tabs)
-                .child(
-                    div()
-                        .debug_selector(|| "settings-content".into())
-                        .h(px(80.)),
-                )
+                .child(div().debug_selector(|| "settings-content".into()).h(u(80.)))
                 .into_any_element()
         },
         cx,
@@ -504,7 +519,7 @@ fn the_settings_column_gives_way_so_the_page_keeps_its_room(cx: &mut TestAppCont
             assert_inside(page, pane, &format!("pane at {width}"));
             // The page here is the whole window less its 32 px gutters; at 620 px a little more than 380 px stays.
             assert!(
-                pane.size.width >= (page.size.width - px(64.)) * 0.6,
+                pane.size.width >= (page.size.width - zoomed(64., cx)) * 0.6,
                 "the content keeps most of the row at {width}: {pane:?}"
             );
         },

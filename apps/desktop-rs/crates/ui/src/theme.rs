@@ -31,13 +31,14 @@ pub struct Theme {
 
 impl Global for Theme {}
 
-fn shadow(layers: &[ShadowLayer]) -> Vec<BoxShadow> {
+/// Shadows are drawn in pixels, not rems: their offset and blur are set at the zoom in force.
+fn shadow(layers: &[ShadowLayer], scale: f32) -> Vec<BoxShadow> {
     layers
         .iter()
         .map(|layer| BoxShadow {
             color: Hsla::black().opacity(layer.alpha),
-            offset: point(px(0.), px(layer.y)),
-            blur_radius: px(layer.blur),
+            offset: point(px(0.), px(layer.y * scale)),
+            blur_radius: px(layer.blur * scale),
             spread_radius: px(0.),
             inset: false,
         })
@@ -46,20 +47,42 @@ fn shadow(layers: &[ShadowLayer]) -> Vec<BoxShadow> {
 
 impl Theme {
     pub fn new(appearance: Appearance) -> Self {
+        Self::at(appearance, 1.)
+    }
+
+    fn at(appearance: Appearance, scale: f32) -> Self {
         match appearance {
             Appearance::Light => Self {
                 appearance,
                 colors: LIGHT_HEX.into(),
-                raised: shadow(&LIGHT_SHADOW_RAISED),
-                overlay: shadow(&LIGHT_SHADOW_OVERLAY),
+                raised: shadow(&LIGHT_SHADOW_RAISED, scale),
+                overlay: shadow(&LIGHT_SHADOW_OVERLAY, scale),
             },
             Appearance::Dark => Self {
                 appearance,
                 colors: DARK_HEX.into(),
-                raised: shadow(&DARK_SHADOW_RAISED),
-                overlay: shadow(&DARK_SHADOW_OVERLAY),
+                raised: shadow(&DARK_SHADOW_RAISED, scale),
+                overlay: shadow(&DARK_SHADOW_OVERLAY, scale),
             },
         }
+    }
+
+    /// Draws the theme's pixel-set parts again at a new zoom: shadows and the scrollbar.
+    pub(crate) fn rescale(cx: &mut App) {
+        let appearance = cx
+            .try_global::<Self>()
+            .map_or(Appearance::Light, |theme| theme.appearance);
+
+        Self::install(appearance, cx);
+    }
+
+    fn install(appearance: Appearance, cx: &mut App) {
+        let scale = crate::scale::get(cx);
+        let theme = Self::at(appearance, scale);
+
+        install_scrollbar(&theme, scale, cx);
+        cx.set_global(theme);
+        cx.refresh_windows();
     }
 
     /// Follows the system's light or dark setting for as long as the window lives.
@@ -78,11 +101,7 @@ impl Theme {
             return;
         }
 
-        let theme = Self::new(appearance);
-
-        install_scrollbar(&theme, cx);
-        cx.set_global(theme);
-        cx.refresh_windows();
+        Self::install(appearance, cx);
     }
 }
 

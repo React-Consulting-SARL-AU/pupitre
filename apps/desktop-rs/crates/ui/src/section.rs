@@ -1,9 +1,10 @@
 use gpui::{
     AnyElement, App, InteractiveElement, IntoElement, ParentElement, Refineable, RenderOnce,
-    SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder, px,
+    SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder,
 };
 
 use crate::label::Label;
+use crate::scale::u;
 use crate::theme::ActiveTheme;
 
 /// A titled block of a page: its caption, what qualifies it, and the gestures that concern it alone.
@@ -69,7 +70,7 @@ impl RenderOnce for Section {
             .debug_selector(|| SECTION_HEAD.into())
             .flex()
             .flex_wrap()
-            .min_h(px(28.))
+            .min_h(u(28.))
             .items_center()
             .justify_between()
             .gap_3()

@@ -234,6 +234,10 @@ impl TerminalView {
         self.focus_requested = false;
     }
 
+    pub fn settings(&self) -> TerminalSettings {
+        self.settings
+    }
+
     /// One size and face for every session: the reader's settings, zoom included, apply at once.
     pub fn set_settings(&mut self, settings: TerminalSettings, cx: &mut Context<Self>) {
         if settings.scrollback != self.settings.scrollback
@@ -284,9 +288,7 @@ impl TerminalView {
         }
 
         self.search_refresh = Some(cx.spawn(async move |view, cx| {
-            cx.background_executor()
-                .timer(SEARCH_REFRESH - since)
-                .await;
+            cx.background_executor().timer(SEARCH_REFRESH - since).await;
             view.update(cx, |view, cx| {
                 view.search_refresh = None;
                 view.search.refresh(&view.screen);

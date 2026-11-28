@@ -8,6 +8,7 @@ use gpui::{
 
 use crate::focus::{child_id, ring};
 use crate::icon::IconName;
+use crate::scale::u;
 use crate::status_dot::{StatusDot, StatusShape, Tone};
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_MD;
@@ -136,14 +137,14 @@ fn rail(steps: Steps, cx: &App) -> gpui::Stateful<gpui::Div> {
                         .flex()
                         .flex_col()
                         .items_center()
-                        .pt(px(6.))
+                        .pt(u(6.))
                         .child(
                             StatusDot::new(shape, Tone::Neutral)
                                 .size(12.)
                                 .id(nth(&steps.id, "dot", index)),
                         )
                         .when(index < last, |axis| {
-                            axis.child(div().w(px(2.)).flex_1().bg(if stand == Stand::Done {
+                            axis.child(div().w(u(2.)).flex_1().bg(if stand == Stand::Done {
                                 colors.ink_3
                             } else {
                                 colors.line
@@ -206,7 +207,7 @@ fn numbered(steps: Steps, cx: &App) -> gpui::Stateful<gpui::Div> {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(px(24.))
+            .size(u(24.))
             .rounded_full()
             .border_1()
             .border_color(border)
@@ -219,7 +220,7 @@ fn numbered(steps: Steps, cx: &App) -> gpui::Stateful<gpui::Div> {
                     mark.child(
                         svg()
                             .path(IconName::Check.path())
-                            .size(px(12.))
+                            .size(u(12.))
                             .text_color(ink),
                     )
                 } else {
@@ -247,9 +248,9 @@ fn numbered(steps: Steps, cx: &App) -> gpui::Stateful<gpui::Div> {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .py(px(2.))
+                    .py(u(2.))
                     .pr_1()
-                    .rounded(px(RADIUS_MD))
+                    .rounded(u(RADIUS_MD))
                     .cursor_pointer()
                     .hover(|style| style.text_color(colors.ink))
                     .focus_visible(|style| style.shadow(ring(&theme)))
@@ -262,7 +263,7 @@ fn numbered(steps: Steps, cx: &App) -> gpui::Stateful<gpui::Div> {
                 .flex()
                 .items_center()
                 .gap_2()
-                .py(px(2.))
+                .py(u(2.))
                 .pr_1()
                 .child(mark)
                 .child(name)
@@ -277,7 +278,7 @@ fn numbered(steps: Steps, cx: &App) -> gpui::Stateful<gpui::Div> {
                 .gap_2()
                 .child(content)
                 .when(index < last, |step| {
-                    step.child(div().h(px(1.)).w(px(24.)).bg(if stand == Stand::Done {
+                    step.child(div().h(px(1.)).w(u(24.)).bg(if stand == Stand::Done {
                         colors.ink_3
                     } else {
                         colors.line
@@ -312,7 +313,7 @@ mod tests {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let went = self.went.clone();
 
-            div().p_4().w(px(640.)).child(
+            div().p_4().w(u(640.)).child(
                 Steps::numbered("setup", "Backup setup")
                     .step("Bucket")
                     .step("Passphrase")
@@ -344,7 +345,7 @@ mod tests {
 
     impl Render for Onboarding {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().w(px(240.)).child(
+            div().w(u(240.)).child(
                 Steps::rail("onboarding", "Onboarding")
                     .step("Server")
                     .step("Inspection")

@@ -1,8 +1,7 @@
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use system::{CommandSpawner, Process, Spawner};
+use system::{CommandSpawner, Process, Spawner, borrowed_port, port_bindable, port_listening};
 
 const ANSWER_WITHIN: Duration = Duration::from_millis(80);
 
@@ -21,19 +20,15 @@ pub struct SystemPorts;
 
 impl Probe for SystemPorts {
     fn free(&self, port: u16) -> bool {
-        TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok()
+        port_bindable(port)
     }
 
     fn borrow(&self) -> Option<u16> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).ok()?;
-
-        listener.local_addr().ok().map(|address| address.port())
+        borrowed_port()
     }
 
     fn answers(&self, port: u16) -> bool {
-        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-
-        TcpStream::connect_timeout(&address, ANSWER_WITHIN).is_ok()
+        port_listening(port, ANSWER_WITHIN)
     }
 }
 

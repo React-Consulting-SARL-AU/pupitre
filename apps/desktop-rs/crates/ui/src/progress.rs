@@ -2,10 +2,11 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, prelude::FluentBuilder, px, relative,
+    SharedString, Styled, Window, div, prelude::FluentBuilder, relative,
 };
 
 use crate::focus::child_id;
+use crate::scale::u;
 use crate::status_dot::{Tone, breathe};
 use crate::theme::ActiveTheme;
 use crate::tokens::MOTION_BREATHE;
@@ -75,7 +76,7 @@ impl RenderOnce for Progress {
             .indeterminate(self.value.is_none())
             .when_some(self.value, gpui_base::Progress::value)
             .w_full()
-            .h(px(4.))
+            .h(u(4.))
             .overflow_hidden()
             .rounded_full()
             .bg(theme.colors.line)

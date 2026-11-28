@@ -3,9 +3,10 @@ use std::time::Duration;
 use gpui::{
     Animation, AnimationExt, App, DefiniteLength, ElementId, InteractiveElement, IntoElement,
     ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, relative,
+    prelude::FluentBuilder, relative,
 };
 
+use crate::scale::u;
 use crate::status_dot::breathe;
 use crate::theme::ActiveTheme;
 use crate::tokens::{MOTION_BREATHE, RADIUS_MD, RADIUS_SM, SPACE_GUTTER};
@@ -40,13 +41,13 @@ impl RenderOnce for Skeleton {
         let shape = div()
             .flex_none()
             .w(self.width)
-            .h(px(self.height))
+            .h(u(self.height))
             .bg(cx.theme().colors.raised)
             .map(|shape| {
                 if self.round {
                     shape.rounded_full()
                 } else {
-                    shape.rounded(px(RADIUS_SM))
+                    shape.rounded(u(RADIUS_SM))
                 }
             });
 
@@ -73,7 +74,7 @@ fn frame(cx: &App) -> gpui::Div {
 
     div()
         .overflow_hidden()
-        .rounded(px(RADIUS_MD))
+        .rounded(u(RADIUS_MD))
         .border_1()
         .border_color(theme.colors.line)
         .bg(theme.colors.surface)
@@ -118,18 +119,18 @@ impl RenderOnce for SkeletonRows {
                 .items_center()
                 .gap_3()
                 .px_4()
-                .py(px(14.))
+                .py(u(14.))
                 .when(row + 1 < self.rows, |row| {
                     row.border_b_1().border_color(line)
                 })
-                .child(Skeleton::new(part("dot"), px(14.), 14.).round())
+                .child(Skeleton::new(part("dot"), u(14.), 14.).round())
                 .child(Skeleton::new(
                     part("name"),
                     relative(WIDTHS[row % WIDTHS.len()]),
                     14.,
                 ))
                 .child(div().flex_1())
-                .child(Skeleton::new(part("pill"), px(64.), 20.).round())
+                .child(Skeleton::new(part("pill"), u(64.), 20.).round())
         });
 
         let shell = if self.framed { frame(cx) } else { div() };
@@ -173,7 +174,7 @@ impl RenderOnce for SkeletonCards {
                         .flex()
                         .items_center()
                         .gap_3()
-                        .child(Skeleton::new(part("dot"), px(16.), 16.).round())
+                        .child(Skeleton::new(part("dot"), u(16.), 16.).round())
                         .child(Skeleton::new(part("title"), relative(1. / 3.), 14.)),
                 )
                 .child(Skeleton::new(part("line"), relative(0.75), 12.))
@@ -185,7 +186,7 @@ impl RenderOnce for SkeletonCards {
             .aria_label(self.label)
             .flex()
             .flex_col()
-            .gap(px(SPACE_GUTTER))
+            .gap(u(SPACE_GUTTER))
             .children(cards)
     }
 }
