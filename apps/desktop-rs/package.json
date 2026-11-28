@@ -11,6 +11,6 @@
     "lint": "cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings",
     "lint:fix": "cargo fmt --all",
     "check:types": "cargo check --locked --workspace --all-targets",
-    "test": "cargo test --locked --workspace"
+    "test": "cargo test --locked --workspace --no-fail-fast"
   }
 }

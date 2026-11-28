@@ -169,7 +169,11 @@ fn types_into_the_program_copies_the_selection_and_fits_its_size(cx: &mut TestAp
     view.update(cx, |view, _| {
         view.screen_mut().select(6, 0, false, Granularity::Word)
     });
-    cx.simulate_keystrokes("cmd-c");
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-c"
+    } else {
+        "ctrl-shift-c"
+    });
 
     let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
 
