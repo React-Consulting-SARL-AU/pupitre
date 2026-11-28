@@ -234,8 +234,9 @@ pub fn install(reopen: fn(&mut App), cx: &mut App) {
     watch_wake(cx);
     follow_forwards(cx);
 
+    let tray = NativeTray::new(&Runtime::identity(cx));
     let background = cx.new(|_| Background {
-        mode: BackgroundMode::new(NativeTray::default(), SystemDock),
+        mode: BackgroundMode::new(tray, SystemDock),
     });
 
     cx.set_global(Held(background.clone()));

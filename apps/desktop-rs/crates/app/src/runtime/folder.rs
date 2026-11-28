@@ -5,8 +5,10 @@ use data::first_launch::{ImportPlan, Offer, Platform, pending};
 use data::servers::{ServersConfig, ServersStore};
 use data::ssh_config::{RenderOptions, SshServer, app_ssh_paths, read_system_hosts};
 use data::ssh_files::{ensure_link, write_ssh_config};
+use system::AppIdentity;
 
 use crate::fleet::{Fleet, Grant, Organization, Origin, Server};
+use crate::i18n::Menu;
 
 pub const SERVERS_FILE: &str = "servers.json";
 const DEFAULT_BUNDLE_ID: &str = "dev.pupitre.app";
@@ -32,6 +34,20 @@ pub fn bundle_id_of(folder: &Path) -> String {
 
 pub fn is_trial(folder: &Path) -> bool {
     bundle_id_of(folder).ends_with(TRIAL_SUFFIX)
+}
+
+/// The run's identity for everything the system shows or registers (tray, login item, notifications, link
+/// scheme), chosen at run time from the own folder rather than fixed at build time.
+pub fn app_identity(folder: &Path, words: &Menu) -> AppIdentity {
+    AppIdentity {
+        bundle_id: bundle_id_of(folder),
+        name: if is_trial(folder) {
+            words.app_trial
+        } else {
+            words.app
+        }
+        .to_owned(),
+    }
 }
 
 /// Where each system keeps an app's files: the Electron folders sit beside ours.
@@ -183,6 +199,21 @@ mod tests {
             crate::runtime::secrets::secrets_service(&installed),
             DEFAULT_BUNDLE_ID
         );
+
+        let words = &crate::i18n::Locale::Fr.strings().menu;
+        let trial_identity = app_identity(&trial, words);
+        let installed_identity = app_identity(&installed, words);
+
+        assert_eq!(trial_identity.bundle_id, "dev.pupitre.app.trial");
+        assert_eq!(trial_identity.name, "Pupitre (essai)");
+        assert_eq!(trial_identity.login_item_label(), "dev.pupitre.app.trial");
+        assert_eq!(
+            trial_identity.url_scheme(),
+            None,
+            "a trial never takes pupitre:// from the installed app"
+        );
+        assert_eq!(installed_identity.name, "Pupitre");
+        assert_eq!(installed_identity.url_scheme(), Some("pupitre"));
     }
 
     #[test]

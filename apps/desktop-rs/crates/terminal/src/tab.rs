@@ -252,7 +252,7 @@ impl TerminalTab {
 
                 // A flood queues hundreds of chunks between two wakeups of the app thread: they go in one update.
                 while waiting.len() < DRAIN_AT_ONCE
-                    && let Ok(Some(event)) = events.try_next()
+                    && let Ok(event) = events.try_recv()
                 {
                     waiting.push(event);
                 }

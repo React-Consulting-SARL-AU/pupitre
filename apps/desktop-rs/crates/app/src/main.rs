@@ -92,8 +92,8 @@ fn run(started: Option<Started>, ready: impl FnOnce(&mut App) + 'static) {
     let application = gpui_platform::application().with_assets(ui::Assets);
     let arrivals = started.as_ref().map(|_| Arrivals::new());
 
-    if let Some(arrivals) = arrivals.as_ref() {
-        os::hook(&application, arrivals);
+    if let (Some(arrivals), Some(started)) = (arrivals.as_ref(), started.as_ref()) {
+        os::hook(&application, arrivals, &started.identity());
     }
 
     application.run(move |cx| {

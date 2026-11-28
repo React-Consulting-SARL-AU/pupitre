@@ -1,16 +1,40 @@
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use crate::background::BACKGROUND_ARGUMENT;
+use crate::identity::AppIdentity;
 
 pub trait Notifier {
     fn notify(&self, title: &str, body: &str) -> Result<(), String>;
 }
 
-pub struct SystemNotifier;
+/// The sender is the identity's own name: a trial's notifications never read as the installed app's.
+pub struct SystemNotifier {
+    app_name: String,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    bundle_id: String,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    sender_set: std::sync::Once,
+}
+
+impl SystemNotifier {
+    pub fn new(identity: &AppIdentity) -> Self {
+        Self {
+            app_name: identity.name.clone(),
+            bundle_id: identity.bundle_id.clone(),
+            sender_set: std::sync::Once::new(),
+        }
+    }
+}
 
 impl Notifier for SystemNotifier {
     fn notify(&self, title: &str, body: &str) -> Result<(), String> {
+        // macOS ignores `appname` and shows the bundle the sender is set to, which can be set once per process.
+        #[cfg(target_os = "macos")]
+        self.sender_set.call_once(|| {
+            let _ = notify_rust::set_application(&self.bundle_id);
+        });
+
         notify_rust::Notification::new()
-            .appname("Pupitre")
+            .appname(&self.app_name)
             .summary(title)
             .body(body)
             .show()
@@ -109,9 +133,20 @@ pub fn set_startup(item: &dyn LoginItem, enabled: bool) -> Result<StartupState, 
     })
 }
 
+/// Named after the bundle id (`~/Library/LaunchAgents/<bundle id>.plist`), so a trial never replaces the app's.
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub struct SystemLoginItem {
-    #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
-    pub app_path: String,
+    label: String,
+    app_path: String,
+}
+
+impl SystemLoginItem {
+    pub fn new(identity: &AppIdentity, app_path: impl Into<String>) -> Self {
+        Self {
+            label: identity.login_item_label().to_owned(),
+            app_path: app_path.into(),
+        }
+    }
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -120,7 +155,7 @@ impl SystemLoginItem {
         let mut builder = auto_launch::AutoLaunchBuilder::new();
 
         builder
-            .set_app_name("Pupitre")
+            .set_app_name(&self.label)
             .set_app_path(&self.app_path)
             .set_args(&[BACKGROUND_ARGUMENT]);
 

@@ -101,6 +101,14 @@ impl Runtime {
         Self::get(cx).home.clone()
     }
 
+    /// The own folder's identity for the system; a run on another source registers nothing, the build's is enough.
+    pub fn identity(cx: &App) -> system::AppIdentity {
+        match Self::own_folder(cx) {
+            Some(folder) => folder::app_identity(&folder, &crate::i18n::t(cx).menu),
+            None => system::AppIdentity::from_build_env(),
+        }
+    }
+
     /// A trial identity, run beside the installed app and named so on every surface it shows.
     pub fn is_trial(cx: &App) -> bool {
         Self::own_folder(cx).is_some_and(|folder| folder::is_trial(&folder))

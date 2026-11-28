@@ -698,7 +698,10 @@ pub fn backups(trial: &Trial, id: &str, pump: &mut Pump, cx: &mut TestAppContext
     });
 
     trial.note(format!("9. console lists {} backup(s)", listed.len()));
-    on_server(trial, "sed -i 's/trial-marker before/trial-marker after/' /home/dev/.gitconfig");
+    on_server(
+        trial,
+        "sed -i 's/trial-marker before/trial-marker after/' /home/dev/.gitconfig",
+    );
 
     page.update(cx, |page, cx| {
         page.ask_revert(listed.first().cloned(), cx);

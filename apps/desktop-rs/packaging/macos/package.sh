@@ -3,8 +3,18 @@
 set -euo pipefail
 
 version="${PUPITRE_RELEASE_VERSION:?PUPITRE_RELEASE_VERSION is required}"
-bundle_id="${PUPITRE_BUNDLE_ID:-dev.pupitre.app}"
-url_scheme="${PUPITRE_URL_SCHEME:-pupitre}"
+installed_bundle_id="dev.pupitre.app"
+bundle_id="${PUPITRE_BUNDLE_ID:-$installed_bundle_id}"
+app_name="${PUPITRE_APP_NAME:-Pupitre}"
+
+# Only the installed identity answers pupitre://: a trial bundle registering it would steal the app's links.
+if [[ "$bundle_id" == "$installed_bundle_id" ]]; then
+  url_scheme="${PUPITRE_URL_SCHEME:-pupitre}"
+else
+  url_scheme=""
+fi
+
+export PUPITRE_BUNDLE_ID="$bundle_id" PUPITRE_APP_NAME="$app_name"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 workspace="$(cd "$here/../.." && pwd)"
@@ -23,7 +33,11 @@ lipo -create -output "$app/Contents/MacOS/pupitre" \
   "$target/x86_64-apple-darwin/release/pupitre"
 
 sed -e "s/@BUNDLE_ID@/$bundle_id/" -e "s/@VERSION@/$version/" -e "s/@URL_SCHEME@/$url_scheme/" \
-  "$here/Info.plist" > "$app/Contents/Info.plist"
+  -e "s/@APP_NAME@/$app_name/" "$here/Info.plist" > "$app/Contents/Info.plist"
+
+if [[ -z "$url_scheme" ]]; then
+  /usr/libexec/PlistBuddy -c "Delete :CFBundleURLTypes" "$app/Contents/Info.plist"
+fi
 cp "$workspace/packaging/icons/icon.icns" "$app/Contents/Resources/icon.icns"
 
 if [[ -n "${APPLE_CERTIFICATE:-}" ]]; then

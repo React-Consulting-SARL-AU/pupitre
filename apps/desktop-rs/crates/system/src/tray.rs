@@ -88,9 +88,18 @@ mod native {
     const SCALE: u32 = 2;
 
     /// Built on the main thread, where GPUI runs the platform's event loop.
-    #[derive(Default)]
     pub struct NativeTray {
+        title: String,
         shown: Option<TrayIcon>,
+    }
+
+    impl NativeTray {
+        pub fn new(identity: &crate::identity::AppIdentity) -> Self {
+            Self {
+                title: identity.name.clone(),
+                shown: None,
+            }
+        }
     }
 
     fn menu_of(lines: &[TrayLine]) -> Result<Menu, String> {
@@ -133,7 +142,7 @@ mod native {
             let builder = TrayIconBuilder::new().with_icon(icon()?);
 
             let shown = builder
-                .with_tooltip("Pupitre")
+                .with_tooltip(&self.title)
                 .with_menu(Box::new(menu))
                 .build()
                 .map_err(|error| error.to_string())?;
@@ -166,6 +175,8 @@ mod linux {
     use super::{TRAY_POINTS, Tray, TrayLine, tray_bitmap};
 
     struct Item {
+        id: String,
+        title: String,
         lines: Vec<TrayLine>,
         clicks: Sender<String>,
     }
@@ -180,11 +191,11 @@ mod linux {
 
     impl ksni::Tray for Item {
         fn id(&self) -> String {
-            "pupitre".to_owned()
+            self.id.clone()
         }
 
         fn title(&self) -> String {
-            "Pupitre".to_owned()
+            self.title.clone()
         }
 
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
@@ -221,13 +232,17 @@ mod linux {
     }
 
     pub struct NativeTray {
+        id: String,
+        title: String,
         shown: Option<Handle<Item>>,
         clicks: (Sender<String>, Receiver<String>),
     }
 
-    impl Default for NativeTray {
-        fn default() -> Self {
+    impl NativeTray {
+        pub fn new(identity: &crate::identity::AppIdentity) -> Self {
             Self {
+                id: identity.tray_id(),
+                title: identity.name.clone(),
                 shown: None,
                 clicks: channel(),
             }
@@ -243,6 +258,8 @@ mod linux {
             }
 
             let item = Item {
+                id: self.id.clone(),
+                title: self.title.clone(),
                 lines: lines.to_vec(),
                 clicks: self.clicks.0.clone(),
             };

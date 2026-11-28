@@ -268,28 +268,27 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_taken_port_is_not_bindable_until_released() {
+    // A released port can be taken at once by a parallel test, so only held ports and port 0 are asserted.
+    fn held_port() -> (TcpListener, u16) {
         let held = TcpListener::bind((LOOPBACK, 0)).expect("bind");
         let port = held.local_addr().expect("address").port();
 
-        assert!(!port_bindable(port));
-
-        drop(held);
-
-        assert!(port_bindable(port));
-        assert!(borrowed_port().is_some_and(|port| port > 0));
+        (held, port)
     }
 
     #[test]
-    fn a_listener_answers_and_a_closed_port_does_not() {
-        let held = TcpListener::bind((LOOPBACK, 0)).expect("bind");
-        let port = held.local_addr().expect("address").port();
+    fn a_taken_port_is_not_bindable() {
+        let (_held, port) = held_port();
 
-        assert!(port_listening(port, Duration::from_secs(1)));
+        assert!(!port_bindable(port));
+        assert!(borrowed_port().is_some_and(|borrowed| borrowed > 0 && borrowed != port));
+    }
 
-        drop(held);
+    #[test]
+    fn a_listener_answers_and_port_zero_never_does() {
+        let (_held, port) = held_port();
 
-        assert!(!port_listening(port, Duration::from_millis(200)));
+        assert!(port_listening(port, Duration::from_secs(5)));
+        assert!(!port_listening(0, Duration::from_secs(5)));
     }
 }

@@ -10,11 +10,12 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{App, AppContext, Application, Context, Entity, Global};
 use integration::{AppUpdater, Boot, BootContext, Session, SystemBootEffects, app_updater, boot};
 use system::{
-    AccountQuery, BackgroundNeeds, DeepLink, Directory, MenuCommand, MenuTitle, MenuWords,
-    Platform, SystemRole, install_hooks, install_menus, menu_template, parse_deep_link,
+    AccountQuery, AppIdentity, BackgroundNeeds, DeepLink, Directory, MenuCommand, MenuTitle,
+    MenuWords, Platform, SystemRole, install_hooks, install_menus, menu_template, parse_deep_link,
 };
 use updater::{BuildConfig, Installed, Reopen, UpdateState};
 
+use crate::runtime::Runtime;
 use crate::runtime::help::{HelpPage, open_help};
 use crate::stores::account::AccountArea;
 use crate::stores::navigation::{Navigation, SettingsSection, View};
@@ -68,7 +69,9 @@ pub fn follow_startup(enabled: bool, cx: &mut App) {
         return;
     };
 
-    match system::set_startup(&system::SystemLoginItem { app_path }, enabled) {
+    let item = system::SystemLoginItem::new(&Runtime::identity(cx), app_path);
+
+    match system::set_startup(&item, enabled) {
         Ok(state) => log::info!("launch at login set to {}", state.enabled),
         Err(error) => log::warn!("launch at login not set: {error}"),
     }
@@ -120,6 +123,13 @@ pub struct Started {
     app_path: Option<PathBuf>,
 }
 
+impl Started {
+    /// Read before `run`, when only the folder is known: the language is the one the process starts in.
+    pub fn identity(&self) -> AppIdentity {
+        crate::runtime::folder::app_identity(&self.folder, &crate::i18n::spoken().strings().menu)
+    }
+}
+
 /// Links and second launches reach the app here, whatever thread they arrive on.
 pub struct Arrivals {
     sender: UnboundedSender<Option<String>>,
@@ -134,14 +144,21 @@ impl Arrivals {
     }
 }
 
-/// Before `run`: the URL scheme and the Dock's reopen go into the same queue as a second launch.
-pub fn hook(application: &Application, arrivals: &Arrivals) {
+/// Before `run`: the URL scheme and the Dock's reopen go into the same queue as a second launch. An identity that
+/// does not own `pupitre://` (a trial beside the installed app) follows no link, or it would steal the app's.
+pub fn hook(application: &Application, arrivals: &Arrivals, identity: &AppIdentity) {
     let links = arrivals.sender.clone();
     let reopened = arrivals.sender.clone();
+    let follows_links = identity.url_scheme().is_some();
 
     install_hooks(
         application,
         move |opened| {
+            if !follows_links {
+                log::info!("{} links left to the installed app", opened.len());
+                return;
+            }
+
             for link in opened {
                 let _ = links.unbounded_send(Some(link));
             }

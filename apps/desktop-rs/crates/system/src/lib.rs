@@ -3,6 +3,7 @@ mod background;
 mod deep_link;
 mod desktop;
 mod forward;
+mod identity;
 mod instance;
 mod menu;
 mod power;
@@ -24,6 +25,7 @@ pub use forward::{
     ForwardOptions, ForwardRefusal, LocalPort, LocalPorts, borrowed_port, local_port_for,
     next_retry, port_bindable, port_listening, remote_port, ssh_forward_args,
 };
+pub use identity::{AppIdentity, INSTALLED_BUNDLE_ID};
 pub use instance::{Arrival, InstanceLock, Primary, arrival_of};
 pub use menu::{AppMenu, MenuCommand, MenuEntry, MenuTitle, SystemRole, menu_template};
 #[cfg(target_os = "linux")]
