@@ -3,7 +3,7 @@ mod attention;
 mod background;
 mod boot;
 mod demo;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod e2e;
 mod fleet;
 mod format;

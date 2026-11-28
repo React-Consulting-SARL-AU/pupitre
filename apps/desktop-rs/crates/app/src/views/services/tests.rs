@@ -202,6 +202,9 @@ fn a_database_shell_runs_the_agents_one_line_quoted_and_refuses_a_second_line() 
 
 #[gpui::test]
 fn a_reserved_shell_opens_a_server_tab_on_its_session(cx: &mut TestAppContext) {
+    // The fake tmux answers from its own threads, as ssh would.
+    cx.executor().allow_parking();
+
     let window = shell_window(Locale::En, cx);
 
     window.update(|_, cx| {
