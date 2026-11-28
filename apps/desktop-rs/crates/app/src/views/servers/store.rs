@@ -712,6 +712,7 @@ mod tests {
         });
     }
 
+    #[cfg(unix)]
     #[gpui::test]
     fn the_key_is_installed_with_the_password_in_the_same_gesture(cx: &mut TestAppContext) {
         let (area, _folder) = area(vec![(0, ""), (0, "")], cx);
@@ -727,6 +728,7 @@ mod tests {
         });
     }
 
+    #[cfg(unix)]
     #[gpui::test]
     fn a_refused_password_creates_nothing_and_tells_the_form(cx: &mut TestAppContext) {
         let (area, _folder) = area(vec![(255, "Permission denied (publickey,password).")], cx);

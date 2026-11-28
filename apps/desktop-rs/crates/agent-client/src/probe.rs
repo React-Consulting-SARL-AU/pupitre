@@ -79,6 +79,7 @@ pub fn run_shell_probe(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::ssh_run::tests::fake_ssh;
 
     const PROBE: &str = r#"{"os":"ubuntu","version":"24.04","arch":"amd64","ram_mb":4096,"disk_free_gb":40.5,"sudo":true,"docker":false,"panel":null,"agent_version":null,"installed_modules":[],"ports":[],"verdict":{"level":"ready","kind":"bare","reasons":[],"fixes":[]}}"#;
@@ -94,6 +95,7 @@ mod tests {
         assert!(parse_probe("motd only\n").is_none());
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_probe_runs_its_script_on_stdin_and_reads_the_answer() {
         let folder = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
@@ -108,6 +110,7 @@ mod tests {
         assert_eq!(probe.map(|probe| probe.os), Ok("ubuntu".to_owned()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_failed_silent_or_slow_probe_is_named() {
         let folder = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));

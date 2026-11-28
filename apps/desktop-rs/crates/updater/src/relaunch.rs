@@ -201,6 +201,7 @@ mod tests {
         assert!(script.ends_with("Start-Process -FilePath 'C:\\Users\\o''neil\\AppData\\Local\\Programs\\Pupitre\\Pupitre.exe'"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_helper_script_waits_for_a_gone_process_then_execs() {
         let mut gone = std::process::Command::new("/usr/bin/true")
@@ -218,6 +219,7 @@ mod tests {
         assert!(status.success());
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_process_launcher_starts_a_detached_program() {
         let started = ProcessLauncher.launch(&Detached {

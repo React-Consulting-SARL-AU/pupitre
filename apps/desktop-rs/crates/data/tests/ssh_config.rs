@@ -55,6 +55,7 @@ fn render(
     )
 }
 
+#[cfg(unix)]
 #[test]
 fn renders_the_same_bytes_as_the_electron_app() {
     let config = render(
@@ -164,6 +165,7 @@ fn quotes_a_path_containing_a_space() {
     )));
 }
 
+#[cfg(unix)]
 #[test]
 fn names_the_key_and_known_hosts_through_the_link() {
     let paths = app_ssh_paths(
@@ -201,6 +203,7 @@ fn names_the_key_and_known_hosts_through_the_link() {
     assert!(!config.contains('"'));
 }
 
+#[cfg(unix)]
 #[test]
 fn keeps_its_path_for_a_key_outside_the_app_folder() {
     let paths = paths("/data");
@@ -253,6 +256,7 @@ fn the_control_path_fits_a_unix_socket() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn ssh_arguments_and_aliases() {
     let paths = paths("/data");

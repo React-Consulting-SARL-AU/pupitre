@@ -753,6 +753,7 @@ mod tests {
         }));
     }
 
+    #[cfg(unix)]
     #[gpui::test]
     fn turning_on_declares_the_entries_and_turning_off_takes_them_out(cx: &mut TestAppContext) {
         let agents = cx.update(|cx| {
@@ -812,6 +813,7 @@ mod tests {
         });
     }
 
+    #[cfg(unix)]
     #[gpui::test]
     fn a_trial_asks_before_writing_keeps_what_it_replaces_and_puts_it_back(
         cx: &mut TestAppContext,

@@ -277,14 +277,18 @@ fn points_each_imported_key_path_at_the_new_folder() {
     let app_data = tempfile::tempdir().unwrap();
     let destination = tempfile::tempdir().unwrap();
     let source = fixture(app_data.path());
-    let inside = source.path.join("keys/srv-1");
+    let inside = source.path.join("keys").join("srv-1");
     put(
         &source.path,
         "servers.json",
-        format!(
-            r#"{{"version":4,"servers":[{{"id":"srv-1","keyPath":"{}"}},{{"id":"srv-2","keyPath":"/elsewhere/id"}}]}}"#,
-            inside.display()
-        )
+        serde_json::json!({
+            "version": 4,
+            "servers": [
+                { "id": "srv-1", "keyPath": inside },
+                { "id": "srv-2", "keyPath": "/elsewhere/id" },
+            ],
+        })
+        .to_string()
         .as_bytes(),
     );
 
@@ -303,7 +307,8 @@ fn points_each_imported_key_path_at_the_new_folder() {
         written["servers"][0]["keyPath"],
         destination
             .path()
-            .join("keys/srv-1")
+            .join("keys")
+            .join("srv-1")
             .to_string_lossy()
             .as_ref()
     );

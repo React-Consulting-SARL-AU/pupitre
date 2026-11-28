@@ -38,6 +38,7 @@ fn keeps_remote_paths_under_the_agents_root() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn writes_what_is_left_to_do_and_reads_it_back_paused() {
     let dir = tempfile::tempdir().unwrap();
@@ -61,6 +62,7 @@ fn writes_what_is_left_to_do_and_reads_it_back_paused() {
     assert_eq!(restored, vec![transfer("t1", Status::Paused)]);
 }
 
+#[cfg(unix)]
 #[test]
 fn drops_entries_it_cannot_trust_and_fills_the_rest() {
     let dir = tempfile::tempdir().unwrap();

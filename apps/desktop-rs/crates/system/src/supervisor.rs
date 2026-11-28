@@ -218,6 +218,7 @@ impl Spawner for CommandSpawner {
 mod command_tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn a_spawned_process_is_seen_exiting() {
         let spawner = CommandSpawner {

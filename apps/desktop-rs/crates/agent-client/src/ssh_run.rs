@@ -152,7 +152,7 @@ pub fn run_ssh(command: SshCommand<'_>) -> SshRun {
     run
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) mod tests {
     use std::path::PathBuf;
 

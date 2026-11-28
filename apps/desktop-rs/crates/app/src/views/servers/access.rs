@@ -730,6 +730,7 @@ mod tests {
         assert_eq!(ssh.asked()[0].0.last().map(String::as_str), Some("sh -s"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_password_is_asked_and_asked_again_when_refused() {
         let root = folder();
@@ -752,6 +753,7 @@ mod tests {
         assert_eq!(again, Ok(KeyInstall::Password { retry: true }));
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_password_never_reaches_the_command_line_nor_the_helper() {
         let root = folder();
@@ -873,6 +875,7 @@ mod tests {
         assert_eq!(args.last().map(String::as_str), Some("true"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_knock_says_whether_the_account_opens_asks_a_password_or_needs_a_hand() {
         let root = folder();

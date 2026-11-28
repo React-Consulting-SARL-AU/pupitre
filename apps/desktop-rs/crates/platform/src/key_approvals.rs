@@ -179,9 +179,15 @@ impl ApprovalSigner for SshKeygenSigner {
 }
 
 fn which(binary: &Path) -> Option<PathBuf> {
+    let named = if binary.extension().is_none() {
+        binary.with_extension(std::env::consts::EXE_EXTENSION)
+    } else {
+        binary.to_owned()
+    };
+
     std::env::var_os("PATH").and_then(|paths| {
         std::env::split_paths(&paths)
-            .map(|dir| dir.join(binary))
+            .map(|dir| dir.join(&named))
             .find(|candidate| candidate.is_file())
     })
 }
