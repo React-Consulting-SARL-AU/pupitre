@@ -3,17 +3,23 @@
 #[cfg(target_os = "macos")]
 use crate::safe_storage::SafeStoragePasswords;
 
-/// Electron sets the Keychain item to service "<app> Safe Storage", account "<app>" (`electron_browser_main_parts.cc`).
+/// Chromium's Keychain item: service "<app> Safe Storage", account "<app> Key"; older Electron builds wrote account "<app>".
 #[cfg(target_os = "macos")]
 pub struct MacSafeStorage;
 
 #[cfg(target_os = "macos")]
 impl SafeStoragePasswords for MacSafeStorage {
     fn password(&self, app_name: &str) -> Option<String> {
-        keyring::Entry::new(&format!("{app_name} Safe Storage"), app_name)
-            .ok()?
-            .get_password()
-            .ok()
+        let service = format!("{app_name} Safe Storage");
+
+        [format!("{app_name} Key"), app_name.to_owned()]
+            .iter()
+            .find_map(|account| {
+                keyring::Entry::new(&service, account)
+                    .ok()?
+                    .get_password()
+                    .ok()
+            })
     }
 }
 

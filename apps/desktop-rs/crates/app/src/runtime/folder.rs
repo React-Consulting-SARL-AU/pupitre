@@ -221,7 +221,7 @@ mod tests {
         let support = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
         let own = support.path().join(DEFAULT_BUNDLE_ID);
 
-        let electron = support.path().join("Pupitre");
+        let electron = support.path().join(data::import::PRODUCTION_NAME);
 
         std::fs::create_dir_all(&electron).unwrap_or_else(|error| panic!("{error}"));
         std::fs::write(electron.join(SERVERS_FILE), "{\"servers\":[]}")
