@@ -2,8 +2,9 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, InteractiveElement, IntoElement, ParentElement, Styled, Window, div,
-    prelude::FluentBuilder, px, relative,
+    prelude::FluentBuilder, relative,
 };
+use ui::scale::u;
 use ui::tokens::SPACE_GUTTER;
 use ui::{
     ActiveTheme, Button, Details, IconName, Inset, Panel, StatusDot, StatusShape, Tone, TypeExt,
@@ -179,7 +180,7 @@ pub fn report(
     div()
         .flex()
         .flex_col()
-        .gap(px(SPACE_GUTTER))
+        .gap(u(SPACE_GUTTER))
         .children(failures)
         .child(div().flex().flex_col().gap_1p5().children(warnings))
         .children(all_done)

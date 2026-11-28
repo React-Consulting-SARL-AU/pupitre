@@ -1,4 +1,5 @@
-use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, Window, div, px};
+use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, Window, div};
+use ui::scale::u;
 use ui::{ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, Dialog, IconName, TypeExt};
 
 use crate::i18n::{Strings, fill, t};
@@ -127,7 +128,7 @@ pub fn removal_button(
                 }))
                 .child(
                     div()
-                        .pt(px(4.))
+                        .pt(u(4.))
                         .text_small()
                         .text_color(colors.ink_3)
                         .child(words.removal_losses_note),

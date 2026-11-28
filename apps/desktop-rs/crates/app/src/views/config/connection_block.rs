@@ -5,9 +5,10 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, Global, InteractiveElement, IntoElement, ParentElement, SharedString,
-    Styled, Window, div, px, relative,
+    Styled, Window, div, relative,
 };
 use serde_json::Value;
+use ui::scale::u;
 use ui::tokens::RADIUS_MD;
 use ui::{ActiveTheme, Field, FieldText, Select, TypeExt};
 
@@ -69,7 +70,7 @@ impl ConfigScreen {
             .flex()
             .flex_col()
             .gap_3()
-            .rounded(px(RADIUS_MD))
+            .rounded(u(RADIUS_MD))
             .bg(colors.sunken)
             .p_4();
 

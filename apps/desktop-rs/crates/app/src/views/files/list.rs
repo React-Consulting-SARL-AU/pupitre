@@ -1,8 +1,9 @@
 use contract::schema::FsListResultEntriesItem as Entry;
 use gpui::{
     AnyElement, Context, ExternalPaths, InteractiveElement, IntoElement, ParentElement,
-    SharedString, Styled, Window, div, prelude::FluentBuilder, px, relative,
+    SharedString, Styled, Window, div, prelude::FluentBuilder, relative,
 };
+use ui::scale::u;
 use ui::tokens::RADIUS_MD;
 use ui::{
     ActiveTheme, ButtonVariant, CheckLine, EmptyState, ErrorNotice, IconButton, IconName,
@@ -143,7 +144,7 @@ fn rows(
     let count = entries.len();
 
     VirtualList::new("files-entries", count, move |range, window, cx| {
-        let dated = window.viewport_size().width >= px(DATED_FROM);
+        let dated = window.viewport_size().width >= ui::scale::on(DATED_FROM, window);
 
         range
             .filter_map(|at| {
@@ -314,7 +315,7 @@ pub fn list(browser: &FileBrowser, _: &mut Window, cx: &mut Context<FileBrowser>
         .flex_1()
         .min_h_0()
         .overflow_hidden()
-        .rounded(px(RADIUS_MD))
+        .rounded(u(RADIUS_MD))
         .border_1()
         .border_color(if dropping {
             colors.line_strong

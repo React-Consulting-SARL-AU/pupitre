@@ -4,8 +4,9 @@ use std::time::SystemTime;
 use contract::schema::FsStatResult;
 use gpui::{
     AnyElement, App, Context, Image, ImageFormat, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, Styled, StyledImage, Window, div, img, prelude::FluentBuilder, px, relative,
+    ParentElement, Styled, StyledImage, Window, div, img, prelude::FluentBuilder, relative,
 };
+use ui::scale::u;
 use ui::tokens::RADIUS_MD;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, ConfirmDialog,
@@ -43,14 +44,14 @@ fn sheet(stat: &FsStatResult, cx: &App) -> impl IntoElement {
 fn picture(image: Arc<Image>, cx: &App) -> impl IntoElement {
     div()
         .w_full()
-        .max_h(px(480.))
-        .rounded(px(RADIUS_MD))
+        .max_h(u(480.))
+        .rounded(u(RADIUS_MD))
         .bg(cx.theme().colors.sunken)
         .overflow_hidden()
         .child(
             img(image)
                 .w_full()
-                .max_h(px(480.))
+                .max_h(u(480.))
                 .object_fit(ObjectFit::Contain),
         )
 }
@@ -62,7 +63,7 @@ fn markdown(text: String, cx: &App) -> impl IntoElement {
         .flex_1()
         .min_h_0()
         .overflow_hidden()
-        .rounded(px(RADIUS_MD))
+        .rounded(u(RADIUS_MD))
         .border_1()
         .border_color(colors.line)
         .bg(colors.sunken)

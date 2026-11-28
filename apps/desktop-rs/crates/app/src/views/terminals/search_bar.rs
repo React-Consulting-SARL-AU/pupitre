@@ -1,9 +1,10 @@
 use gpui::{
     AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use terminal::search::Direction;
 use terminal::view::TerminalView;
+use ui::scale::u;
 use ui::{ActiveTheme, ButtonVariant, IconButton, IconName, TextField, TypeExt};
 
 use crate::i18n::{fill, t};
@@ -62,7 +63,7 @@ pub fn search_bar(
                     cx.stop_propagation();
                 }
             })
-            .child(div().w(px(208.)).child(TextField::line(&input)))
+            .child(div().w(u(208.)).child(TextField::line(&input)))
             .when_some(count, |bar, count| {
                 bar.child(
                     div()

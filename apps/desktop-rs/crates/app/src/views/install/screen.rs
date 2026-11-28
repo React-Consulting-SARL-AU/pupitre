@@ -3,8 +3,9 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, IntoElement, ParentElement, Render,
-    SharedString, Styled, Subscription, Window, div, px,
+    SharedString, Styled, Subscription, Window, div,
 };
+use ui::scale::u;
 use ui::tokens::SPACE_SECTION;
 use ui::{
     ActionBar, Button, ButtonVariant, Callout, CalloutTone, IconName, LiveDuration, Panel,
@@ -324,13 +325,7 @@ impl Render for InstallScreen {
         let mut screen = Screen::new("install", words.title)
             .column()
             .eyebrow(eyebrow)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(SPACE_SECTION))
-                    .children(body),
-            );
+            .child(div().flex().flex_col().gap(u(SPACE_SECTION)).children(body));
 
         if self.plain {
             screen = screen.plain();

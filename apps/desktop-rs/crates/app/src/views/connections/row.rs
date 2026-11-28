@@ -2,9 +2,10 @@ use std::f32::consts::FRAC_PI_2;
 
 use gpui::{
     AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Transformation, Window, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, Transformation, Window, div, prelude::FluentBuilder,
     radians, svg,
 };
+use ui::scale::u;
 use ui::{ActiveTheme, IconName, ServiceLogo, StatusDot, StatusShape, Tone, TypeExt};
 
 use crate::i18n::t;
@@ -62,7 +63,7 @@ pub fn row(descriptor: Descriptor, window: &mut Window, cx: &mut App) -> AnyElem
         .items_center()
         .gap_3()
         .px_5()
-        .py(px(14.))
+        .py(u(14.))
         .cursor_pointer()
         .hover(|style| style.bg(colors.raised))
         .on_click(move |_, _, cx| {
@@ -87,10 +88,10 @@ pub fn row(descriptor: Descriptor, window: &mut Window, cx: &mut App) -> AnyElem
                 )
                 .child(
                     div()
-                        .mt(px(2.))
+                        .mt(u(2.))
                         .flex()
                         .items_center()
-                        .gap(px(6.))
+                        .gap(u(6.))
                         .text_small()
                         .text_color(colors.ink_3)
                         .child(dot)
@@ -100,7 +101,7 @@ pub fn row(descriptor: Descriptor, window: &mut Window, cx: &mut App) -> AnyElem
         .child(
             svg()
                 .path(IconName::ChevronRight.path())
-                .size(px(14.))
+                .size(u(14.))
                 .flex_none()
                 .text_color(colors.ink_3)
                 .when(unfolded, |chevron| {

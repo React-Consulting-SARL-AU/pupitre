@@ -1,7 +1,8 @@
 use gpui::{
     AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    Styled, div, prelude::FluentBuilder, px, svg,
+    Styled, div, prelude::FluentBuilder, svg,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, IconName, Menu, MenuItem, MenuTrigger, StatusDot, StatusShape, Tone, TypeExt,
 };
@@ -88,7 +89,7 @@ fn card(server: Option<&Server>, label: &str, open: bool, cx: &App) -> AnyElemen
         .flex()
         .min_w_0()
         .items_baseline()
-        .gap(px(6.))
+        .gap(u(6.))
         .text_caption()
         .text_color(colors.ink_3)
         .child(
@@ -113,8 +114,8 @@ fn card(server: Option<&Server>, label: &str, open: bool, cx: &App) -> AnyElemen
         .flex()
         .items_center()
         .justify_start()
-        .gap(px(10.))
-        .rounded(px(ui::tokens::RADIUS_MD))
+        .gap(u(10.))
+        .rounded(u(ui::tokens::RADIUS_MD))
         .border_1()
         .border_color(if open {
             colors.line_strong
@@ -122,7 +123,7 @@ fn card(server: Option<&Server>, label: &str, open: bool, cx: &App) -> AnyElemen
             colors.line
         })
         .bg(if open { colors.raised } else { colors.base })
-        .px(px(10.))
+        .px(u(10.))
         .py_2()
         .line_height(gpui::relative(1.25))
         .hover(|style| style.border_color(colors.line_strong).bg(colors.raised))
@@ -133,7 +134,7 @@ fn card(server: Option<&Server>, label: &str, open: bool, cx: &App) -> AnyElemen
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .gap(px(2.))
+                .gap(u(2.))
                 .child(
                     div()
                         .truncate()
@@ -150,7 +151,7 @@ fn card(server: Option<&Server>, label: &str, open: bool, cx: &App) -> AnyElemen
         .child(
             svg()
                 .path(IconName::ChevronsUpDown.path())
-                .size(px(13.))
+                .size(u(13.))
                 .flex_none()
                 .text_color(colors.ink_4),
         )

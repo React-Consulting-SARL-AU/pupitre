@@ -7,8 +7,9 @@ mod parity;
 
 use gpui::{
     AnyElement, Context, ElementId, IntoElement, ParentElement, Render, SharedString, Styled,
-    Window, div, px,
+    Window, div,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, Appearance, IconButton, IconName, Label, ScrollArea, Sort, Theme, TypeExt,
     toast_layer, tooltip_layer,
@@ -58,7 +59,7 @@ fn id(parts: &[&str]) -> ElementId {
 fn row(caption: &str, cx: &mut Context<Gallery>) -> gpui::Div {
     div().flex().items_center().gap_3().child(
         div()
-            .w(px(96.))
+            .w(u(96.))
             .flex_none()
             .font_data()
             .text_caption()
@@ -144,7 +145,7 @@ impl Render for Gallery {
                         div()
                             .flex()
                             .flex_col()
-                            .gap(px(32.))
+                            .gap(u(32.))
                             .px_8()
                             .py_6()
                             .children(sections),

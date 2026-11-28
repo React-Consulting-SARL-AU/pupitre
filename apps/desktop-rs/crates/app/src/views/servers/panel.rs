@@ -1,7 +1,8 @@
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled,
-    Subscription, Window, div, px,
+    Subscription, Window, div,
 };
+use ui::scale::u;
 use ui::tokens::{SPACE_GUTTER, SPACE_SECTION};
 use ui::{Button, ButtonSize, ButtonVariant, EmptyState, IconName, Inset, Panel, Section};
 
@@ -207,7 +208,7 @@ impl Render for ServersPanel {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(SPACE_GUTTER))
+                .gap(u(SPACE_GUTTER))
                 .children(servers.iter().map(|server| {
                     self.row(server, active.as_deref() == Some(&server.id), window, cx)
                 }))
@@ -219,7 +220,7 @@ impl Render for ServersPanel {
         div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_SECTION))
+            .gap(u(SPACE_SECTION))
             .children(alert)
             .child(section.child(body))
             .child(crate::views::fleet::panel(false, window, cx))

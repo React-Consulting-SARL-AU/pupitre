@@ -1,8 +1,8 @@
 use gpui::{
-    AnyElement, App, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Window,
-    div, px,
+    AnyElement, App, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Window, div,
 };
 use gpui_base::input::{InputState, TextareaState};
+use ui::scale::u;
 use ui::{
     ActionBar, Button, ButtonVariant, CheckBox, CheckLine, Combobox, Field, FieldText, Inset, Look,
     NumberField, Panel, RadioGroup, RadioOption, RequiredLegend, Section, Select, ServiceLogo,
@@ -50,7 +50,7 @@ pub(super) fn keep(
 }
 
 fn sized(control: impl IntoElement) -> gpui::Div {
-    div().w(px(WIDTH)).child(control)
+    div().w(u(WIDTH)).child(control)
 }
 
 impl Gallery {
@@ -94,18 +94,18 @@ impl Gallery {
                 row("textarea", cx).child(sized(TextField::lines(&notes).text(FieldText::Prose))),
             )
             .child(
-                row("number", cx).child(div().w(px(160.)).child(NumberField::new(
+                row("number", cx).child(div().w(u(160.)).child(NumberField::new(
                     &port,
                     "Lower the port",
                     "Raise the port",
                 ))),
             )
             .child(
-                row("number wrong", cx).child(div().w(px(160.)).child(
+                row("number wrong", cx).child(div().w(u(160.)).child(
                     NumberField::new(&port, "Lower the port", "Raise the port").wrong(true),
                 )),
             )
-            .child(row("number off", cx).child(div().w(px(160.)).child(
+            .child(row("number off", cx).child(div().w(u(160.)).child(
                 NumberField::new(&port, "Lower the port", "Raise the port").disabled(true),
             )));
 
@@ -207,7 +207,7 @@ impl Gallery {
             lines = lines.child(
                 row(caption, cx).child(
                     div()
-                        .w(px(WIDTH))
+                        .w(u(WIDTH))
                         .flex()
                         .flex_col()
                         .gap_3()

@@ -1,7 +1,8 @@
 use gpui::{
     App, AppContext, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement, Render,
-    Styled, Subscription, Window, div, px,
+    Styled, Subscription, Window, div,
 };
+use ui::scale::u;
 use ui::tokens::SPACE_GUTTER;
 use ui::{ActiveTheme, Button, ButtonSize, ButtonVariant, IconName};
 
@@ -117,7 +118,7 @@ impl Render for ModuleConfig {
             .debug_selector(|| "module-config".to_owned())
             .flex()
             .flex_col()
-            .gap(px(SPACE_GUTTER))
+            .gap(u(SPACE_GUTTER))
             .child(self.form.clone())
             .child(foot(&self.draft, false, cx))
             .into_any_element()

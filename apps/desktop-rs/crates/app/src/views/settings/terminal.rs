@@ -1,7 +1,6 @@
-use gpui::{
-    App, Entity, Focusable, IntoElement, ParentElement, SharedString, Styled, Window, div, px,
-};
+use gpui::{App, Entity, Focusable, IntoElement, ParentElement, SharedString, Styled, Window, div};
 use gpui_base::input::{InputEvent, InputState};
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Field, IconName, Inset, NumberField, Panel,
     Section, Select, SwitchLine,
@@ -196,7 +195,7 @@ pub fn terminal(window: &mut Window, cx: &mut App) -> impl IntoElement {
                 div()
                     .grid()
                     .grid_cols(2)
-                    .gap(px(24.))
+                    .gap(u(24.))
                     .child(
                         Field::new(words.terminal_family_label, family)
                             .help(words.terminal_family_help),
@@ -210,7 +209,7 @@ pub fn terminal(window: &mut Window, cx: &mut App) -> impl IntoElement {
             .child(
                 div()
                     .mt_6()
-                    .pt(px(20.))
+                    .pt(u(20.))
                     .border_t_1()
                     .border_color(line)
                     .child(blink),

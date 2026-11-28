@@ -1,6 +1,7 @@
 use contract::schema::BackupManifestTrigger;
-use gpui::{App, Entity, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder, px};
+use gpui::{App, Entity, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder};
 use platform::PlatformBackup;
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, ConfirmButton, EmptyState, IconName, Panel,
     Section, SkeletonRows, TypeExt,
@@ -121,14 +122,14 @@ fn row(
         .items_center()
         .gap_4()
         .px_5()
-        .py(px(14.))
+        .py(u(14.))
         .child(
             div()
                 .flex()
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .gap(px(2.))
+                .gap(u(2.))
                 .child(
                     div()
                         .flex()

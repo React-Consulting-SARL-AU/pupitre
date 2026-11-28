@@ -1,8 +1,9 @@
 use contract::Project;
 use gpui::{
     Context, ElementId, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, Window, div, px,
+    Styled, Window, div,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, Clipped, ConfirmDialog,
     IconButton, IconName, Panel, ScrollArea, Section, TypeExt,
@@ -68,19 +69,19 @@ pub fn overview(
         div()
             .flex()
             .flex_col()
-            .gap(px(32.))
+            .gap(u(32.))
             .px_8()
             .py_6()
             .child(
                 div()
                     .flex()
                     .items_start()
-                    .gap(px(32.))
+                    .gap(u(32.))
                     .child(
                         div()
                             .flex()
                             .flex_col()
-                            .gap(px(32.))
+                            .gap(u(32.))
                             .flex_1()
                             .min_w_0()
                             .child(addresses(page, project, cx))
@@ -196,7 +197,7 @@ fn addresses(
 
     Section::new(strings.project.addresses_title)
         .action(publish)
-        .child(Panel::new().child(div().flex().flex_col().gap(px(6.)).children(rows)))
+        .child(Panel::new().child(div().flex().flex_col().gap(u(6.)).children(rows)))
         .children(refusal)
         .child(dialog)
 }
@@ -338,13 +339,13 @@ fn address_row(
         .debug_selector(|| ADDRESS_NAME.into())
         .flex()
         .flex_1()
-        .flex_basis(px(ADDRESS_MIN))
+        .flex_basis(u(ADDRESS_MIN))
         .min_w_0()
         .items_center()
         .gap_2()
         .child(
             div()
-                .w(px(80.))
+                .w(u(80.))
                 .flex_none()
                 .truncate()
                 .font_data()

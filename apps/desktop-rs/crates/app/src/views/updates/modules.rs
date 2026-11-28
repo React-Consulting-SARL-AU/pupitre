@@ -1,6 +1,7 @@
 use std::time::Instant;
 
-use gpui::{AnyElement, App, IntoElement, ParentElement, SharedString, Styled, div, px};
+use gpui::{AnyElement, App, IntoElement, ParentElement, SharedString, Styled, div};
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, Callout, CalloutTone, IconName, Panel, Section, StatusDot,
     StatusShape, Tone, TypeExt,
@@ -120,7 +121,7 @@ pub fn module_panel(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(6.))
+                    .gap(u(6.))
                     .children(failed)
                     .children(warned)
                     .child(report),

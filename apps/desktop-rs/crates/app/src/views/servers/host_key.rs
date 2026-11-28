@@ -2,8 +2,9 @@ use data::host_keys::{HostKeyDecision, SystemSsh, host_key, trust_reinstalled};
 use data::servers::{Server, ServersStore};
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, Global, IntoElement, ParentElement,
-    Styled, Task, div, px, relative,
+    Styled, Task, div, relative,
 };
+use ui::scale::u;
 use ui::{ActiveTheme, Button, ButtonVariant, Icon, IconName, Label, Panel, TypeExt};
 
 use super::phrase::Phrase;
@@ -173,7 +174,7 @@ pub fn host_key_alert(servers: &[Server], cx: &mut App) -> Option<AnyElement> {
                     .gap_3()
                     .child(
                         div()
-                            .mt(px(2.))
+                            .mt(u(2.))
                             .child(Icon::new(IconName::ShieldAlert, colors.danger).size(16.)),
                     )
                     .child(
@@ -188,17 +189,17 @@ pub fn host_key_alert(servers: &[Server], cx: &mut App) -> Option<AnyElement> {
                             )
                             .child(
                                 div()
-                                    .mt(px(6.))
+                                    .mt(u(6.))
                                     .line_height(relative(1.625))
                                     .text_color(colors.ink_2)
                                     .child(said),
                             )
                             .child(
                                 div()
-                                    .mt(px(20.))
+                                    .mt(u(20.))
                                     .grid()
                                     .grid_cols(2)
-                                    .gap(px(20.))
+                                    .gap(u(20.))
                                     .child(fingerprint(words.host_key_expected, expected, cx))
                                     .child(fingerprint(
                                         words.host_key_observed,
@@ -210,7 +211,7 @@ pub fn host_key_alert(servers: &[Server], cx: &mut App) -> Option<AnyElement> {
                             )
                             .children(fix.map(|fix| {
                                 div()
-                                    .mt(px(20.))
+                                    .mt(u(20.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .line_height(relative(1.625))
                                     .text_color(colors.ink)
@@ -218,7 +219,7 @@ pub fn host_key_alert(servers: &[Server], cx: &mut App) -> Option<AnyElement> {
                             }))
                             .child(
                                 div()
-                                    .mt(px(20.))
+                                    .mt(u(20.))
                                     .flex()
                                     .flex_wrap()
                                     .items_center()

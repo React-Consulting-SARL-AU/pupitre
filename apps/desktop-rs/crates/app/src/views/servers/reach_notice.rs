@@ -1,4 +1,5 @@
-use gpui::{App, IntoElement, ParentElement, RenderOnce, Styled, Window, div, px, relative};
+use gpui::{App, IntoElement, ParentElement, RenderOnce, Styled, Window, div, relative};
+use ui::scale::u;
 use ui::tokens::RADIUS_SM;
 use ui::{ActiveTheme, StatusDot, StatusShape, Tone, TypeExt};
 
@@ -70,7 +71,7 @@ impl RenderOnce for ReachNotice {
         let failed = matches!(self.reach, Reach::Failed(_));
         let note = |text: String| {
             let line = div()
-                .mt(px(2.))
+                .mt(u(2.))
                 .text_small()
                 .line_height(relative(1.625))
                 .text_color(colors.ink_3)
@@ -82,12 +83,12 @@ impl RenderOnce for ReachNotice {
         div()
             .flex()
             .items_start()
-            .gap(px(10.))
-            .rounded(px(RADIUS_SM))
+            .gap(u(10.))
+            .rounded(u(RADIUS_SM))
             .bg(colors.sunken)
             .px_3()
-            .py(px(10.))
-            .child(div().mt(px(2.)).child(dot.size(11.)))
+            .py(u(10.))
+            .child(div().mt(u(2.)).child(dot.size(11.)))
             .child(
                 div()
                     .min_w_0()

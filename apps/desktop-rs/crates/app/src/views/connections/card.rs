@@ -391,7 +391,7 @@ impl ConnectionCard {
             .flex()
             .flex_col()
             .gap_2()
-            .rounded(gpui::px(ui::tokens::RADIUS_MD))
+            .rounded(ui::scale::u(ui::tokens::RADIUS_MD))
             .border_1()
             .border_color(colors.line)
             .p_3()

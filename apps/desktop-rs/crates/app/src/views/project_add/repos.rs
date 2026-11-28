@@ -5,9 +5,10 @@ use std::time::SystemTime;
 
 use gpui::{
     AnyElement, Context, ElementId, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 use platform::GithubRepo;
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, Field, Icon, IconButton,
     IconName, ScrollArea, TextField, TypeExt, WaitingNotice,
@@ -118,7 +119,7 @@ fn picked(repo: &GithubRepo, cx: &mut Context<ProjectAdd>) -> AnyElement {
         .border_color(colors.line)
         .bg(colors.sunken)
         .px_3()
-        .py(px(10.))
+        .py(u(10.))
         .child(Icon::new(IconName::FolderGit2, colors.ink_3).size(13.))
         .child(
             div()
@@ -126,13 +127,13 @@ fn picked(repo: &GithubRepo, cx: &mut Context<ProjectAdd>) -> AnyElement {
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .gap(px(2.))
+                .gap(u(2.))
                 .child(
                     div()
                         .flex()
                         .min_w_0()
                         .items_center()
-                        .gap(px(6.))
+                        .gap(u(6.))
                         .child(
                             div()
                                 .truncate()
@@ -222,7 +223,7 @@ fn search(
             }
 
             div()
-                .max_h(px(256.))
+                .max_h(u(256.))
                 .child(
                     ScrollArea::new("github-repos").child(div().flex().flex_col().children(rows)),
                 )
@@ -291,7 +292,7 @@ fn row(
         .items_center()
         .gap_3()
         .px_3()
-        .py(px(10.))
+        .py(u(10.))
         .cursor_pointer()
         .when(index > 0, |row| row.border_t_1().border_color(colors.line))
         .when(picked, |row| row.bg(colors.raised))
@@ -307,7 +308,7 @@ fn row(
                 .flex_1()
                 .min_w_0()
                 .items_center()
-                .gap(px(6.))
+                .gap(u(6.))
                 .when(repo.private, |line| {
                     line.child(private_mark(
                         ElementId::NamedInteger("github-repo-private".into(), index as u64),

@@ -1,8 +1,9 @@
 use contract::{Pkgmgr, Project};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Window, div, px, svg,
+    StatefulInteractiveElement, Styled, Window, div, svg,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonVariant, ConfirmButton, IconName, ServiceLogo, StatePill,
     Tab as TabItem, TabBar, TypeExt, with_tooltip,
@@ -128,12 +129,12 @@ impl ProjectPage {
             .max_w_full()
             .whitespace_nowrap()
             .items_center()
-            .gap(px(6.))
+            .gap(u(6.))
             .rounded_full()
             .border_1()
             .border_color(colors.line)
             .px_2()
-            .py(px(2.))
+            .py(u(2.))
             .font_data()
             .text_caption()
             .text_color(colors.ink_3)
@@ -150,13 +151,13 @@ impl ProjectPage {
                 svg()
                     .flex_none()
                     .path(IconName::GitBranch.path())
-                    .size(px(10.))
+                    .size(u(10.))
                     .text_color(colors.ink_3),
             )
             .child(
                 div()
                     .min_w_0()
-                    .max_w(px(BRANCH_MAX))
+                    .max_w(u(BRANCH_MAX))
                     .truncate()
                     .child(git.current.clone()),
             )

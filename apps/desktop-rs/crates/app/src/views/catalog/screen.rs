@@ -3,9 +3,10 @@ use std::rc::Rc;
 use contract::schema::ProbeResult;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Render,
-    SharedString, Styled, Subscription, Window, div, px,
+    SharedString, Styled, Subscription, Window, div,
 };
 use gpui_base::input::{InputAccessibility, InputEvent, InputState};
+use ui::scale::{on, u};
 use ui::tokens::SPACE_SECTION;
 use ui::{ActionBar, Button, ButtonVariant, EmptyState, IconName, StepFailure, WaitingNotice};
 
@@ -156,7 +157,7 @@ impl CatalogScreen {
         let found = matching(&view.modules, &catalog.query);
         let groups = by_category(&found);
         let blocked = catalog.unreachable();
-        let columns = if window.viewport_size().width >= px(WIDE) {
+        let columns = if window.viewport_size().width >= on(WIDE, window) {
             2
         } else {
             1
@@ -227,13 +228,7 @@ impl Render for CatalogScreen {
         let mut screen = Screen::new("catalog", words.screen_title)
             .column()
             .eyebrow(eyebrow)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(SPACE_SECTION))
-                    .children(body),
-            );
+            .child(div().flex().flex_col().gap(u(SPACE_SECTION)).children(body));
 
         if self.plain {
             screen = screen.plain();

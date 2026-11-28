@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 use data::ssh_config::{Origin as SshOrigin, SshServer, read_system_hosts, ssh_names};
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, Global, InteractiveElement, IntoElement,
-    ParentElement, Styled, Subscription, div, px,
+    ParentElement, Styled, Subscription, div,
 };
+use ui::scale::u;
 use ui::tokens::RADIUS_SM;
 use ui::{ActiveTheme, Fact, FactList, Inset, Panel, Section, SwitchLine, TypeExt};
 
@@ -207,7 +208,7 @@ pub fn ssh(cx: &mut App) -> AnyElement {
                     div()
                         .debug_selector(|| "ssh-include".to_owned())
                         .mt_4()
-                        .rounded(px(RADIUS_SM))
+                        .rounded(u(RADIUS_SM))
                         .bg(colors.sunken)
                         .px_3()
                         .py_2()

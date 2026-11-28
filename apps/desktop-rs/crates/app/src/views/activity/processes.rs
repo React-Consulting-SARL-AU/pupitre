@@ -1,8 +1,9 @@
 use contract::schema::ProcessesListResultProcessesItem;
 use gpui::{
     AnyElement, App, ElementId, Entity, FontWeight, IntoElement, ParentElement, Styled, div,
-    prelude::FluentBuilder, px, relative,
+    prelude::FluentBuilder, relative,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, ButtonSize, ConfirmButton, EmptyState, IconName, Inset, Panel, Section, TypeExt,
 };
@@ -90,8 +91,8 @@ fn process_row(
                     .rounded_full()
                     .border_1()
                     .border_color(colors.line_strong)
-                    .px(px(6.))
-                    .py(px(2.))
+                    .px(u(6.))
+                    .py(u(2.))
                     .font_data()
                     .text_caption()
                     .text_color(colors.ink_2)
@@ -100,8 +101,8 @@ fn process_row(
         });
 
     let bar = div()
-        .mt(px(6.))
-        .h(px(3.))
+        .mt(u(6.))
+        .h(u(3.))
         .rounded_full()
         .overflow_hidden()
         .bg(colors.sunken)

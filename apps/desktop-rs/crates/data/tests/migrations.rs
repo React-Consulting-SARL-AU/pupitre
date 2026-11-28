@@ -254,10 +254,10 @@ fn fills_preference_and_forward_defaults_without_overriding_a_choice() {
         PREFERENCES_MIGRATIONS,
     );
 
-    assert_eq!(preferences.applied, vec![2, 3, 4]);
+    assert_eq!(preferences.applied, vec![2, 3, 4, 5]);
     assert_eq!(
         Value::Object(preferences.document),
-        json!({ "launchAtLogin": true, "version": 4, "localAgents": false, "localAgentsUnattended": false })
+        json!({ "launchAtLogin": true, "version": 5, "localAgents": false, "localAgentsUnattended": false, "zoom": 1.0 })
     );
 
     let forwards = migrate(object(json!({ "version": 1 })), FORWARDS_MIGRATIONS);

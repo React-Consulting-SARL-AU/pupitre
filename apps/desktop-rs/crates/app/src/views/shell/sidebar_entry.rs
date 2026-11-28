@@ -1,7 +1,8 @@
 use gpui::{
     AnyElement, App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder, px, relative,
+    RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder, relative,
 };
+use ui::scale::u;
 use ui::{ActiveTheme, TypeExt};
 
 type Pick = Box<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -58,7 +59,7 @@ impl RenderOnce for SidebarEntry {
             .min_w_0()
             .items_center()
             .justify_start()
-            .gap(px(10.))
+            .gap(u(10.))
             .py_2()
             .pl_3()
             .pr_1()
@@ -82,8 +83,8 @@ impl RenderOnce for SidebarEntry {
             .w_full()
             .items_center()
             .gap_2()
-            .pr(px(6.))
-            .rounded(px(ui::tokens::RADIUS_SM))
+            .pr(u(6.))
+            .rounded(u(ui::tokens::RADIUS_SM))
             .when(active, |entry| entry.bg(colors.raised))
             .when(!active, |entry| {
                 entry.hover(|style| style.bg(colors.sunken))
@@ -94,7 +95,7 @@ impl RenderOnce for SidebarEntry {
                     .top_2()
                     .bottom_2()
                     .left_0()
-                    .w(px(2.))
+                    .w(u(2.))
                     .rounded_full()
                     .when(active, |marker| marker.bg(colors.ink)),
             )

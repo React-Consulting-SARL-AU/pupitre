@@ -1,7 +1,8 @@
 use contract::schema::{ProbeResult, ProbeResultVerdictKind};
 use gpui::{
-    AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled, div, px, relative,
+    AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled, div, relative,
 };
+use ui::scale::u;
 use ui::tokens::{RADIUS_SM, SPACE_GUTTER};
 use ui::{
     ActionBar, ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, Fact, FactList, IconName,
@@ -164,7 +165,7 @@ fn verdict(probe: &ProbeResult, cx: &App) -> Panel {
     );
     let reading = locale(cx);
 
-    let mut panel = Panel::new().inset(Inset::Lg).gap(px(SPACE_GUTTER)).child(
+    let mut panel = Panel::new().inset(Inset::Lg).gap(u(SPACE_GUTTER)).child(
         div()
             .flex()
             .flex_col()
@@ -198,7 +199,7 @@ fn verdict(probe: &ProbeResult, cx: &App) -> Panel {
 
     if kind == ProbeResultVerdictKind::Bare {
         panel = panel.child(
-            div().rounded(px(RADIUS_SM)).bg(colors.sunken).p_4().child(
+            div().rounded(u(RADIUS_SM)).bg(colors.sunken).p_4().child(
                 FactList::new()
                     .child(Fact::new(
                         words.summary_distribution,
@@ -256,7 +257,7 @@ fn verdict(probe: &ProbeResult, cx: &App) -> Panel {
                 .flex()
                 .flex_col()
                 .gap_2()
-                .rounded(px(RADIUS_SM))
+                .rounded(u(RADIUS_SM))
                 .bg(colors.sunken)
                 .p_4()
                 .child(Label::new(words.verdict_fixes_label))

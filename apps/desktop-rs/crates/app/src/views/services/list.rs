@@ -1,8 +1,9 @@
 use contract::Service;
 use gpui::{
     AnyElement, App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px, svg,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, svg,
 };
+use ui::scale::u;
 use ui::{ActiveTheme, IconName, Label, Panel, ServiceLogo, StatePill, TypeExt};
 
 use crate::format::service_facts;
@@ -121,7 +122,7 @@ fn row(service: &Service, cx: &App) -> AnyElement {
         .child(
             svg()
                 .path(IconName::ChevronRight.path())
-                .size(px(14.))
+                .size(u(14.))
                 .flex_none()
                 .text_color(colors.ink_4),
         )
@@ -143,7 +144,7 @@ pub fn list(services: &[Service], cx: &App) -> AnyElement {
                     div()
                         .bg(colors.raised)
                         .px_4()
-                        .py(px(6.))
+                        .py(u(6.))
                         .border_b_1()
                         .border_color(colors.line)
                         .child(Label::new(category_name(&category, strings))),

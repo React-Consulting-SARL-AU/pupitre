@@ -2,9 +2,10 @@ use std::path::PathBuf;
 
 use gpui::{
     AppContext, Context, Entity, ExternalPaths, Focusable, IntoElement, ParentElement, Render,
-    Styled, Subscription, Window, div, px, relative,
+    Styled, Subscription, Window, div, relative,
 };
 use gpui_base::input::{InputEvent, InputState};
+use ui::scale::u;
 
 use crate::i18n::t;
 use crate::views::files::editor::FileEditor;
@@ -260,13 +261,13 @@ impl Render for FileBrowser {
             .min_h_0()
             .gap_6()
             .px_8()
-            .py(px(20.))
+            .py(u(20.))
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .w(relative(0.4))
-                    .min_w(px(280.))
+                    .min_w(u(280.))
                     .min_h_0()
                     .child(left),
             )

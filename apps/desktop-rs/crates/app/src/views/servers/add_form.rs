@@ -3,9 +3,10 @@ use std::path::PathBuf;
 use data::ssh_config::ssh_slug;
 use gpui::{
     AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, PathPromptOptions,
-    Render, SharedString, Styled, Subscription, Task, Window, div, px, relative,
+    Render, SharedString, Styled, Subscription, Task, Window, div, relative,
 };
 use gpui_base::input::{InputEvent, InputState};
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, Field, FieldText, IconName, Inset,
     Panel, RadioGroup, RadioOption, Select, TextField, TypeExt,
@@ -387,14 +388,10 @@ impl Render for AddForm {
             }
         });
 
-        let mut fields = div()
-            .grid()
-            .grid_cols(2)
-            .gap(px(20.))
-            .child(half(Field::new(
-                words.add_name_label,
-                enter(TextField::line(&self.name).text(FieldText::Prose)),
-            )));
+        let mut fields = div().grid().grid_cols(2).gap(u(20.)).child(half(Field::new(
+            words.add_name_label,
+            enter(TextField::line(&self.name).text(FieldText::Prose)),
+        )));
 
         if self.mode == Mode::System {
             let hosts = &self.area.read(cx).system_hosts;
@@ -474,8 +471,8 @@ impl Render for AddForm {
                     .text_color(colors.ink)
                     .child(words.add_server),
             )
-            .child(div().mt(px(20.)).child(modes))
-            .child(div().mt(px(20.)).child(fields));
+            .child(div().mt(u(20.)).child(modes))
+            .child(div().mt(u(20.)).child(fields));
 
         if self.mode == Mode::Import {
             let pick = entity.clone();
@@ -485,7 +482,7 @@ impl Render for AddForm {
             );
 
             form = form.child(
-                div().mt(px(20.)).child(
+                div().mt(u(20.)).child(
                     Field::new(
                         words.add_key_file_label,
                         div()
@@ -515,14 +512,14 @@ impl Render for AddForm {
         }
 
         if let Some(reach) = self.reach.clone() {
-            form = form.child(div().mt(px(20.)).child(ReachNotice::new(reach)));
+            form = form.child(div().mt(u(20.)).child(ReachNotice::new(reach)));
         }
 
         if asks_password {
             let problem = refusal_at(FieldName::Password);
 
             form = form.child(
-                div().mt(px(20.)).max_w(px(384.)).child(
+                div().mt(u(20.)).max_w(u(384.)).child(
                     Field::new(
                         words.add_password_label,
                         enter(TextField::line(&self.password).wrong(problem.is_some())),
@@ -539,7 +536,7 @@ impl Render for AddForm {
 
             form = form.child(
                 div()
-                    .mt(px(20.))
+                    .mt(u(20.))
                     .child(Callout::new(CalloutTone::Danger, message).fix(fix).bare()),
             );
         }
@@ -564,7 +561,7 @@ impl Render for AddForm {
 
         form.child(
             div()
-                .mt(px(20.))
+                .mt(u(20.))
                 .flex()
                 .flex_wrap()
                 .items_center()

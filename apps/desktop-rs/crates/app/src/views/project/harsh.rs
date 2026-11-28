@@ -225,15 +225,30 @@ mod tests {
     /// dragged to its widest.
     #[gpui::test]
     fn every_screen_passes_the_width_matrix_on_the_crowded_fleet(cx: &mut TestAppContext) {
+        let problems = crowded_matrix(1., cx);
+
+        assert!(problems.is_empty(), "{problems:#?}");
+    }
+
+    /// At 125 %, in a window widened by as much, every screen keeps the room it has at 100 %.
+    #[gpui::test]
+    fn every_screen_passes_the_width_matrix_at_a_zoom_of_125(cx: &mut TestAppContext) {
+        let problems = crowded_matrix(1.25, cx);
+
+        assert!(problems.is_empty(), "{problems:#?}");
+    }
+
+    fn crowded_matrix(zoom: f32, cx: &mut TestAppContext) -> Vec<String> {
         let window = shell_window(Locale::Fr, cx);
         let page = window.update(|_, cx| harsh(cx));
 
+        window.update(|_, cx| ui::scale::set(zoom, cx));
         settle(&window.executor());
         window.update(|_, cx| harsh_git(&page, cx));
 
         let mut problems = every_screen(window);
 
-        window.simulate_resize(size(px(WIDTHS[0]), px(840.)));
+        window.simulate_resize(size(px(WIDTHS[0] * zoom), px(840. * zoom)));
         widest_sidebar(window);
         problems.extend(
             every_screen(window)
@@ -241,7 +256,10 @@ mod tests {
                 .map(|problem| format!("widest sidebar: {problem}")),
         );
 
-        assert!(problems.is_empty(), "{problems:#?}");
+        problems
+            .into_iter()
+            .map(|problem| format!("zoom {zoom}: {problem}"))
+            .collect()
     }
 
     use ui::{TAB_FADE_LEFT as FADE_LEFT, TAB_FADE_RIGHT as FADE_RIGHT, TAB_STRIP};

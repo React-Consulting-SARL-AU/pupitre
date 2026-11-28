@@ -1,4 +1,5 @@
-use gpui::{App, Entity, IntoElement, ParentElement, Styled, div, px};
+use gpui::{App, Entity, IntoElement, ParentElement, Styled, div};
+use ui::scale::u;
 use ui::{ActiveTheme, ButtonVariant, IconButton, IconName, StatusDot, StatusShape, Tone, TypeExt};
 
 use crate::i18n::{fill, t};
@@ -65,7 +66,7 @@ pub fn address_forward(
         .flex()
         .items_center()
         .gap_2()
-        .pl(px(88.))
+        .pl(u(88.))
         .child(StatusDot::new(shape, tone).size(8.))
         .child(
             div()

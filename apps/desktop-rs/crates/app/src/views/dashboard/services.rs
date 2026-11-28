@@ -1,8 +1,9 @@
 use contract::Service;
 use gpui::{
     AnyElement, App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    StatefulInteractiveElement, Styled, Window, div,
 };
+use ui::scale::u;
 use ui::tokens::{RADIUS_MD, SPACE_GUTTER};
 use ui::{
     ActiveTheme, Button, EmptyState, IconName, Panel, ServiceLogo, StatePill, TypeExt, with_tooltip,
@@ -54,8 +55,8 @@ pub fn services(services: &[Service], window: &mut Window, cx: &mut App) -> AnyE
             .items_center()
             .gap_3()
             .px_4()
-            .py(px(14.))
-            .rounded(px(RADIUS_MD))
+            .py(u(14.))
+            .rounded(u(RADIUS_MD))
             .border_1()
             .border_color(colors.line)
             .bg(colors.surface)
@@ -109,7 +110,7 @@ pub fn services(services: &[Service], window: &mut Window, cx: &mut App) -> AnyE
     div()
         .grid()
         .grid_cols(2)
-        .gap(px(SPACE_GUTTER))
+        .gap(u(SPACE_GUTTER))
         .children(cards)
         .into_any_element()
 }

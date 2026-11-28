@@ -2,9 +2,10 @@ use data::servers::Server;
 use data::ssh_config::Origin;
 use gpui::{
     AnyElement, Context, ElementId, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 use platform::ServerGrant;
+use ui::scale::u;
 use ui::tokens::RADIUS_SM;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, CopyField, Dialog, Fact,
@@ -79,12 +80,12 @@ impl ServersPanel {
             with_tooltip(
                 div()
                     .id(trigger.clone())
-                    .size(px(28.))
+                    .size(u(28.))
                     .flex()
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .rounded(px(RADIUS_SM))
+                    .rounded(u(RADIUS_SM))
                     .cursor_pointer()
                     .hover(|style| style.bg(colors.raised))
                     .on_click(move |_, _, cx| {
@@ -240,11 +241,11 @@ impl ServersPanel {
                     .children(key_button)
                     .child(remove_button),
             )
-            .child(div().mt_4().pl(px(28.)).child(facts))
+            .child(div().mt_4().pl(u(28.)).child(facts))
             .children(opening)
-            .children(editing.map(|edit| div().mt(px(20.)).child(edit)))
+            .children(editing.map(|edit| div().mt(u(20.)).child(edit)))
             .children(revealed.map(|key| {
-                div().mt(px(20.)).pl(px(28.)).child(CopyField::new(
+                div().mt(u(20.)).pl(u(28.)).child(CopyField::new(
                     format!("servers-public-key-{id}"),
                     words.field_public_key,
                     key,

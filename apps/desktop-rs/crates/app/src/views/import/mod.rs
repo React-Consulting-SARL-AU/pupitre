@@ -9,9 +9,9 @@ use data::import::{ImportReport, Outcome};
 use data::memory::from_local_storage;
 use data::secrets::{KeyringSecretStore, StoreSink};
 use gpui::{
-    App, ClickEvent, Context, EventEmitter, IntoElement, ParentElement, Render, Styled, Window,
-    div, px,
+    App, ClickEvent, Context, EventEmitter, IntoElement, ParentElement, Render, Styled, Window, div,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, Fact, Panel, Section, TypeExt,
     tooltip_layer,
@@ -174,7 +174,7 @@ impl Render for ImportScreen {
             screen = screen
                 .child(Section::new(strings.report).child(report_rows(report, cx)))
                 .child(
-                    div().pt(px(8.)).child(
+                    div().pt(u(8.)).child(
                         Button::new("import-done", strings.done)
                             .variant(ButtonVariant::Inverse)
                             .on_click(finish),
@@ -196,7 +196,7 @@ impl Render for ImportScreen {
                     div()
                         .flex()
                         .gap_2()
-                        .pt(px(8.))
+                        .pt(u(8.))
                         .child(
                             Button::new("import-run", strings.run)
                                 .variant(ButtonVariant::Inverse)

@@ -1,7 +1,8 @@
 use gpui::{
     AnyElement, App, Context, ElementId, Entity, IntoElement, ParentElement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
+use ui::scale::u;
 use ui::{
     ActionBar, ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, CheckLine, Field,
     FieldText, IconName, Inset, Panel, ScrollArea, Section, Select, SwitchLine, Tab, TextField,
@@ -125,7 +126,7 @@ pub fn config_panel(
                 .gap_2()
                 .child(tab)
                 .when(shown == Part::Processes && refused, |line| {
-                    line.child(div().size(px(6.)).rounded_full().bg(colors.danger))
+                    line.child(div().size(u(6.)).rounded_full().bg(colors.danger))
                 })
                 .into_any_element()
         })
@@ -179,7 +180,7 @@ pub fn config_panel(
                     div()
                         .flex()
                         .items_start()
-                        .gap(px(48.))
+                        .gap(u(48.))
                         .px_8()
                         .py_8()
                         .child(
@@ -187,7 +188,7 @@ pub fn config_panel(
                                 .flex()
                                 .flex_col()
                                 .gap_1()
-                                .w(px(180.))
+                                .w(u(180.))
                                 .flex_none()
                                 .children(tabs),
                         )
@@ -195,10 +196,10 @@ pub fn config_panel(
                             div()
                                 .flex()
                                 .flex_col()
-                                .gap(px(32.))
+                                .gap(u(32.))
                                 .flex_1()
                                 .min_w_0()
-                                .max_w(px(768.))
+                                .max_w(u(768.))
                                 .child(content)
                                 .children(outcome),
                         ),
@@ -252,7 +253,7 @@ fn general(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut App) ->
                     Field::new(
                         strings.project_add.form_branch_label,
                         div()
-                            .max_w(px(384.))
+                            .max_w(u(384.))
                             .child(TextField::line(&state).disabled(!repo)),
                     )
                     .help(strings.project_config.branch_help),
@@ -392,81 +393,83 @@ fn access(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut App) -> 
         })
     };
 
-    let rows =
-        processes.iter().map(|process| {
-            let hostnames: Vec<String> = declared
-                .iter()
-                .find(|held| held.id == process.id)
-                .map(|held| {
-                    held.routes
-                        .iter()
-                        .filter_map(|route| route.hostname.clone())
-                        .collect()
-                })
-                .unwrap_or_default();
-            let entity = config.clone();
-            let key = process.key;
-            let mut select = Select::new(
-                ElementId::Name(format!("config-access-{key}").into()),
-                fill(strings.access_processes_label, &[("id", &process.id)]),
-                process.access.as_str(),
+    let rows = processes.iter().map(|process| {
+        let hostnames: Vec<String> = declared
+            .iter()
+            .find(|held| held.id == process.id)
+            .map(|held| {
+                held.routes
+                    .iter()
+                    .filter_map(|route| route.hostname.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let entity = config.clone();
+        let key = process.key;
+        let mut select = Select::new(
+            ElementId::Name(format!("config-access-{key}").into()),
+            fill(strings.access_processes_label, &[("id", &process.id)]),
+            process.access.as_str(),
+        )
+        .disabled(!gated);
+
+        for access in Access::ALL {
+            select = select.option(access.as_str(), label(access));
+        }
+
+        div()
+            .flex()
+            .items_center()
+            .gap_4()
+            .px_5()
+            .py(u(14.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(u(2.))
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .truncate()
+                            .font_data()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_control()
+                            .text_color(colors.ink)
+                            .child(process.id.clone()),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .font_data()
+                            .text_small()
+                            .text_color(colors.ink_3)
+                            .child(if hostnames.is_empty() {
+                                strings.access_processes_no_address.to_owned()
+                            } else {
+                                hostnames.join(" · ")
+                            }),
+                    ),
             )
-            .disabled(!gated);
-
-            for access in Access::ALL {
-                select = select.option(access.as_str(), label(access));
-            }
-
-            div()
-                .flex()
-                .items_center()
-                .gap_4()
-                .px_5()
-                .py(px(14.))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .truncate()
-                                .font_data()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_control()
-                                .text_color(colors.ink)
-                                .child(process.id.clone()),
-                        )
-                        .child(
-                            div()
-                                .truncate()
-                                .font_data()
-                                .text_small()
-                                .text_color(colors.ink_3)
-                                .child(if hostnames.is_empty() {
-                                    strings.access_processes_no_address.to_owned()
-                                } else {
-                                    hostnames.join(" · ")
-                                }),
-                        ),
-                )
-                .child(div().w(px(240.)).flex_none().child(select.on_change(
-                    move |value, _, cx| {
+            .child(
+                div()
+                    .w(u(240.))
+                    .flex_none()
+                    .child(select.on_change(move |value, _, cx| {
                         if let Some(access) = Access::parse(value) {
                             entity.update(cx, |config, cx| {
                                 config.edit(Edit::Access(key, access), cx)
                             });
                         }
-                    },
-                )))
-        });
+                    })),
+            )
+    });
 
     div()
         .flex()
         .flex_col()
-        .gap(px(32.))
+        .gap(u(32.))
         .when(!gated, |part| {
             part.child(Callout::new(
                 CalloutTone::Warn,

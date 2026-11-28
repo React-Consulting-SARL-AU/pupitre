@@ -2,10 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use gpui::{
     AppContext, Context, Entity, EventEmitter, Focusable, IntoElement, ParentElement, Render,
-    SharedString, Styled, Subscription, Window, div, px,
+    SharedString, Styled, Subscription, Window, div,
 };
 use gpui_base::input::{InputEvent, InputState};
 use serde_json::Value;
+use ui::scale::{on, u};
 use ui::tokens::SPACE_GUTTER;
 use ui::{ActionBar, Button, ButtonVariant, Callout, CalloutTone, IconName};
 
@@ -420,7 +421,7 @@ impl Render for ConfigScreen {
         let left = self.mine(self.store.read(cx).problems());
         let marked = self.mine(self.store.read(cx).shown());
         let index = self.current(&asked);
-        let wide = window.viewport_size().width >= px(WIDE);
+        let wide = window.viewport_size().width >= on(WIDE, window);
 
         if self.embedded {
             let group = asked
@@ -446,14 +447,14 @@ impl Render for ConfigScreen {
             div()
                 .flex()
                 .items_start()
-                .gap(px(SPACE_GUTTER))
-                .child(div().flex_none().w(px(INDEX_WIDTH)).child(nav))
+                .gap(u(SPACE_GUTTER))
+                .child(div().flex_none().w(u(INDEX_WIDTH)).child(nav))
                 .child(div().flex_1().min_w_0().children(group))
         } else {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(SPACE_GUTTER))
+                .gap(u(SPACE_GUTTER))
                 .child(nav)
                 .children(group)
         };

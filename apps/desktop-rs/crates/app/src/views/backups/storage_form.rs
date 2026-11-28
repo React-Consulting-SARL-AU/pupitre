@@ -4,7 +4,7 @@
 use data::backup::BackupStorage;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled,
-    Subscription, Window, div, prelude::FluentBuilder, px,
+    Subscription, Window, div, prelude::FluentBuilder,
 };
 use gpui_base::input::{InputEvent, InputState};
 use ui::{Details, Field, Hint, IconName, RadioGroup, RadioOption, SwitchLine, TextField};
@@ -192,7 +192,7 @@ fn text_field(
 }
 
 pub fn grid(window: &Window, fields: Vec<AnyElement>) -> impl IntoElement {
-    let side_by_side = window.viewport_size().width >= px(SIDE_BY_SIDE_FROM);
+    let side_by_side = window.viewport_size().width >= ui::scale::on(SIDE_BY_SIDE_FROM, window);
 
     div()
         .w_full()

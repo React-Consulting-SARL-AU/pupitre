@@ -339,3 +339,18 @@ fn screenshots_gallery_narrow() {
         both_themes(&mut cx, window, &format!("gallery-{width}"));
     }
 }
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_gallery_zoomed() {
+    let mut cx = headless();
+
+    for zoom in [0.8, 1., 1.25, 1.5] {
+        let window = gallery(&mut cx, 1280., 6000.);
+
+        cx.update(|cx| ui::scale::set(zoom, cx));
+        cx.run_until_parked();
+        both_themes(&mut cx, window, &format!("gallery-zoom-{zoom}"));
+    }
+    cx.update(|cx| ui::scale::set(1., cx));
+}

@@ -1,8 +1,9 @@
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString,
-    Styled, Window, div, prelude::FluentBuilder, px, relative,
+    Styled, Window, div, prelude::FluentBuilder, relative,
 };
 use gpui_base::input::InputState;
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, CheckLine, Dialog,
     DialogWidth, ErrorNotice, Field, FieldText, IconName, RadioGroup, RadioOption, TextField,
@@ -298,7 +299,7 @@ impl CreateKey {
         }));
         let projects =
             (self.scope == Scope::Chosen).then(|| {
-                div().flex().flex_col().gap_3().pl(px(28.)).children(
+                div().flex().flex_col().gap_3().pl(u(28.)).children(
                     self.projects(cx).into_iter().map(|project| {
                         let name = project.name.clone();
                         let checked = self.chosen.contains(&name);

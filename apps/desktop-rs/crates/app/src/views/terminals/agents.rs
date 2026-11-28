@@ -1,4 +1,4 @@
-use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, Window, div, px};
+use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, Window, div};
 use terminal::run::TabKind;
 use ui::{Button, EmptyState, IconName, Section, ServiceLogo, TileButton};
 
@@ -79,7 +79,7 @@ fn picker(
     cx: &App,
 ) -> AnyElement {
     let strings = t(cx);
-    let columns = if window.viewport_size().width >= px(WIDE) {
+    let columns = if window.viewport_size().width >= ui::scale::on(WIDE, window) {
         3
     } else {
         2

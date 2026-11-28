@@ -1,5 +1,6 @@
-use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div, px, relative};
+use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div, relative};
 use platform::ServerGrant;
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, ErrorNotice, Fact, IconName, Label, StatusDot,
     StatusShape, Tone, TypeExt, WaitingNotice,
@@ -51,7 +52,7 @@ pub fn grant_detail(grant: &ServerGrant, cx: &App) -> Vec<AnyElement> {
             div()
                 .flex()
                 .items_center()
-                .gap(px(6.))
+                .gap(u(6.))
                 .font_data()
                 .text_small()
                 .text_color(colors.ink_2)
@@ -79,7 +80,7 @@ pub fn grant_open(server_id: &str, grant: &ServerGrant, cx: &mut App) -> Option<
         return Some(
             div()
                 .mt_4()
-                .pl(px(28.))
+                .pl(u(28.))
                 .line_height(relative(1.625))
                 .text_color(colors.ink_3)
                 .child(words.row_withdrawn_detail)
@@ -107,7 +108,7 @@ pub fn grant_open(server_id: &str, grant: &ServerGrant, cx: &mut App) -> Option<
     Some(
         div()
             .mt_4()
-            .pl(px(28.))
+            .pl(u(28.))
             .flex()
             .flex_col()
             .gap_4()

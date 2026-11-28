@@ -32,6 +32,11 @@ pub static PREFERENCES_MIGRATIONS: &[StoreMigration] = &[
         slug: "local-agents-unattended-default",
         apply: |document| boolean_default(document, "localAgentsUnattended"),
     },
+    StoreMigration {
+        id: 5,
+        slug: "zoom-default",
+        apply: zoom_default,
+    },
 ];
 
 pub const FORWARDS_BASELINE: u64 = 1;
@@ -86,6 +91,15 @@ pub static MEMORY_MIGRATIONS: &[StoreMigration] = &[];
 fn boolean_default(mut document: JsonObject, key: &str) -> JsonObject {
     if !document.get(key).is_some_and(Value::is_boolean) {
         document.insert(key.to_owned(), Value::Bool(false));
+    }
+
+    document
+}
+
+/// The zoom arrived with the View menu's Zoom In / Zoom Out: a file from before reads at actual size.
+fn zoom_default(mut document: JsonObject) -> JsonObject {
+    if !document.get("zoom").is_some_and(Value::is_number) {
+        document.insert("zoom".to_owned(), Value::from(1.));
     }
 
     document

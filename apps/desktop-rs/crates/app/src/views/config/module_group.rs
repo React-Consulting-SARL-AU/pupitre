@@ -1,7 +1,8 @@
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Styled,
-    Window, div, prelude::FluentBuilder, px, relative,
+    Window, div, prelude::FluentBuilder, relative,
 };
+use ui::scale::{on, u};
 use ui::tokens::SPACE_GUTTER;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, Details, IconName, Inset,
@@ -60,7 +61,7 @@ impl ConfigScreen {
         let keeps_required =
             advanced_open && !asks_required && kept.iter().any(|field| is_required(field));
         let asks_secret = asked_now.iter().any(|field| field.kind == "secret");
-        let columns = if window.viewport_size().width >= px(WIDE) {
+        let columns = if window.viewport_size().width >= on(WIDE, window) {
             2
         } else {
             1
@@ -252,7 +253,7 @@ impl ConfigScreen {
             return div()
                 .flex()
                 .flex_col()
-                .gap(px(SPACE_GUTTER))
+                .gap(u(SPACE_GUTTER))
                 .children(parts.0)
                 .into_any_element();
         }
@@ -261,7 +262,7 @@ impl ConfigScreen {
             .0
             .into_iter()
             .fold(
-                Panel::new().inset(Inset::Lg).gap(px(SPACE_GUTTER)),
+                Panel::new().inset(Inset::Lg).gap(u(SPACE_GUTTER)),
                 |panel, part| panel.child(part),
             )
             .into_any_element()

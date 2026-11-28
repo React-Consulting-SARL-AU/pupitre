@@ -1,7 +1,6 @@
-use gpui::{
-    AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, px,
-};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div};
 use gpui_base::input::InputState;
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, CalloutTone, Command, CommandPalette,
     ConfirmButton, ContextMenu, Dialog, DialogWidth, Hint, IconName, Inset, Menu, MenuItem,
@@ -133,10 +132,10 @@ impl Gallery {
         let mut context = ContextMenu::new(
             "gallery-context",
             div()
-                .w(px(320.))
+                .w(u(320.))
                 .px_4()
                 .py_3()
-                .rounded(px(ui::tokens::RADIUS_MD))
+                .rounded(u(ui::tokens::RADIUS_MD))
                 .border_1()
                 .border_color(colors.line)
                 .text_small()
@@ -180,8 +179,8 @@ impl Gallery {
         )
         .content(|_, _, _| {
             div()
-                .p(px(14.))
-                .max_w(px(280.))
+                .p(u(14.))
+                .max_w(u(280.))
                 .text_small()
                 .child("A card that takes the focus; Escape or a press outside puts it away.")
         });

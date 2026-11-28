@@ -1,7 +1,7 @@
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, Styled, Window, div, prelude::FluentBuilder,
-    px,
 };
+use ui::scale::u;
 use ui::tokens::RADIUS_SM;
 use ui::{ActiveTheme, Button, ButtonSize, ButtonVariant, FieldText, IconName, TextField, TypeExt};
 
@@ -99,7 +99,7 @@ impl ConfigScreen {
                         div()
                             .px_2p5()
                             .py_2()
-                            .rounded(px(RADIUS_SM))
+                            .rounded(u(RADIUS_SM))
                             .border_1()
                             .border_color(colors.line_strong)
                             .bg(colors.sunken)

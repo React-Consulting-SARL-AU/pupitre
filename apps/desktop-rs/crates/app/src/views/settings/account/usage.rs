@@ -1,8 +1,9 @@
 use std::time::SystemTime;
 
 use contract::FREE_SERVERS;
-use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder};
 use platform::{RightSource, SUPPORT_CONTACT, UsageRight};
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, IconName, Panel, StatusDot, StatusShape, Tone,
     TypeExt,
@@ -148,7 +149,7 @@ pub fn usage(usage: &UsageRight, checked_at: Option<&str>, cx: &App) -> AnyEleme
                         .when_some(valid_until, |column, until| {
                             column.child(
                                 div()
-                                    .mt(px(6.))
+                                    .mt(u(6.))
                                     .font_data()
                                     .text_small()
                                     .text_color(colors.ink_3)

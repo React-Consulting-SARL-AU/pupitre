@@ -1,7 +1,8 @@
 use gpui::{
     AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
-    Window, div, prelude::FluentBuilder, px, relative, svg,
+    Window, div, prelude::FluentBuilder, relative, svg,
 };
+use ui::scale::u;
 use ui::{ActiveTheme, Clipped, IconName, Label, Panel, TypeExt};
 
 /// The figure's size while it fits, and the size it shrinks to before it is cut.
@@ -60,8 +61,8 @@ impl RenderOnce for Stat {
             let filled = (share * 100.).clamp(2., 100.);
 
             div()
-                .mt(px(10.))
-                .h(px(4.))
+                .mt(u(10.))
+                .h(u(4.))
                 .rounded_full()
                 .overflow_hidden()
                 .bg(colors.sunken)
@@ -80,19 +81,19 @@ impl RenderOnce for Stat {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(6.))
+                    .gap(u(6.))
                     .text_color(colors.ink_3)
                     .child(
                         svg()
                             .path(self.icon.path())
-                            .size(px(12.))
+                            .size(u(12.))
                             .text_color(colors.ink_3),
                     )
                     .child(Label::new(self.title)),
             )
             .child(
                 div()
-                    .mt(px(6.))
+                    .mt(u(6.))
                     .flex()
                     .min_w_0()
                     .font_weight(gpui::FontWeight::SEMIBOLD)

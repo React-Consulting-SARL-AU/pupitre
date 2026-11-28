@@ -5,9 +5,10 @@ use data::backup::BackupConnectionInput;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use gpui_base::input::InputState;
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, CheckLine, Fact,
     FactList, Icon, IconName, Inset, Link, Panel, Section, TypeExt,
@@ -387,7 +388,7 @@ fn progress(current: Step, setup: &Entity<Setup>, cx: &App) -> impl IntoElement 
             let mark = div()
                 .flex()
                 .flex_none()
-                .size(px(24.))
+                .size(u(24.))
                 .items_center()
                 .justify_center()
                 .rounded_full()
@@ -414,7 +415,7 @@ fn progress(current: Step, setup: &Entity<Setup>, cx: &App) -> impl IntoElement 
                 .flex()
                 .items_center()
                 .gap_2()
-                .py(px(2.))
+                .py(u(2.))
                 .child(mark)
                 .child(name)
                 .when(done, |item| {
@@ -427,7 +428,7 @@ fn progress(current: Step, setup: &Entity<Setup>, cx: &App) -> impl IntoElement 
             div().flex().items_center().gap_2().child(item).when(
                 index + 1 < Step::ALL.len(),
                 |line| {
-                    line.child(div().h(px(1.)).w(px(24.)).bg(if done {
+                    line.child(div().h(u(1.)).w(u(24.)).bg(if done {
                         colors.ink_3
                     } else {
                         colors.line

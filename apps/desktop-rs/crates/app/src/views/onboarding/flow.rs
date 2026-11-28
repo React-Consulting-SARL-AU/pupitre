@@ -1,7 +1,8 @@
 use gpui::{
     AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled,
-    Subscription, Window, div, px,
+    Subscription, Window, div,
 };
+use ui::scale::u;
 use ui::{ActiveTheme, Button, ButtonVariant, IconName, TypeExt, WaitingNotice};
 
 use super::agent_step::agent_step;
@@ -277,7 +278,7 @@ impl Render for OnboardingFlow {
                     .min_h_0()
                     .child(self.band(step, cx))
                     .children(banner)
-                    .child(div().flex_1().min_h_0().max_w(px(1100.)).child(body)),
+                    .child(div().flex_1().min_h_0().max_w(u(1100.)).child(body)),
             )
             .into_any_element()
     }

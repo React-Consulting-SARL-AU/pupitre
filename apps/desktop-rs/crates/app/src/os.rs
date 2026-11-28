@@ -25,6 +25,7 @@ use crate::stores::navigation::{Navigation, SettingsSection, View};
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
 use crate::views::forwards::store::FORWARDS_FILE;
+use crate::views::settings::SettingsStore;
 use crate::views::settings::store::PREFERENCES_FILE;
 
 /// How often the timer asks whether a check is due; `CHECK_EVERY` decides whether one is.
@@ -479,7 +480,22 @@ fn on_command(command: MenuCommand, cx: &mut App) {
         MenuCommand::HelpDocs => open_help(HelpPage::Docs, cx),
         MenuCommand::HelpLegal => open_help(HelpPage::Legal, cx),
         MenuCommand::Shortcuts => crate::views::shell::open_shortcuts(cx),
-        MenuCommand::ResetZoom | MenuCommand::ZoomIn | MenuCommand::ZoomOut => {}
+        MenuCommand::ResetZoom => zoom(1., cx),
+        MenuCommand::ZoomIn => zoom(ui::scale::step(1, cx), cx),
+        MenuCommand::ZoomOut => zoom(ui::scale::step(-1, cx), cx),
+    }
+}
+
+/// View › Zoom: every window follows, and the zoom is kept for the next launch.
+pub fn zoom(next: f32, cx: &mut App) {
+    ui::scale::set(next, cx);
+
+    let kept = ui::scale::get(cx);
+
+    if cx.has_global::<Runtime>() {
+        SettingsStore::get(cx).update(cx, |store, cx| {
+            store.set_preferences(|preferences| preferences.zoom = kept, cx);
+        });
     }
 }
 
@@ -628,6 +644,33 @@ mod tests {
     use crate::background::AgentsListening;
     use crate::i18n::Locale;
     use crate::testing;
+
+    #[gpui::test]
+    fn zoom_in_out_and_actual_size_step_the_interface_and_are_kept(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            testing::app(Locale::En, cx);
+            on_command(MenuCommand::ZoomIn, cx);
+        });
+
+        let kept = |cx: &mut TestAppContext| {
+            cx.update(|cx| SettingsStore::get(cx).read(cx).preferences().zoom)
+        };
+
+        assert_eq!(cx.update(|cx| ui::scale::get(cx)), ui::scale::STEPS[7]);
+        assert_eq!(kept(cx), ui::scale::STEPS[7]);
+
+        cx.update(|cx| {
+            on_command(MenuCommand::ZoomOut, cx);
+            on_command(MenuCommand::ZoomOut, cx);
+        });
+
+        assert_eq!(kept(cx), ui::scale::STEPS[5]);
+
+        cx.update(|cx| on_command(MenuCommand::ResetZoom, cx));
+
+        assert_eq!(cx.update(|cx| ui::scale::get(cx)), 1.);
+        assert_eq!(kept(cx), 1.);
+    }
 
     /// A guard armed as the installer leaves it, then started once: the new version is on trial.
     fn on_trial(folder: &Path) -> LaunchGuard {

@@ -1,8 +1,9 @@
 use gpui::{
     AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, Styled, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use terminal::run::TabKind;
+use ui::scale::u;
 use ui::{ActiveTheme, ButtonVariant, IconButton, IconName, TypeExt};
 
 use crate::i18n::t;
@@ -74,7 +75,7 @@ pub fn status_bar(info: &TerminalInfo, store: &Entity<Terminals>, cx: &App) -> A
                 .child(
                     div()
                         .flex_shrink_0()
-                        .max_w(px(160.))
+                        .max_w(u(160.))
                         .truncate()
                         .text_color(colors.ink_2)
                         .child(place),

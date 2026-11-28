@@ -1,6 +1,7 @@
 use std::time::SystemTime;
 
-use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div, px, relative};
+use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div, relative};
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, Fact, FactList, IconName,
     Inset, Panel, Section, TypeExt, WaitingLine,
@@ -165,7 +166,7 @@ pub fn about(cx: &App) -> impl IntoElement {
         Panel::new().inset(Inset::Lg).child(facts).child(
             div()
                 .mt_6()
-                .pt(px(20.))
+                .pt(u(20.))
                 .border_t_1()
                 .border_color(cx.theme().colors.line)
                 .child(update(cx)),

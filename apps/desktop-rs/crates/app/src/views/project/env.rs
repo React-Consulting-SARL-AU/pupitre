@@ -1,4 +1,5 @@
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, px};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div};
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, ConfirmButton, IconName, TypeExt, WaitingLine,
 };
@@ -70,7 +71,7 @@ pub fn env_panel(page: &ProjectPage, cx: &mut Context<ProjectPage>) -> AnyElemen
             .border_1()
             .border_color(colors.line)
             .px_2()
-            .py(px(2.))
+            .py(u(2.))
             .font_data()
             .text_caption()
             .text_color(colors.ink_2)
@@ -87,7 +88,7 @@ pub fn env_panel(page: &ProjectPage, cx: &mut Context<ProjectPage>) -> AnyElemen
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(u(6.))
             .child(
                 div()
                     .font_data()
@@ -99,7 +100,7 @@ pub fn env_panel(page: &ProjectPage, cx: &mut Context<ProjectPage>) -> AnyElemen
                 div()
                     .flex()
                     .flex_wrap()
-                    .gap(px(6.))
+                    .gap(u(6.))
                     .children(shown.iter().map(|key| chip(key.clone())))
                     .children((hidden > 0).then(|| {
                         chip(fill(
@@ -154,7 +155,7 @@ pub fn env_panel(page: &ProjectPage, cx: &mut Context<ProjectPage>) -> AnyElemen
     div()
         .flex()
         .flex_col()
-        .gap(px(10.))
+        .gap(u(10.))
         .child(
             div()
                 .font_data()

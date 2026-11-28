@@ -1,8 +1,9 @@
 use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    SharedString, Styled, div, px,
+    SharedString, Styled, div,
 };
 use platform::{EnrollmentSummary, ReleaseChannel};
+use ui::scale::u;
 use ui::tokens::SPACE_GUTTER;
 use ui::{
     ActionBar, ActiveTheme, Button, ButtonVariant, IconName, Panel, PhaseState, StatusDot,
@@ -65,7 +66,7 @@ fn held_line(id: &'static str, title: &'static str, detail: String, cx: &App) ->
             .gap_3()
             .child(
                 div()
-                    .mt(px(4.))
+                    .mt(u(4.))
                     .child(StatusDot::new(StatusShape::Filled, Tone::Ok).size(12.)),
             )
             .child(
@@ -168,7 +169,7 @@ pub fn agent_step(
         Delivery::Sent(delivered) => div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_GUTTER))
+            .gap(u(SPACE_GUTTER))
             .children(
                 delivered
                     .enrollment

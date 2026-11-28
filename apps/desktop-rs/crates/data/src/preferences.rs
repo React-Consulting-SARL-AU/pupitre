@@ -7,12 +7,14 @@ use crate::files::{JsonObject, VersionedFile, VersionedRead};
 use crate::migrations::{PREFERENCES_BASELINE, PREFERENCES_MIGRATIONS};
 
 /// Only what the app decides without a window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Preferences {
     pub launch_at_login: bool,
     pub local_agents: bool,
     pub local_agents_unattended: bool,
     pub notifications: bool,
+    /// The interface zoom (View › Zoom In / Zoom Out / Actual Size), 1 at actual size.
+    pub zoom: f32,
 }
 
 impl Default for Preferences {
@@ -22,9 +24,12 @@ impl Default for Preferences {
             local_agents: false,
             local_agents_unattended: false,
             notifications: true,
+            zoom: 1.,
         }
     }
 }
+
+const ZOOM: &str = "zoom";
 
 const FIELDS: [&str; 4] = [
     "launchAtLogin",
@@ -52,15 +57,23 @@ impl Preferences {
             }
         }
 
+        if let Some(zoom) = document.get(ZOOM).and_then(Value::as_f64) {
+            read.zoom = zoom as f32;
+        }
+
         read
     }
 
     fn to_document(mut self) -> JsonObject {
-        FIELDS
+        let zoom = self.zoom;
+        let mut document: JsonObject = FIELDS
             .iter()
             .zip(self.flags())
             .map(|(key, flag)| ((*key).to_owned(), Value::Bool(*flag)))
-            .collect()
+            .collect();
+
+        document.insert(ZOOM.to_owned(), serde_json::json!(zoom));
+        document
     }
 }
 

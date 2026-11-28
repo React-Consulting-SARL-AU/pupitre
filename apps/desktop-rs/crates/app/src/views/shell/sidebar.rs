@@ -1,9 +1,10 @@
 use contract::Project;
 use gpui::{
     AnyElement, App, ElementId, Global, IntoElement, ParentElement, Styled, Transformation, div,
-    percentage, prelude::FluentBuilder, px, svg,
+    percentage, prelude::FluentBuilder, svg,
 };
 use serde_json::json;
+use ui::scale::u;
 use ui::{
     ActiveTheme, AgentDot, ButtonVariant, IconButton, IconName, Label, Logo, ScrollArea, StatusDot,
     TypeExt,
@@ -49,7 +50,7 @@ fn toggle_more(cx: &mut App) {
 fn glyph(name: IconName, cx: &App) -> impl IntoElement {
     svg()
         .path(name.path())
-        .size(px(14.))
+        .size(u(14.))
         .flex_none()
         .text_color(cx.theme().colors.ink_3)
 }
@@ -84,7 +85,7 @@ fn group(title: &'static str, action: AnyElement, entries: Vec<AnyElement>) -> i
                 .child(Label::new(title))
                 .child(action),
         )
-        .child(div().flex().flex_col().gap(px(2.)).px_2().children(entries))
+        .child(div().flex().flex_col().gap(u(2.)).px_2().children(entries))
 }
 
 /// Electron's `AppSidebar`: the server switch, the server's pages, its projects, its terminals, then the footer.
@@ -147,7 +148,7 @@ pub fn sidebar(cx: &mut App) -> AnyElement {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(2.))
+                .gap(u(2.))
                 .px_2()
                 .pt_4()
                 .child(view_entry(View::Help, IconName::CircleHelp, here, cx))
@@ -276,7 +277,7 @@ fn more_entry(open: bool, cx: &App) -> AnyElement {
     let colors = cx.theme().colors;
     let chevron = svg()
         .path(IconName::ChevronRight.path())
-        .size(px(13.))
+        .size(u(13.))
         .text_color(colors.ink_4)
         .when(open, |chevron| {
             chevron.with_transformation(Transformation::rotate(percentage(0.25)))

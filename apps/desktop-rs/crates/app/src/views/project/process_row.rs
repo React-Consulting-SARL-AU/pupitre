@@ -1,8 +1,8 @@
 use contract::{Pkgmgr, Process, ProjectState};
 use gpui::{
-    Context, ElementId, FontWeight, IntoElement, ParentElement, Styled, div,
-    prelude::FluentBuilder, px,
+    Context, ElementId, FontWeight, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder,
 };
+use ui::scale::u;
 use ui::{ActiveTheme, Button, ButtonSize, Fact, FactList, IconName, StatePill, TypeExt};
 
 use crate::format::{memory, uptime};
@@ -168,7 +168,7 @@ pub fn process_row(
                         .ml_auto()
                         .flex()
                         .items_center()
-                        .gap(px(6.))
+                        .gap(u(6.))
                         .children(console)
                         .child(primary)
                         .children(stop),

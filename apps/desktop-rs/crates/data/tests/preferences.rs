@@ -34,9 +34,24 @@ fn reads_an_electron_file_and_writes_the_same_shape_back() {
 
     assert_eq!(
         fs::read_to_string(&path).unwrap(),
-        "{\n  \"version\": 4,\n  \"launchAtLogin\": false,\n  \"localAgents\": true,\n  \"localAgentsUnattended\": false,\n  \"notifications\": false\n}\n"
+        "{\n  \"version\": 5,\n  \"launchAtLogin\": false,\n  \"localAgents\": true,\n  \"localAgentsUnattended\": false,\n  \"notifications\": false,\n  \"zoom\": 1.0\n}\n"
     );
     assert!(dir.path().join("preferences.json.r1").exists());
+}
+
+#[test]
+fn a_file_from_before_the_zoom_opens_at_actual_size_and_keeps_a_zoom_once_set() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("preferences.json");
+    fs::write(&path, r#"{"version":4,"notifications":true}"#).unwrap();
+
+    let mut store = PreferencesStore::open(&path).unwrap();
+
+    assert_eq!(store.read().zoom, 1.);
+
+    store.set(|preferences| preferences.zoom = 1.2).unwrap();
+
+    assert_eq!(PreferencesStore::open(&path).unwrap().read().zoom, 1.2);
 }
 
 #[test]

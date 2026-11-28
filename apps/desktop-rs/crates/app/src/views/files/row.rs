@@ -3,10 +3,11 @@ use std::time::SystemTime;
 use contract::schema::{FsListResultEntriesItem as Entry, FsStatResultKind as Kind};
 use gpui::{
     AnyElement, App, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px, relative,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, relative,
 };
 use gpui_base::input::InputState;
 use terminal::run::TabKind;
+use ui::scale::u;
 use ui::{
     ActiveTheme, ButtonVariant, ConfirmDialog, ContextMenu, Icon, IconButton, IconName, Menu,
     MenuItem, MenuTrigger, TextField, TypeExt, with_tooltip,
@@ -143,7 +144,7 @@ fn rename_field(
         .min_w_0()
         .gap_1()
         .px_2()
-        .py(px(6.))
+        .py(u(6.))
         .on_key_down(move |event: &KeyDownEvent, _, cx| {
             if event.keystroke.key == "escape" {
                 escape.update(cx, |browser, cx| browser.cancel(cx));
@@ -154,7 +155,7 @@ fn rename_field(
             div()
                 .flex()
                 .items_center()
-                .gap(px(6.))
+                .gap(u(6.))
                 .child(
                     div()
                         .flex_1()
@@ -274,9 +275,9 @@ pub fn row(
         .flex()
         .w_full()
         .min_w_0()
-        .h(px(36.))
+        .h(u(36.))
         .items_center()
-        .gap(px(10.))
+        .gap(u(10.))
         .px_3()
         .cursor_pointer()
         .hover(|style| style.bg(colors.raised))
@@ -294,7 +295,7 @@ pub fn row(
         )
         .child(
             div()
-                .min_w(px(64.))
+                .min_w(u(64.))
                 .flex_none()
                 .whitespace_nowrap()
                 .text_right()
@@ -310,7 +311,7 @@ pub fn row(
         .when(row.dated, |button| {
             button.child(
                 div()
-                    .min_w(px(80.))
+                    .min_w(u(80.))
                     .flex_none()
                     .whitespace_nowrap()
                     .text_right()
@@ -373,7 +374,7 @@ pub fn row(
                 .flex()
                 .items_center()
                 .gap_1()
-                .pr(px(6.))
+                .pr(u(6.))
                 .child(line)
                 .child(menu),
         )

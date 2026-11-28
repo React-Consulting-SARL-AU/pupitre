@@ -1,7 +1,8 @@
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
 };
+use ui::scale::u;
 use ui::tokens::RADIUS_MD;
 use ui::{ActiveTheme, StatusDot, StatusShape, Tone, TypeExt};
 
@@ -41,10 +42,10 @@ impl ConfigScreen {
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap(px(10.))
+                .gap(u(10.))
                 .px_2()
                 .py_1p5()
-                .rounded(px(RADIUS_MD))
+                .rounded(u(RADIUS_MD))
                 .cursor_pointer()
                 .font_ui()
                 .text_small()

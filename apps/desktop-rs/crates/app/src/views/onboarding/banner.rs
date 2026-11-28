@@ -1,5 +1,6 @@
 use agent_client::ChannelState;
-use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div, px};
+use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div};
+use ui::scale::u;
 use ui::{Callout, CalloutTone};
 
 use crate::i18n::{fill, t};
@@ -38,7 +39,7 @@ pub fn banner(server: Option<(&str, &str)>, cx: &mut App) -> Option<AnyElement> 
     Some(
         div()
             .flex_none()
-            .px(px(32.))
+            .px(u(32.))
             .pt_3()
             .child(callout)
             .into_any_element(),

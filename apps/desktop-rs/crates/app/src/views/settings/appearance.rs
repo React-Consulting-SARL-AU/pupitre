@@ -1,4 +1,5 @@
-use gpui::{App, IntoElement, ParentElement, Styled, div, px};
+use gpui::{App, IntoElement, ParentElement, Styled, div};
+use ui::scale::u;
 use ui::{ActiveTheme, Appearance as Painted, Field, Inset, Panel, Section, Select};
 
 use crate::i18n::{Locale, fill, t};
@@ -71,7 +72,7 @@ pub fn appearance(cx: &App) -> impl IntoElement {
             div()
                 .grid()
                 .grid_cols(2)
-                .gap(px(24.))
+                .gap(u(24.))
                 .child(
                     Field::new(words.appearance_theme_label, theme)
                         .help(fill(words.appearance_currently, &[("theme", shown)])),

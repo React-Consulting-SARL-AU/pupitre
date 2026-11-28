@@ -1,7 +1,7 @@
 use gpui::{
-    AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, Styled, div, px,
-    relative,
+    AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, Styled, div, relative,
 };
+use ui::scale::u;
 use ui::tokens::RADIUS_MD;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Clipped, CopyButton, IconName, Inset, Label,
@@ -41,22 +41,22 @@ fn code(value: &str, cx: &App) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .gap_3()
-                .rounded(px(RADIUS_MD))
+                .rounded(u(RADIUS_MD))
                 .border_1()
                 .border_color(colors.line_strong)
                 .bg(colors.sunken)
                 .px_4()
-                .py(px(14.))
+                .py(u(14.))
                 .child(
                     div()
                         .debug_selector(|| CODE.into())
                         .min_w_0()
                         .flex_1()
                         .flex()
-                        .gap(px(CODE_SIZE * CODE_TRACKING))
+                        .gap(u(CODE_SIZE * CODE_TRACKING))
                         .overflow_hidden()
                         .font_data()
-                        .text_size(px(CODE_SIZE))
+                        .text_size(u(CODE_SIZE))
                         .text_color(colors.ink)
                         .children(
                             value
@@ -121,7 +121,7 @@ fn steps(url: &str, cx: &App) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
-        .gap(px(10.))
+        .gap(u(10.))
         .border_t_1()
         .border_color(colors.line)
         .pt_4()
@@ -129,7 +129,7 @@ fn steps(url: &str, cx: &App) -> impl IntoElement {
             div()
                 .flex()
                 .min_w_0()
-                .gap(px(10.))
+                .gap(u(10.))
                 .child(
                     div()
                         .mt_1()

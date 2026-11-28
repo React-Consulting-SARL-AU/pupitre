@@ -2,9 +2,10 @@ use data::servers::Server;
 use data::ssh_config::{Origin, ssh_slug};
 use gpui::{
     AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Render, SharedString,
-    Styled, Subscription, Window, div, px, relative,
+    Styled, Subscription, Window, div, relative,
 };
 use gpui_base::input::{InputEvent, InputState};
+use ui::scale::u;
 use ui::tokens::RADIUS_SM;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, Field, FieldText,
@@ -161,7 +162,7 @@ impl Render for RowEdit {
             };
 
             return div()
-                .pl(px(28.))
+                .pl(u(28.))
                 .child(Callout::new(tone, said).fix(fix).dismiss(
                     strings.common.hide,
                     move |_, cx| {
@@ -209,7 +210,7 @@ impl Render for RowEdit {
             .flex()
             .flex_col()
             .gap_4()
-            .rounded(px(RADIUS_SM))
+            .rounded(u(RADIUS_SM))
             .border_1()
             .border_color(colors.line)
             .bg(colors.sunken)

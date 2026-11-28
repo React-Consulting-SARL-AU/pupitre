@@ -1,8 +1,9 @@
 use gpui::{
     AnyElement, App, Context, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
+    KeyDownEvent, ParentElement, Render, Styled, Window, div, prelude::FluentBuilder,
 };
 use gpui_base::{h_resizable, resizable_panel};
+use ui::scale::{on, u};
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, GateScreen, IconButton,
     IconName, LiveRegion, TypeExt, WaitingLine, toast_layer, tooltip_layer,
@@ -83,7 +84,7 @@ fn history_arrows(cx: &App) -> impl IntoElement {
 
     div()
         .flex()
-        .gap(px(2.))
+        .gap(u(2.))
         .child(
             IconButton::new(
                 "history-back",
@@ -281,8 +282,8 @@ impl Render for Shell {
                 h_resizable("shell")
                     .child(
                         resizable_panel()
-                            .size(px(SIDEBAR))
-                            .size_range(px(SIDEBAR_MIN)..px(SIDEBAR_MAX))
+                            .size(on(SIDEBAR, window))
+                            .size_range(on(SIDEBAR_MIN, window)..on(SIDEBAR_MAX, window))
                             .child(side),
                     )
                     .child(resizable_panel().min_w_0().child(main)),

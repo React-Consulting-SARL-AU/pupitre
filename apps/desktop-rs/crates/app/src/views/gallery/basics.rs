@@ -1,4 +1,5 @@
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, px};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div};
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, Fact, FactList,
     IconButton, IconName, Inset, Look, Panel, ScrollArea, Section, Spinner, StatePill, StatusDot,
@@ -191,7 +192,7 @@ impl Gallery {
                     .gap_4()
                     .child(bar)
                     .child(forced)
-                    .child(row("too long", cx).child(slot().max_w(px(420.)).child(long)))
+                    .child(row("too long", cx).child(slot().max_w(u(420.)).child(long)))
                     .child(column),
             )
             .into_any_element()
@@ -317,7 +318,7 @@ impl Gallery {
             range
                 .map(|index| {
                     div()
-                        .h(px(28.))
+                        .h(u(28.))
                         .px_4()
                         .flex()
                         .items_center()
@@ -338,8 +339,8 @@ impl Gallery {
                     .child(
                         div()
                             .flex_1()
-                            .h(px(240.))
-                            .rounded(px(ui::tokens::RADIUS_MD))
+                            .h(u(240.))
+                            .rounded(u(ui::tokens::RADIUS_MD))
                             .border_1()
                             .border_color(colors.line)
                             .bg(colors.sunken)
@@ -349,8 +350,8 @@ impl Gallery {
                     .child(
                         div()
                             .flex_1()
-                            .h(px(240.))
-                            .rounded(px(ui::tokens::RADIUS_MD))
+                            .h(u(240.))
+                            .rounded(u(ui::tokens::RADIUS_MD))
                             .border_1()
                             .border_color(colors.line)
                             .bg(colors.sunken)

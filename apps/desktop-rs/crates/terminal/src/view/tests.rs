@@ -596,3 +596,42 @@ fn a_thumb_whose_release_was_lost_stops_following_the_pointer(cx: &mut TestAppCo
 
     assert!(view.read_with(cx, |view, _| view.press.is_none() && view.at_bottom()));
 }
+
+#[gpui::test]
+fn the_app_zoom_scales_the_cells_on_whole_pixels_and_resizes_once(cx: &mut TestAppContext) {
+    let (view, cx, sent) = opened(cx, |_| {});
+    let measured = |view: &Entity<TerminalView>, cx: &mut VisualTestContext| {
+        view.read_with(cx, |view, _| {
+            let layout = view.layout.get().expect("drawn once");
+
+            (layout.cell, view.line_height(), view.screen.size())
+        })
+    };
+    let resizes = |sent: &Sent| {
+        sent.borrow()
+            .iter()
+            .filter(|event| matches!(event, TerminalEvent::Resize(_)))
+            .count()
+    };
+    let (cell, line_height, at_one) = measured(&view, cx);
+
+    assert_eq!(f32::from(cell).fract(), 0., "{cell:?}");
+    assert_eq!(line_height.fract(), 0.);
+
+    let before = resizes(&sent);
+
+    cx.update(|_, cx| ui::scale::set(1.25, cx));
+    drawn(cx);
+    drawn(cx);
+
+    let (zoomed_cell, zoomed_line, at_zoom) = measured(&view, cx);
+
+    assert_eq!(f32::from(zoomed_cell).fract(), 0., "{zoomed_cell:?}");
+    assert_eq!(zoomed_line.fract(), 0.);
+    assert!(zoomed_cell > cell && zoomed_line > line_height);
+    assert!(
+        at_zoom.cols < at_one.cols && at_zoom.rows <= at_one.rows,
+        "{at_one:?} → {at_zoom:?}"
+    );
+    assert_eq!(resizes(&sent) - before, 1, "one Resize for the zoom");
+}

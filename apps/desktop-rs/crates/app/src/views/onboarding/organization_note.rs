@@ -1,5 +1,6 @@
-use gpui::{AnyElement, App, FontWeight, IntoElement, ParentElement, Styled, div, px, relative};
+use gpui::{AnyElement, App, FontWeight, IntoElement, ParentElement, Styled, div, relative};
 use platform::AccountIdentity;
+use ui::scale::u;
 use ui::{ActiveTheme, Field, Icon, IconName, Panel, Select, TypeExt};
 
 use crate::i18n::{fill, t};
@@ -85,7 +86,7 @@ pub fn organization_note(identity: &AccountIdentity, cx: &App) -> AnyElement {
                         .gap_3()
                         .child(
                             div()
-                                .mt(px(2.))
+                                .mt(u(2.))
                                 .child(Icon::new(IconName::Users, colors.ink_3).size(15.)),
                         )
                         .child(

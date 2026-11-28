@@ -1,7 +1,8 @@
 use gpui::{
     App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
 };
+use ui::scale::u;
 use ui::{ActiveTheme, Icon, IconName, TypeExt};
 
 use crate::i18n::t;
@@ -33,7 +34,7 @@ pub fn trail(root: &str, path: &str, files: Entity<Files>, cx: &App) -> impl Int
 
         div()
             .id(SharedString::from(format!("files-crumb-{at}")))
-            .px(px(6.))
+            .px(u(6.))
             .py_1()
             .rounded_sm()
             .cursor_pointer()
@@ -51,7 +52,7 @@ pub fn trail(root: &str, path: &str, files: Entity<Files>, cx: &App) -> impl Int
         .flex()
         .flex_wrap()
         .items_center()
-        .gap(px(2.))
+        .gap(u(2.))
         .min_w_0()
         .text_small()
         .child(crumb(0, root_label(root, cx), root.to_owned()))
@@ -59,7 +60,7 @@ pub fn trail(root: &str, path: &str, files: Entity<Files>, cx: &App) -> impl Int
             div()
                 .flex()
                 .items_center()
-                .gap(px(2.))
+                .gap(u(2.))
                 .child(Icon::new(IconName::ChevronRight, colors.ink_4).size(12.))
                 .child(crumb(
                     index + 1,

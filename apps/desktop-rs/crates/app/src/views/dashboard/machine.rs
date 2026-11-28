@@ -1,5 +1,6 @@
 use contract::Machine;
-use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, div, px};
+use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, div};
+use ui::scale::u;
 use ui::tokens::SPACE_GUTTER;
 use ui::{Button, ButtonSize, ButtonVariant, IconName};
 
@@ -156,18 +157,12 @@ pub fn machine(
         locale.plural(words.machine_projects_declared, project_count),
     );
 
-    let tile = |stat: Stat| {
-        div()
-            .flex_1()
-            .flex_basis(px(STAT_MIN))
-            .min_w_0()
-            .child(stat)
-    };
+    let tile = |stat: Stat| div().flex_1().flex_basis(u(STAT_MIN)).min_w_0().child(stat);
 
     div()
         .flex()
         .flex_wrap()
-        .gap(px(SPACE_GUTTER))
+        .gap(u(SPACE_GUTTER))
         .child(tile(memory_stat))
         .child(tile(load_stat))
         .child(tile(disk_stat))

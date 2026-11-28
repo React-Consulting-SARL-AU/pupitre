@@ -165,9 +165,11 @@ const HEIGHT: f32 = 840.;
 const SLACK: f32 = 0.5;
 
 /// Every screen passes this: at each width of `WIDTHS`, its header stays inside the window and its title block
-/// never runs under its actions nor collapses. Returns what went wrong, one line per width.
+/// never runs under its actions nor collapses. Returns what went wrong, one line per width. At a zoom, the window
+/// is widened by it, so the page has the same room in design pixels.
 pub fn width_matrix(view: View, cx: &mut VisualTestContext) -> Vec<String> {
     let mut problems = Vec::new();
+    let zoom = cx.update(|_, cx| ui::scale::get(cx));
 
     cx.update(|_, cx| {
         Navigation::get(cx).update(cx, |navigation, cx| match view {
@@ -186,8 +188,10 @@ pub fn width_matrix(view: View, cx: &mut VisualTestContext) -> Vec<String> {
         });
     });
 
-    for width in WIDTHS {
-        cx.simulate_resize(size(px(width), px(HEIGHT)));
+    for design in WIDTHS {
+        let width = design * zoom;
+
+        cx.simulate_resize(size(px(width), px(HEIGHT * zoom)));
         settle(&cx.executor());
         cx.update(|window, cx| {
             window.refresh();
@@ -222,7 +226,7 @@ pub fn width_matrix(view: View, cx: &mut VisualTestContext) -> Vec<String> {
         }
 
         if let Some(heading) = heading {
-            if f32::from(heading.size.width) + SLACK < TITLE_MIN {
+            if f32::from(heading.size.width) + SLACK < TITLE_MIN * zoom {
                 problems.push(format!(
                     "{slug} at {width}: the title block shrank to {:.0} px",
                     f32::from(heading.size.width)

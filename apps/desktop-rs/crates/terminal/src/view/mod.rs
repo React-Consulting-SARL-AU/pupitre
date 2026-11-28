@@ -36,6 +36,8 @@ const BAR_ZONE: f32 = 12.;
 const BAR_WIDTH: f32 = 4.;
 const BAR_WIDE: f32 = 6.;
 const BAR_INSET: f32 = 4.;
+const MARK_HEIGHT: f32 = 2.;
+const CURSOR_BAR: f32 = 2.;
 const MAX_CELLS: f32 = 1000.;
 const KEY_CONTEXT: &str = "Terminal";
 /// Keys an outer layer binds that a program reads too: gpui-base's root moves the focus on Tab and copies on
@@ -133,6 +135,7 @@ struct Frame {
     font_size: f32,
     family: FontFamily,
     cell: Pixels,
+    chrome: Chrome,
     bar: Option<Bar>,
     /// Text an IME or a dead key is still composing, at the cursor's cell.
     marked: Option<(String, usize, i32)>,
@@ -142,6 +145,8 @@ struct Frame {
 pub struct TerminalView {
     screen: Screen,
     settings: TerminalSettings,
+    /// The app's zoom when last drawn.
+    zoom: f32,
     focus: FocusHandle,
     layout: Rc<Cell<Option<Layout>>>,
     scrolling: Scrolling,
@@ -184,6 +189,7 @@ impl TerminalView {
         Self {
             screen,
             settings,
+            zoom: ui::scale::get(cx),
             focus: cx.focus_handle(),
             layout: Rc::new(Cell::new(None)),
             scrolling: Scrolling::default(),
@@ -349,7 +355,7 @@ impl TerminalView {
     }
 
     fn line_height(&self) -> f32 {
-        self.settings.line_height()
+        self.drawn().line_height()
     }
 
     fn show_bar(&mut self) {
@@ -474,14 +480,28 @@ impl TerminalView {
         )
     }
 
+    /// Whole pixels: rows shape with each glyph forced to the cell, so a rounded cell never drifts from the text.
     fn cell_width(&self, window: &mut Window) -> Pixels {
+        let drawn = self.drawn();
         let text_system = window.text_system();
-        let font_id = text_system.resolve_font(&base_font(self.settings.font_family));
+        let font_id = text_system.resolve_font(&base_font(drawn.font_family));
+        let advance = text_system
+            .advance(font_id, px(drawn.font_size), 'm')
+            .map_or(drawn.font_size * 0.6, |advance| f32::from(advance.width));
 
-        text_system
-            .advance(font_id, px(self.settings.font_size), 'm')
-            .map(|advance| advance.width)
-            .unwrap_or(px(self.settings.font_size * 0.6))
+        px(advance.round().max(1.))
+    }
+
+    /// The settings as drawn: the font follows the app's zoom as the rest of the window does.
+    fn drawn(&self) -> TerminalSettings {
+        TerminalSettings {
+            font_size: self.settings.font_size * self.zoom,
+            ..self.settings
+        }
+    }
+
+    fn chrome(&self) -> Chrome {
+        Chrome::at(self.zoom)
     }
 
     fn cursor_paint(&self, rows: &[Rc<CachedRow>], focused: bool) -> Option<CursorPaint> {
@@ -538,7 +558,7 @@ impl TerminalView {
         let height = f32::from(bounds.size.height);
 
         thumb(
-            height - 2. * BAR_INSET,
+            height - 2. * self.chrome().inset,
             height,
             Scrolling::limit(&self.screen, line_height),
             self.scrolling.position(&self.screen, line_height),
@@ -564,14 +584,10 @@ impl TerminalView {
         let cell = self.cell_width(window);
         let first = self.scrolling.first_line();
         let last = i32::from(self.screen.size().rows) - 1;
-        let rows = self.cache.rows(
-            &mut self.screen,
-            palette,
-            cell,
-            &self.settings,
-            first,
-            window,
-        );
+        let drawn = self.drawn();
+        let rows = self
+            .cache
+            .rows(&mut self.screen, palette, cell, &drawn, first, window);
         let focused = self.focus.is_focused(window);
         let link = self
             .hovered
@@ -589,9 +605,10 @@ impl TerminalView {
             colours,
             fraction: self.scrolling.fraction(),
             line_height: self.line_height(),
-            font_size: self.settings.font_size,
-            family: self.settings.font_family,
+            font_size: drawn.font_size,
+            family: drawn.font_family,
             cell,
+            chrome: self.chrome(),
             bar: self.bar(self.layout.get().map(|layout| layout.bounds)),
             marked: self.marked.clone().map(|text| {
                 let (column, line) = self.screen.cursor();
@@ -624,25 +641,58 @@ impl TerminalView {
     }
 }
 
+/// The terminal's own drawn chrome, its design pixels at the app's zoom.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Chrome {
+    zone: f32,
+    width: f32,
+    wide: f32,
+    inset: f32,
+    mark: f32,
+    cursor: f32,
+}
+
+impl Chrome {
+    fn at(zoom: f32) -> Self {
+        Self {
+            zone: BAR_ZONE * zoom,
+            width: BAR_WIDTH * zoom,
+            wide: BAR_WIDE * zoom,
+            inset: BAR_INSET * zoom,
+            mark: MARK_HEIGHT * zoom,
+            cursor: CURSOR_BAR * zoom,
+        }
+    }
+}
+
 /// The scrollbar's thumb in window coordinates.
-fn thumb_bounds(bounds: Bounds<Pixels>, thumb: Thumb, wide: bool) -> Bounds<Pixels> {
+fn thumb_bounds(
+    bounds: Bounds<Pixels>,
+    thumb: Thumb,
+    wide: bool,
+    chrome: Chrome,
+) -> Bounds<Pixels> {
     let (width, inset) = if wide {
-        (BAR_WIDE, BAR_INSET - (BAR_WIDE - BAR_WIDTH) / 2.)
+        (
+            chrome.wide,
+            chrome.inset - (chrome.wide - chrome.width) / 2.,
+        )
     } else {
-        (BAR_WIDTH, BAR_INSET)
+        (chrome.width, chrome.inset)
     };
 
     Bounds::new(
         point(
             bounds.origin.x + bounds.size.width - px(width + inset),
-            bounds.origin.y + px(BAR_INSET + thumb.top),
+            bounds.origin.y + px(chrome.inset + thumb.top),
         ),
         size(px(width), px(thumb.length)),
     )
 }
 
-fn in_bar_zone(bounds: Bounds<Pixels>, position: Point<Pixels>) -> bool {
-    bounds.contains(&position) && position.x >= bounds.origin.x + bounds.size.width - px(BAR_ZONE)
+fn in_bar_zone(bounds: Bounds<Pixels>, position: Point<Pixels>, chrome: Chrome) -> bool {
+    bounds.contains(&position)
+        && position.x >= bounds.origin.x + bounds.size.width - px(chrome.zone)
 }
 
 fn fits(bounds: Bounds<Pixels>, cell: Pixels, line_height: f32) -> Size {
@@ -657,6 +707,7 @@ fn fits(bounds: Bounds<Pixels>, cell: Pixels, line_height: f32) -> Size {
 
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.zoom = ui::scale::get(cx);
         self.fit(cx);
 
         if std::mem::take(&mut self.focus_requested) {

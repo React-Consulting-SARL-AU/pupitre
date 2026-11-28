@@ -4,9 +4,10 @@ use std::time::Duration;
 use data::servers::Server;
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Render,
-    Styled, Subscription, Task, Window, div, px, relative,
+    Styled, Subscription, Task, Window, div, relative,
 };
 use gpui_base::input::{InputEvent, InputState};
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, CopyField, Field, IconName, Inset,
     Panel, PhaseState, StatusDot, StatusShape, TextField, Tone, WaitingNotice,
@@ -211,7 +212,7 @@ impl Render for KeyInstallView {
                         .gap_3()
                         .child(
                             div()
-                                .mt(px(4.))
+                                .mt(u(4.))
                                 .child(StatusDot::new(StatusShape::Filled, Tone::Ok).size(12.)),
                         )
                         .child(heading(fill(title, &[("name", &server.name)]), cx)),
@@ -242,7 +243,7 @@ impl Render for KeyInstallView {
                     cx,
                 ))
                 .child(
-                    div().mt(px(20.)).max_w(px(384.)).child(
+                    div().mt(u(20.)).max_w(u(384.)).child(
                         Field::new(
                             words.key_password_label,
                             TextField::line(&self.password)
@@ -264,7 +265,7 @@ impl Render for KeyInstallView {
                 )
                 .child(
                     div()
-                        .mt(px(20.))
+                        .mt(u(20.))
                         .flex()
                         .flex_wrap()
                         .items_center()
@@ -321,7 +322,7 @@ impl Render for KeyInstallView {
         div()
             .flex()
             .flex_col()
-            .gap(px(ui::tokens::SPACE_GUTTER))
+            .gap(u(ui::tokens::SPACE_GUTTER))
             .children(refusal)
             .child(
                 Panel::new()
@@ -333,10 +334,10 @@ impl Render for KeyInstallView {
                     .child(lead(words.key_intro.to_owned(), cx))
                     .child(
                         div()
-                            .mt(px(20.))
+                            .mt(u(20.))
                             .flex()
                             .flex_col()
-                            .gap(px(20.))
+                            .gap(u(20.))
                             .child(copy_value(
                                 "servers-key-copy-public",
                                 words.field_public_key,
@@ -355,7 +356,7 @@ impl Render for KeyInstallView {
                             })),
                     )
                     .child(
-                        div().mt(px(20.)).child(
+                        div().mt(u(20.)).child(
                             Button::new(
                                 "servers-key-done",
                                 self.done_label.unwrap_or(words.key_done),

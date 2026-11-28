@@ -2,9 +2,10 @@ use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled, Window, div, px,
+    AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled, Window, div,
     relative,
 };
+use ui::scale::u;
 use ui::tokens::SPACE_GUTTER;
 use ui::{
     ActionBar, ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, FactList, IconName, Panel,
@@ -73,7 +74,7 @@ fn outcome_view(
     let closed = outcome.harden.root_closed;
     let hardened = closed || outcome.harden.root_kept;
 
-    let mut column = div().flex().flex_col().gap(px(SPACE_GUTTER));
+    let mut column = div().flex().flex_col().gap(u(SPACE_GUTTER));
 
     if hardened {
         let account = outcome
@@ -88,7 +89,7 @@ fn outcome_view(
                     .items_start()
                     .gap_3()
                     .child(
-                        div().mt(px(4.)).child(
+                        div().mt(u(4.)).child(
                             if outcome.reconnected {
                                 StatusDot::new(StatusShape::Filled, Tone::Ok)
                             } else {
@@ -311,7 +312,7 @@ pub fn harden_step(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(SPACE_GUTTER))
+                    .gap(u(SPACE_GUTTER))
                     .child(StepFailure::new(
                         "onboarding-harden-failure",
                         refused("onboarding-harden-failed", error, cx).retry(
@@ -429,7 +430,7 @@ pub fn done_step(
                     .items_start()
                     .gap_3()
                     .child(
-                        div().mt(px(4.)).child(
+                        div().mt(u(4.)).child(
                             if hardened {
                                 StatusDot::new(StatusShape::Filled, Tone::Ok)
                             } else {

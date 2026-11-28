@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
-use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, div, px};
+use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, div};
 use ui::Section;
+use ui::scale::u;
 use ui::tokens::SPACE_GUTTER;
 
 use super::module_card::module_card;
@@ -30,7 +31,7 @@ pub fn category_section(
             div()
                 .grid()
                 .grid_cols(columns)
-                .gap(px(SPACE_GUTTER))
+                .gap(u(SPACE_GUTTER))
                 .children(cards),
         )
         .into_any_element()

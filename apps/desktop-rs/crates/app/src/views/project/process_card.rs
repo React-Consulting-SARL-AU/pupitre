@@ -2,8 +2,9 @@ use std::collections::HashSet;
 
 use gpui::{
     AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, svg,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, CheckLine, Field, FieldText, IconButton,
     IconName, Label, NumberField, Panel, Section, Select, TextField, TypeExt,
@@ -183,7 +184,7 @@ fn card<S: ProcessForm>(
         .gap_3()
         .rounded_sm()
         .p_2()
-        .m(px(-8.))
+        .m(u(-8.))
         .cursor_pointer()
         .hover(|style| style.bg(colors.raised))
         .on_click(move |_, _, cx| {
@@ -202,8 +203,8 @@ fn card<S: ProcessForm>(
                     }
                     .path(),
                 )
-                .size(px(14.))
-                .mt(px(2.))
+                .size(u(14.))
+                .mt(u(2.))
                 .flex_none()
                 .text_color(colors.ink_3),
         )
@@ -476,7 +477,7 @@ fn fields<S: ProcessForm>(
         });
         let field = Field::new(
             label,
-            div().w(px(160.)).child(
+            div().w(u(160.)).child(
                 NumberField::new(
                     &state,
                     fill(strings.common.decrease, &[("label", label)]),
@@ -522,12 +523,9 @@ fn row_words(problem: RowProblem, cx: &App) -> (&'static str, &'static str) {
     }
 }
 
-fn columns(exposed: bool) -> (gpui::Pixels, gpui::Pixels) {
-    if exposed {
-        (px(132.), px(88.))
-    } else {
-        (px(0.), px(88.))
-    }
+/// The label and port columns; a label with no width fills what is left.
+fn columns(exposed: bool) -> (Option<gpui::Rems>, Option<gpui::Rems>) {
+    (exposed.then(|| u(132.)), Some(u(88.)))
 }
 
 fn ports<S: ProcessForm>(
@@ -543,12 +541,9 @@ fn ports<S: ProcessForm>(
     let exposed = list.exposure.is_some();
     let published = exposed && draft.rows.iter().any(|row| row.publish);
     let (label_width, port_width) = columns(exposed);
-    let cell = |width: gpui::Pixels, content: AnyElement| {
-        if width == px(0.) {
-            div().flex_1().min_w_0().child(content)
-        } else {
-            div().w(width).flex_none().child(content)
-        }
+    let cell = |width: Option<gpui::Rems>, content: AnyElement| match width {
+        Some(width) => div().w(width).flex_none().child(content),
+        None => div().flex_1().min_w_0().child(content),
     };
 
     let head = div()
@@ -575,7 +570,7 @@ fn ports<S: ProcessForm>(
                     .child(Label::new(strings.project_add.ports_web_column)),
             )
         })
-        .child(div().w(px(28.)).flex_none());
+        .child(div().w(u(28.)).flex_none());
 
     let rows: Vec<AnyElement> = draft
         .rows
@@ -705,12 +700,9 @@ fn port_row<S: ProcessForm>(
         })
     };
 
-    let sized = |width: gpui::Pixels, content: AnyElement| {
-        if width == px(0.) {
-            div().flex_1().min_w_0().child(content)
-        } else {
-            div().w(width).flex_none().child(content)
-        }
+    let sized = |width: Option<gpui::Rems>, content: AnyElement| match width {
+        Some(width) => div().w(width).flex_none().child(content),
+        None => div().flex_1().min_w_0().child(content),
     };
 
     let web = exposed.then(|| {
@@ -797,18 +789,18 @@ fn port_row<S: ProcessForm>(
         .on_click(move |_, _, cx| remove(cx))
         .into_any_element()
     } else {
-        div().w(px(28.)).flex_none().into_any_element()
+        div().w(u(28.)).flex_none().into_any_element()
     };
 
     div()
         .flex()
         .flex_col()
-        .gap(px(6.))
+        .gap(u(6.))
         .when(index > 0, |line| {
             line.border_t_1().border_color(colors.line)
         })
         .px_3()
-        .py(px(10.))
+        .py(u(10.))
         .child(
             div()
                 .flex()

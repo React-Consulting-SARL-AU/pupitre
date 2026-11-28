@@ -1,9 +1,10 @@
 use gpui::{
     AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    ParentElement, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 use terminal::run::TabKind;
 use terminal::shortcuts::chord_label;
+use ui::scale::u;
 use ui::{
     ActiveTheme, ButtonVariant, ConfirmDialog, IconButton, IconName, Menu, MenuItem, MenuTrigger,
     TextField, TypeExt, with_tooltip_focus,
@@ -41,7 +42,7 @@ fn tab_chip(
         let canceller = store.clone();
 
         return div()
-            .w(px(144.))
+            .w(u(144.))
             .on_key_down(move |event, _, cx| {
                 if event.keystroke.key == "escape" {
                     canceller.update(cx, |store, cx| store.cancel_rename(cx));
@@ -69,7 +70,7 @@ fn tab_chip(
     let title = div()
         .id(title_id.clone())
         .flex()
-        .max_w(px(192.))
+        .max_w(u(192.))
         .items_center()
         .gap_1p5()
         .py_1()

@@ -34,6 +34,8 @@ mod number_field;
 mod page;
 mod palette;
 mod panel;
+#[cfg(test)]
+mod placement_tests;
 mod popover;
 mod progress;
 mod radio_group;

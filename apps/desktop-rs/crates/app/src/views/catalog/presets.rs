@@ -1,7 +1,8 @@
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px, relative,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, relative,
 };
+use ui::scale::u;
 use ui::tokens::SPACE_GUTTER;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, ConfirmDialog, Icon, IconName, Inset, Label,
@@ -178,7 +179,7 @@ impl CatalogScreen {
                     div()
                         .grid()
                         .grid_cols(3)
-                        .gap(px(SPACE_GUTTER))
+                        .gap(u(SPACE_GUTTER))
                         .children(cards),
                 )
                 .children(choice)

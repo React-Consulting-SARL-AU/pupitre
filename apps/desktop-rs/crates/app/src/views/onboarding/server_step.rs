@@ -2,8 +2,9 @@ use data::servers::Server;
 use data::ssh_config::Origin;
 use gpui::{
     AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, px,
+    StatefulInteractiveElement, Styled, Subscription, Window, div,
 };
+use ui::scale::u;
 use ui::tokens::{RADIUS_MD, SPACE_GUTTER};
 use ui::{ActiveTheme, Button, Icon, IconName, Section, TypeExt};
 
@@ -153,7 +154,7 @@ impl ServerStep {
             .gap_3()
             .w_full()
             .p_4()
-            .rounded(px(RADIUS_MD))
+            .rounded(u(RADIUS_MD))
             .border_1()
             .border_color(colors.line)
             .bg(colors.surface)
@@ -177,7 +178,7 @@ impl ServerStep {
                     )
                     .child(
                         div()
-                            .mt(px(2.))
+                            .mt(u(2.))
                             .font_data()
                             .text_small()
                             .text_color(colors.ink_3)
@@ -227,7 +228,7 @@ impl Render for ServerStep {
                         div()
                             .flex()
                             .flex_col()
-                            .gap(px(SPACE_GUTTER))
+                            .gap(u(SPACE_GUTTER))
                             .children(servers.iter().map(|server| self.choice(server, cx)))
                             .child(
                                 div().flex().child(

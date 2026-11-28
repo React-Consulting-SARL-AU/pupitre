@@ -1,7 +1,8 @@
 use gpui::{
     App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
+use ui::scale::u;
 use ui::{ActiveTheme, Label, Logo, StatusDot, StatusShape, Tone, TypeExt};
 
 use super::machine::{ServerStage, Step};
@@ -93,7 +94,7 @@ impl RenderOnce for Rail {
                 .then_some(self.stage)
                 .flatten()
                 .map(|stage| {
-                    div().mt_1().flex().flex_col().gap(px(2.)).children(
+                    div().mt_1().flex().flex_col().gap(u(2.)).children(
                         ServerStage::ALL.into_iter().map(move |one| {
                             div()
                                 .text_small()
@@ -115,14 +116,14 @@ impl RenderOnce for Rail {
                         .flex()
                         .flex_col()
                         .items_center()
-                        .pt(px(6.))
+                        .pt(u(6.))
                         .child(
                             StatusDot::new(shape, Tone::Neutral)
                                 .size(12.)
                                 .id(format!("onboarding-rail-{}", step.slug())),
                         )
                         .children((index != last).then(|| {
-                            div().w(px(2.)).flex_1().bg(if done {
+                            div().w(u(2.)).flex_1().bg(if done {
                                 colors.ink_3
                             } else {
                                 colors.line
@@ -144,7 +145,7 @@ impl RenderOnce for Rail {
             .flex()
             .flex_col()
             .flex_none()
-            .w(px(240.))
+            .w(u(240.))
             .h_full()
             .border_r_1()
             .border_color(colors.line)
@@ -157,7 +158,7 @@ impl RenderOnce for Rail {
                     .mt_6()
                     .flex()
                     .items_center()
-                    .gap(px(10.))
+                    .gap(u(10.))
                     .child(Logo::new(22.))
                     .child(
                         div()
@@ -168,7 +169,7 @@ impl RenderOnce for Rail {
                             .child(self.server_name.unwrap_or_else(|| words.this_server.into())),
                     ),
             )
-            .child(div().mt(px(40.)).flex().flex_col().children(progress))
+            .child(div().mt(u(40.)).flex().flex_col().children(progress))
             .child(
                 div()
                     .mt_auto()

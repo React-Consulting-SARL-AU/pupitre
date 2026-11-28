@@ -1,8 +1,9 @@
 use contract::ProjectState;
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, Render, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
+use ui::scale::u;
 use ui::{
     ActionBar, ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, CheckLine, Fact, FactList,
     Field, IconName, Inset, Label, Panel, ScrollArea, Section, StatusDot, StatusShape, TextField,
@@ -301,7 +302,7 @@ impl ProjectAdd {
         let mut name_field = Field::new(
             words.form_name_label,
             div()
-                .max_w(px(384.))
+                .max_w(u(384.))
                 .child(TextField::line(&name).wrong(refused).on_submit(entered(cx))),
         )
         .required(true);
@@ -473,7 +474,7 @@ impl ProjectAdd {
                 .px_4()
                 .py_3()
                 .when(index > 0, |row| row.border_t_1().border_color(colors.line))
-                .child(div().pt(px(4.)).child(StatusDot::new(shape, tone)))
+                .child(div().pt(u(4.)).child(StatusDot::new(shape, tone)))
                 .child(
                     div()
                         .flex_1()
@@ -489,7 +490,7 @@ impl ProjectAdd {
                         )
                         .children(detail.clone().map(|detail| {
                             div()
-                                .mt(px(2.))
+                                .mt(u(2.))
                                 .font_data()
                                 .text_small()
                                 .text_color(colors.ink_3)
@@ -506,7 +507,7 @@ impl ProjectAdd {
                                 ))
                         })),
                 )
-                .child(div().flex_none().pt(px(2.)).child(Label::new(label)))
+                .child(div().flex_none().pt(u(2.)).child(Label::new(label)))
         });
 
         Panel::new()
@@ -614,7 +615,7 @@ impl ProjectAdd {
                     .items_center()
                     .justify_between()
                     .px_4()
-                    .py(px(10.))
+                    .py(u(10.))
                     .child(Label::new(strings.project_add.journal_title))
                     .child(
                         div()
@@ -629,7 +630,7 @@ impl ProjectAdd {
             )
             .child(
                 div()
-                    .h(px(288.))
+                    .h(u(288.))
                     .border_t_1()
                     .border_color(colors.line)
                     .bg(colors.sunken)

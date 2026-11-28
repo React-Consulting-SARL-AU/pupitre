@@ -1,9 +1,10 @@
 use contract::schema::AgentOpenParamsKind;
 use gpui::{
-    AnyElement, App, Entity, IntoElement, ParentElement, StyleRefinement, Styled, Window, div, px,
+    AnyElement, App, Entity, IntoElement, ParentElement, StyleRefinement, Styled, Window, div,
 };
 use terminal::run::TabKind;
 use terminal::tab::{Status, TerminalTab};
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, ErrorNotice, Icon, IconButton, IconName,
     StatusDot, StatusShape, Tone, TypeExt, WaitingNotice,
@@ -198,7 +199,7 @@ fn centred(content: impl IntoElement, cx: &App) -> AnyElement {
         .justify_center()
         .bg(cx.theme().colors.sunken)
         .p_6()
-        .child(div().w_full().max_w(px(448.)).child(content))
+        .child(div().w_full().max_w(u(448.)).child(content))
         .into_any_element()
 }
 

@@ -1,8 +1,9 @@
 use data::transfers::{Direction, Status, Tool};
 use gpui::{
     AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
-    div, prelude::FluentBuilder, px, relative, svg,
+    div, prelude::FluentBuilder, relative, svg,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, ButtonVariant, IconButton, IconName, Progress, StatusDot, StatusShape, Tone,
     TypeExt,
@@ -150,7 +151,7 @@ pub fn transfer_row(transfer: &Transfer, queue: &Entity<Transfers>, cx: &App) ->
     div()
         .flex()
         .flex_col()
-        .gap(px(6.))
+        .gap(u(6.))
         .px_3()
         .py_2()
         .debug_selector(|| format!("transfer-{}", transfer.id))
@@ -163,7 +164,7 @@ pub fn transfer_row(transfer: &Transfer, queue: &Entity<Transfers>, cx: &App) ->
                 .child(
                     svg()
                         .path(direction.path())
-                        .size(px(12.))
+                        .size(u(12.))
                         .flex_none()
                         .text_color(colors.ink_3),
                 )

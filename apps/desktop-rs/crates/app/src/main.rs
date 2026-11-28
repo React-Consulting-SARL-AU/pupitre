@@ -14,12 +14,16 @@ mod looks;
 mod memory;
 mod os;
 mod runtime;
+#[cfg(test)]
+mod scale_lint_tests;
 #[cfg(all(test, target_os = "macos"))]
 mod screenshots;
 mod stores;
 #[cfg(test)]
 mod testing;
 mod views;
+#[cfg(all(test, target_os = "macos"))]
+mod zoom_shots;
 
 use gpui::{App, AppContext, KeyBinding, Menu, MenuItem, actions};
 

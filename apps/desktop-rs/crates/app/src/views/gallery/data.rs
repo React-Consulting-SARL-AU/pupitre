@@ -1,6 +1,7 @@
 use std::cmp::Ordering;
 
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, px};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div};
+use ui::scale::u;
 use ui::{
     ActiveTheme, Column, Details, Direction, Inset, Kbd, Panel, Progress, Section, ServiceLogo,
     SkeletonCards, SkeletonRows, Sort, Table, Tone, TypeExt, Width,
@@ -108,70 +109,71 @@ impl Gallery {
             })
             .child(div().child("Port 22 · user dev · key ~/.pupitre/atelier/id_ed25519"));
 
-        let panel =
-            Panel::new()
-                .inset(Inset::Lg)
-                .gap_4()
-                .child(row("table", cx).child(div().flex_1().child(table)))
-                .child(logo_line.flex_wrap())
-                .child(row("details", cx).child(details))
-                .child(row("details off", cx).child(
-                    Details::new("gallery-details-self", "Install journal").child("step 1 of 4"),
-                ))
-                .child(
-                    row("progress", cx).child(div().w(px(320.)).child(Progress::new(
-                        "p0",
-                        "Install",
-                        Some(0.),
-                    ))),
-                )
-                .child(
-                    row("40 %", cx).child(div().w(px(320.)).child(Progress::new(
-                        "p40",
-                        "Install",
-                        Some(40.),
-                    ))),
-                )
-                .child(row("done", cx).child(div().w(px(320.)).child(Progress::new(
+        let panel = Panel::new()
+            .inset(Inset::Lg)
+            .gap_4()
+            .child(row("table", cx).child(div().flex_1().child(table)))
+            .child(logo_line.flex_wrap())
+            .child(row("details", cx).child(details))
+            .child(row("details off", cx).child(
+                Details::new("gallery-details-self", "Install journal").child("step 1 of 4"),
+            ))
+            .child(
+                row("progress", cx).child(div().w(u(320.)).child(Progress::new(
+                    "p0",
+                    "Install",
+                    Some(0.),
+                ))),
+            )
+            .child(
+                row("40 %", cx).child(div().w(u(320.)).child(Progress::new(
+                    "p40",
+                    "Install",
+                    Some(40.),
+                ))),
+            )
+            .child(
+                row("done", cx).child(div().w(u(320.)).child(Progress::new(
                     "p100",
                     "Install",
                     Some(100.),
-                ))))
-                .child(
-                    row("unknown", cx).child(
-                        div()
-                            .w(px(320.))
-                            .child(Progress::new("pinf", "Install", None)),
-                    ),
-                )
-                .child(
-                    row("failed", cx).child(
-                        div()
-                            .w(px(320.))
-                            .child(Progress::new("pfail", "Install", Some(70.)).tone(Tone::Danger)),
-                    ),
-                )
-                .child(
-                    row("kbd", cx)
-                        .child(Kbd::new("⌘K"))
-                        .child(Kbd::new("⇧"))
-                        .child(Kbd::new("Esc"))
-                        .child(Kbd::new("↵")),
-                )
-                .child(
-                    row("skeleton", cx).child(div().w(px(480.)).child(SkeletonRows::new(
-                        "gallery-rows",
-                        "Loading",
-                        3,
-                    ))),
-                )
-                .child(
-                    row("cards", cx).child(div().w(px(480.)).child(SkeletonCards::new(
-                        "gallery-cards",
-                        "Loading",
-                        2,
-                    ))),
-                );
+                ))),
+            )
+            .child(
+                row("unknown", cx).child(
+                    div()
+                        .w(u(320.))
+                        .child(Progress::new("pinf", "Install", None)),
+                ),
+            )
+            .child(
+                row("failed", cx).child(
+                    div()
+                        .w(u(320.))
+                        .child(Progress::new("pfail", "Install", Some(70.)).tone(Tone::Danger)),
+                ),
+            )
+            .child(
+                row("kbd", cx)
+                    .child(Kbd::new("⌘K"))
+                    .child(Kbd::new("⇧"))
+                    .child(Kbd::new("Esc"))
+                    .child(Kbd::new("↵")),
+            )
+            .child(
+                row("skeleton", cx).child(div().w(u(480.)).child(SkeletonRows::new(
+                    "gallery-rows",
+                    "Loading",
+                    3,
+                ))),
+            )
+            .child(
+                row("cards", cx).child(div().w(u(480.)).child(SkeletonCards::new(
+                    "gallery-cards",
+                    "Loading",
+                    2,
+                ))),
+            );
 
         Section::new("Table · Logo · Details · Progress · Kbd · Skeleton")
             .child(panel)

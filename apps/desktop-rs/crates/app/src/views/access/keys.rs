@@ -1,8 +1,9 @@
 use contract::Project;
 use gpui::{
     AnyElement, App, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    SharedString, Styled, Window, div, prelude::FluentBuilder, px,
+    SharedString, Styled, Window, div, prelude::FluentBuilder,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, ConfirmButton, EmptyState, Icon, IconButton,
     IconName, Inset, Label, Menu, MenuItem, MenuTrigger, Panel, Section, SkeletonRows, TypeExt,
@@ -234,14 +235,14 @@ fn key_row(store: &Entity<Access>, key: &AccessKey, hostnames: &[String], cx: &A
         .items_center()
         .gap_4()
         .px_5()
-        .py(px(14.))
+        .py(u(14.))
         .child(
             div()
                 .flex()
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .gap(px(2.))
+                .gap(u(2.))
                 .child(
                     div()
                         .flex()
@@ -275,7 +276,7 @@ fn key_row(store: &Entity<Access>, key: &AccessKey, hostnames: &[String], cx: &A
                         .text_small()
                         .text_color(colors.ink_3)
                         .child(div().truncate().font_data().child(scope(strings, key)))
-                        .child(div().px(px(6.)).text_color(colors.ink_4).child("·"))
+                        .child(div().px(u(6.)).text_color(colors.ink_4).child("·"))
                         .child(div().truncate().child(fill(
                             strings.access.key_created,
                             &[("date", &dated(locale(cx), &key.created_at))],

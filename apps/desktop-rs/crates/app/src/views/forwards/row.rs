@@ -1,4 +1,5 @@
-use gpui::{App, Entity, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder, px};
+use gpui::{App, Entity, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder};
+use ui::scale::u;
 use ui::{ActiveTheme, ButtonVariant, IconButton, IconName, StatusDot, StatusShape, Tone, TypeExt};
 
 use crate::i18n::{fill, t};
@@ -76,24 +77,18 @@ pub fn forward_row(
         })
     };
 
-    let note = |text: String, color| {
-        div()
-            .pr(px(6.))
-            .text_caption()
-            .text_color(color)
-            .child(text)
-    };
+    let note = |text: String, color| div().pr(u(6.)).text_caption().text_color(color).child(text);
 
     div()
         .flex()
         .gap_2()
-        .py(px(6.))
+        .py(u(6.))
         .pl_3()
-        .pr(px(6.))
+        .pr(u(6.))
         .child(
             div()
                 .flex_none()
-                .h(px(28.))
+                .h(u(28.))
                 .flex()
                 .items_center()
                 .child(StatusDot::new(shape, tone).size(9.)),
@@ -104,7 +99,7 @@ pub fn forward_row(
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .gap(px(2.))
+                .gap(u(2.))
                 .child(
                     div()
                         .flex()
@@ -123,7 +118,7 @@ pub fn forward_row(
                 )
                 .child(
                     div()
-                        .pr(px(6.))
+                        .pr(u(6.))
                         .truncate()
                         .font_data()
                         .text_caption()

@@ -1,8 +1,7 @@
 use contract::ProjectBranchesResult;
-use gpui::{
-    AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div, px, relative,
-};
+use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div, relative};
 use gpui_base::input::InputAccessibility;
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, FieldText, Icon,
     IconName, Select, TextField, TypeExt, WaitingLine,
@@ -74,7 +73,7 @@ pub fn branches(
             .text_color(colors.ink_3)
             .child(
                 div()
-                    .mt(px(1.))
+                    .mt(u(1.))
                     .child(Icon::new(IconName::GitBranchPlus, colors.ink_3).size(13.)),
             )
             .child(
@@ -88,7 +87,7 @@ pub fn branches(
                     )
                     .child(
                         div()
-                            .mt(px(2.))
+                            .mt(u(2.))
                             .truncate()
                             .font_data()
                             .text_small()
@@ -207,7 +206,7 @@ pub fn branches(
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(div().flex_1().min_w_0().max_w(px(320.)).child(select))
+                .child(div().flex_1().min_w_0().max_w(u(320.)).child(select))
                 .children(switch.map(|switch| div().flex_none().child(switch)))
                 .children(new.map(|new| div().flex_none().child(new))),
         )
@@ -318,7 +317,7 @@ fn create_form(
         .items_center()
         .gap_2()
         .child(
-            div().w(px(320.)).child(
+            div().w(u(320.)).child(
                 TextField::line(&state)
                     .text(FieldText::Data)
                     .wrong(refused)

@@ -5,6 +5,7 @@ use agent_client::{
     AgentClient, ClientOptions, Launcher, Purpose, SshLauncher, privileged_serve_as,
 };
 use data::first_launch::ImportPlan;
+use data::preferences::PreferencesStore;
 use data::servers::{ServersConfig, ServersStore};
 use gpui::{
     AnyView, App, AppContext, Bounds, Context, Entity, Focusable, IntoElement, Render,
@@ -33,6 +34,7 @@ use crate::views::connections;
 use crate::views::import::{ImportScreen, Imported, LaterImport};
 use crate::views::servers::{ListChanged, ServersArea};
 use crate::views::settings::LocalAgents;
+use crate::views::settings::store::PREFERENCES_FILE;
 use crate::views::shell::Shell;
 use platform::PlatformAddress;
 
@@ -227,6 +229,18 @@ pub(crate) fn fleet_launcher(
     Arc::new(launcher)
 }
 
+/// The zoom the reader left, read before the first window so it opens at that size.
+fn remembered_zoom(source: &Source) -> f32 {
+    let folder = match source {
+        Source::Own(folder) | Source::Electron(folder) => folder,
+        Source::Demo => return 1.,
+    };
+
+    PreferencesStore::open(folder.join(PREFERENCES_FILE))
+        .map(|file| file.read().zoom)
+        .unwrap_or(1.)
+}
+
 /// `windowless`: a login start with something to hold wires everything and stays in the tray; a pending import
 /// still opens the window, since only the owner can answer it.
 pub fn start(plan: Plan, windowless: bool, cx: &mut App) {
@@ -237,6 +251,7 @@ pub fn start(plan: Plan, windowless: bool, cx: &mut App) {
 
     cx.set_global(memory);
     Appearance::init(plan.system_locale, plan.forced_locale, cx);
+    ui::scale::set(remembered_zoom(&plan.source), cx);
 
     let cleanup = plan.cleanup.clone();
 
@@ -488,6 +503,8 @@ pub fn open_window<V: Render + 'static>(
     };
 
     let opened = cx.open_window(options, |window, cx| {
+        ui::scale::adopt(window, cx);
+
         let view = build(window, cx);
 
         cx.new(|cx| gpui_base::Root::new(view, window, cx))

@@ -8,8 +8,9 @@ use std::collections::BTreeSet;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, Global, InteractiveElement, IntoElement,
-    ParentElement, Render, Styled, Window, div, px,
+    ParentElement, Render, Styled, Window, div,
 };
+use ui::scale::u;
 use ui::{ActiveTheme, ButtonVariant, CountPill, IconButton, IconName, Label, ScrollArea};
 
 use crate::i18n::{locale, t};
@@ -132,7 +133,7 @@ impl Render for ForwardsPanel {
         });
 
         let list = (!folded).then(|| {
-            div().flex().flex_col().max_h(px(LIST_HEIGHT)).child(
+            div().flex().flex_col().max_h(u(LIST_HEIGHT)).child(
                 ScrollArea::new("forwards-list")
                     .flex()
                     .flex_col()

@@ -1,7 +1,8 @@
 use gpui::{
     AnyElement, App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, prelude::FluentBuilder, px,
+    SharedString, Styled, Window, div, prelude::FluentBuilder,
 };
+use ui::scale::u;
 use ui::tokens::SPACE_SECTION;
 use ui::{ActiveTheme, PageHeader, STEP_COLUMN, ScrollArea};
 
@@ -153,7 +154,7 @@ impl RenderOnce for Screen {
         let column = self.column;
         let inner = move |block: Div| {
             if column {
-                block.mx_auto().w_full().max_w(px(STEP_COLUMN)).px_8()
+                block.mx_auto().w_full().max_w(u(STEP_COLUMN)).px_8()
             } else {
                 block.px_8()
             }
@@ -164,12 +165,12 @@ impl RenderOnce for Screen {
         let band = match (self.column, self.plain) {
             (true, true) => band.child(header.plain_column()).children(tabs),
             (_, true) => band
-                .pt(px(40.))
+                .pt(u(40.))
                 .pb_2()
                 .child(inner(div()).child(header).children(tabs)),
             (_, false) => band
                 .bg(colors.surface)
-                .pt(px(20.))
+                .pt(u(20.))
                 .when(!tabbed, |band| {
                     band.pb_6().border_b_1().border_color(colors.line)
                 })
@@ -205,7 +206,7 @@ impl RenderOnce for Screen {
                             inner(div())
                                 .flex()
                                 .flex_col()
-                                .gap(px(SPACE_SECTION))
+                                .gap(u(SPACE_SECTION))
                                 .py_8()
                                 .children(self.children),
                         ),

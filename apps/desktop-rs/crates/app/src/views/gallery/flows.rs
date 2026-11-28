@@ -1,4 +1,5 @@
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, px};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div};
+use ui::scale::u;
 use ui::tokens::RADIUS_MD;
 use ui::{
     ActiveTheme, Button, ButtonVariant, Clipped, Fact, FactList, Field, FoldingRow, FoldingSection,
@@ -20,9 +21,9 @@ impl Gallery {
         let line = cx.theme().colors.line;
         let well = move |width: f32| {
             div()
-                .w(px(width))
-                .h(px(36.))
-                .rounded(px(RADIUS_MD))
+                .w(u(width))
+                .h(u(36.))
+                .rounded(u(RADIUS_MD))
                 .border_1()
                 .border_color(line)
         };
@@ -43,7 +44,7 @@ impl Gallery {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(6.))
+                    .gap(u(6.))
                     .child(StatusDot::new(StatusShape::Filled, Tone::Ok).size(9.))
                     .child("Held by eapc-dev"),
             )
@@ -101,7 +102,7 @@ impl Gallery {
             )
             .child(
                 row("rail", cx).child(
-                    div().w(px(240.)).child(
+                    div().w(u(240.)).child(
                         Steps::rail("gallery-rail", "Onboarding")
                             .step("Server")
                             .step("Inspection")
@@ -127,7 +128,7 @@ impl Gallery {
             )
             .child(
                 row("narrow card", cx).child(
-                    Panel::new().inset(Inset::Lg).w(px(330.)).child(
+                    Panel::new().inset(Inset::Lg).w(u(330.)).child(
                         FactList::new()
                             .columns(3)
                             .child(Fact::new("Configuration", "Durcie"))
@@ -145,7 +146,7 @@ impl Gallery {
                     .gap_4()
                     .child(
                         div()
-                            .w(px(180.))
+                            .w(u(180.))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .child(
                                 Clipped::new("gallery-figure-wide", "6,0 Go / 16 Go").fit(20., 15.),
@@ -153,7 +154,7 @@ impl Gallery {
                     )
                     .child(
                         div()
-                            .w(px(110.))
+                            .w(u(110.))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .child(
                                 Clipped::new("gallery-figure-short", "6,0 Go / 16 Go")

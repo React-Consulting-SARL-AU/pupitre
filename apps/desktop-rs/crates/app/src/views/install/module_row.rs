@@ -2,8 +2,9 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, Styled, div,
-    prelude::FluentBuilder, px, relative,
+    prelude::FluentBuilder, relative,
 };
+use ui::scale::u;
 use ui::service_logo::plate_of;
 use ui::{ActiveTheme, Details, ServiceLogo, StatusDot, TypeExt};
 
@@ -61,7 +62,7 @@ pub fn module_row(
         .flex()
         .items_center()
         .gap_2()
-        .min_h(px(plate_of(LOGO)))
+        .min_h(u(plate_of(LOGO)))
         .child(StatusDot::new(shape, tone).size(10.))
         .child(
             div()

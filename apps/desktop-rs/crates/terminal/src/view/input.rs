@@ -12,9 +12,7 @@ use crate::mouse::{Button, MouseAction, MouseModifiers, report, reporting, wheel
 use crate::scrolling::{Scrolling, position_at};
 use crate::selection::Granularity;
 use crate::shortcuts::{Shortcut, shortcut_of};
-use crate::view::{
-    BAR_INSET, Glide, Press, TerminalEvent, TerminalView, in_bar_zone, thumb_bounds,
-};
+use crate::view::{Glide, Press, TerminalEvent, TerminalView, in_bar_zone, thumb_bounds};
 
 fn button_of(button: MouseButton) -> Option<Button> {
     match button {
@@ -187,15 +185,17 @@ impl TerminalView {
             return false;
         };
 
-        if !in_bar_zone(layout.bounds, position) {
+        let chrome = self.chrome();
+
+        if !in_bar_zone(layout.bounds, position, chrome) {
             return false;
         }
 
         let Some(thumb) = self.thumb_in(layout.bounds) else {
             return false;
         };
-        let rect = thumb_bounds(layout.bounds, thumb, true);
-        let top = f32::from(position.y - layout.bounds.origin.y) - BAR_INSET;
+        let rect = thumb_bounds(layout.bounds, thumb, true, chrome);
+        let top = f32::from(position.y - layout.bounds.origin.y) - chrome.inset;
         let grab = if position.y >= rect.origin.y && position.y <= rect.origin.y + rect.size.height
         {
             top - thumb.top
@@ -215,13 +215,14 @@ impl TerminalView {
             return;
         };
         let line_height = self.line_height();
+        let inset = self.chrome().inset;
         let height = f32::from(layout.bounds.size.height);
-        let track = height - 2. * BAR_INSET;
+        let track = height - 2. * inset;
         let limit = Scrolling::limit(&self.screen, line_height);
         let Some(bar) = crate::scrolling::thumb(track, height, limit, 0.) else {
             return;
         };
-        let top = f32::from(position.y - layout.bounds.origin.y) - BAR_INSET - grab;
+        let top = f32::from(position.y - layout.bounds.origin.y) - inset - grab;
         let target = position_at(track, bar.length, limit, top);
 
         self.scrolling.set(&mut self.screen, line_height, target);
@@ -364,7 +365,7 @@ impl TerminalView {
             return;
         };
         let inside = layout.bounds.contains(&event.position);
-        let over_bar = in_bar_zone(layout.bounds, event.position);
+        let over_bar = in_bar_zone(layout.bounds, event.position, self.chrome());
 
         if over_bar != self.bar_hovered {
             self.bar_hovered = over_bar;

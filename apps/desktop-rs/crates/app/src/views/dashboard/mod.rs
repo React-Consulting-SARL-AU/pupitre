@@ -9,6 +9,7 @@ mod tests;
 
 use contract::{Project, ProjectState, SnapshotResult};
 use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, Window, div, px};
+use ui::scale::u;
 use ui::tokens::SPACE_GUTTER;
 use ui::{
     ActiveTheme, Button, ButtonVariant, ConfirmButton, EmptyState, IconName, Panel, Section,
@@ -118,7 +119,7 @@ fn actions(
     gestures.push(
         div()
             .mx_1()
-            .h(px(20.))
+            .h(u(20.))
             .w(px(1.))
             .bg(cx.theme().colors.line)
             .into_any_element(),
@@ -161,7 +162,7 @@ fn projects(snapshot: &SnapshotResult, store: &Entity<DashboardStore>, cx: &App)
     div()
         .grid()
         .grid_cols(2)
-        .gap(px(SPACE_GUTTER))
+        .gap(u(SPACE_GUTTER))
         .children(
             snapshot
                 .projects

@@ -12,8 +12,9 @@ use std::rc::Rc;
 use data::transfers::TransferStore;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, Global, InteractiveElement, IntoElement,
-    ParentElement, PathPromptOptions, Render, Styled, Window, div, prelude::FluentBuilder, px,
+    ParentElement, PathPromptOptions, Render, Styled, Window, div, prelude::FluentBuilder,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, ButtonVariant, Callout, CalloutTone, IconButton, IconName, Label, ScrollArea,
     TypeExt,
@@ -238,7 +239,7 @@ impl Render for TransfersPanel {
         });
 
         let list = (!folded).then(|| {
-            div().flex().flex_col().max_h(px(LIST_HEIGHT)).child(
+            div().flex().flex_col().max_h(u(LIST_HEIGHT)).child(
                 ScrollArea::new("transfers-list")
                     .flex()
                     .flex_col()

@@ -94,4 +94,44 @@ mod tests {
             assert_eq!(step(1, cx), 1.728);
         });
     }
+
+    struct Host;
+
+    impl gpui::Render for Host {
+        fn render(
+            &mut self,
+            _: &mut Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            use gpui::{InteractiveElement, ParentElement, Styled, div};
+
+            div().flex().child(
+                div()
+                    .debug_selector(|| "zoomed-button".into())
+                    .child(crate::button::Button::new("save", "Save the configuration")),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn zoom_in_from_a_shortcut_grows_text_and_boxes_of_its_own_window(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let (_, cx) = crate::testing::rooted(cx, |_, _| Host);
+        let before = cx.debug_bounds("zoomed-button").unwrap_or_default();
+
+        cx.update(|_, cx| set(1.25, cx));
+        cx.run_until_parked();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+
+        let after = cx.debug_bounds("zoomed-button").unwrap_or_default();
+        let grown = after.size.height / before.size.height;
+
+        assert!((grown - 1.25).abs() < 0.05, "{before:?} → {after:?}");
+        assert!(
+            after.size.width > before.size.width * 1.2,
+            "the label grew with its box"
+        );
+    }
 }

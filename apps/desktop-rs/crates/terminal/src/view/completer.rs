@@ -5,6 +5,7 @@ use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, Keystroke, MouseButton, ParentElement,
     Styled, div, prelude::FluentBuilder, px,
 };
+use ui::scale::u;
 use ui::{ActiveTheme, TypeExt};
 
 use crate::completion::{
@@ -230,7 +231,8 @@ impl TerminalView {
         let top = line_height * line as f32 + self.scrolling.fraction();
         let height = f32::from(layout.bounds.size.height);
         let width = f32::from(layout.bounds.size.width);
-        let flip_up = top + line_height + LIST_HEIGHT > height;
+        let zoom = self.zoom;
+        let flip_up = top + line_height + LIST_HEIGHT * zoom > height;
         let ghost = (!state.ghost.is_empty()).then(|| {
             div()
                 .absolute()
@@ -238,7 +240,7 @@ impl TerminalView {
                 .top(px(top))
                 .h(px(line_height))
                 .font_data()
-                .text_size(px(self.settings.font_size))
+                .text_size(px(self.drawn().font_size))
                 .line_height(px(line_height))
                 .text_color(colors.ink_4)
                 .whitespace_nowrap()
@@ -297,9 +299,9 @@ impl TerminalView {
         let list = (!state.candidates.is_empty()).then(|| {
             let place = div()
                 .absolute()
-                .left(px(left.min(width - LIST_WIDTH).max(0.)))
-                .min_w(px(256.))
-                .max_w(px(576.))
+                .left(px(left.min(width - LIST_WIDTH * zoom).max(0.)))
+                .min_w(u(256.))
+                .max_w(u(576.))
                 .overflow_hidden()
                 .rounded_md()
                 .border_1()
@@ -307,9 +309,9 @@ impl TerminalView {
                 .bg(colors.raised)
                 .shadow(cx.theme().overlay.clone());
             let place = if flip_up {
-                place.bottom(px(height - top + LIST_GAP))
+                place.bottom(px(height - top + LIST_GAP * zoom))
             } else {
-                place.top(px(top + line_height + LIST_GAP))
+                place.top(px(top + line_height + LIST_GAP * zoom))
             };
 
             place.child(div().py_1().children(rows)).child(

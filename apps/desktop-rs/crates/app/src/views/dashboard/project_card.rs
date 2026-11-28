@@ -1,8 +1,9 @@
 use contract::{Pkgmgr, Project, ProjectState};
 use gpui::{
     AnyElement, App, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, IconName, Menu, MenuItem, MenuTrigger, Panel, ServiceLogo,
     StatePill, TypeExt,
@@ -162,7 +163,7 @@ pub fn project_card(project: &Project, store: &Entity<DashboardStore>, cx: &App)
         )
         .child(
             div()
-                .mt(px(2.))
+                .mt(u(2.))
                 .truncate()
                 .font_data()
                 .text_caption()
@@ -214,19 +215,19 @@ pub fn project_card(project: &Project, store: &Entity<DashboardStore>, cx: &App)
             .mt_3()
             .flex()
             .flex_wrap()
-            .gap(px(6.))
+            .gap(u(6.))
             .children(project.processes.iter().map(|process| {
                 let look = process_look(process.state);
 
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(6.))
+                    .gap(u(6.))
                     .rounded_full()
                     .border_1()
                     .border_color(colors.line)
                     .px_2()
-                    .py(px(2.))
+                    .py(u(2.))
                     .font_data()
                     .text_caption()
                     .text_color(colors.ink_3)
@@ -293,7 +294,7 @@ pub fn project_card(project: &Project, store: &Entity<DashboardStore>, cx: &App)
                 .mt_3()
                 .flex()
                 .flex_wrap()
-                .gap(px(6.))
+                .gap(u(6.))
                 .child(primary)
                 .children(stop)
                 .children(open(project, cx)),

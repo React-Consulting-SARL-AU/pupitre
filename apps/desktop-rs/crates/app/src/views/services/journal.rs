@@ -7,9 +7,8 @@ use contract::schema::ServiceLogsParams;
 use futures::StreamExt;
 use futures::channel::mpsc;
 use futures::future::{Either, select};
-use gpui::{
-    AnyElement, Context, IntoElement, ParentElement, Render, Styled, Task, Window, div, px,
-};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, Render, Styled, Task, Window, div};
+use ui::scale::u;
 use ui::tokens::RADIUS_MD;
 use ui::{ActiveTheme, CheckLine, CopyButton, JournalPane, Section, TypeExt, WaitingLine};
 
@@ -208,9 +207,9 @@ impl Render for ServiceJournal {
             div()
                 .flex()
                 .flex_col()
-                .h(px(320.))
+                .h(u(320.))
                 .p_3()
-                .rounded(px(RADIUS_MD))
+                .rounded(u(RADIUS_MD))
                 .border_1()
                 .border_color(colors.line)
                 .bg(colors.sunken)

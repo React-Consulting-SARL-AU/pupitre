@@ -9,11 +9,8 @@ use crate::cells::Style;
 use crate::screen::CursorLook;
 use crate::timing::{self, Step};
 use crate::view::style::{colour, text_run};
-use crate::view::{BAR_INSET, CursorPaint, Frame, TerminalView, thumb_bounds};
+use crate::view::{CursorPaint, Frame, TerminalView, thumb_bounds};
 use alacritty_terminal::vte::ansi::CursorShape;
-
-const CURSOR_BAR: f32 = 2.;
-const MARK_HEIGHT: f32 = 2.;
 
 /// The pointer is read window-wide, so a drag that leaves the terminal still ends where it should.
 pub(super) fn listen(
@@ -97,7 +94,7 @@ fn paint_cursor(
     let cells = if wide { 2 } else { 1 };
     let cell = grid.area(line, column, cells);
     let ink: Hsla = colour(frame.palette.foreground);
-    let thin = px(CURSOR_BAR);
+    let thin = px(frame.chrome.cursor);
     let hollow = !cursor.focused || shape == CursorShape::HollowBlock;
 
     if hollow {
@@ -212,8 +209,9 @@ fn paint_bar(bounds: Bounds<Pixels>, frame: &Frame, window: &mut Window) {
     let Some(bar) = &frame.bar else {
         return;
     };
-    let track = f32::from(bounds.size.height) - 2. * BAR_INSET;
-    let rect = thumb_bounds(bounds, bar.thumb, bar.wide);
+    let chrome = frame.chrome;
+    let track = f32::from(bounds.size.height) - 2. * chrome.inset;
+    let rect = thumb_bounds(bounds, bar.thumb, bar.wide, chrome);
     let thumb_colour = if bar.wide {
         frame.colours.thumb_held
     } else {
@@ -223,10 +221,10 @@ fn paint_bar(bounds: Bounds<Pixels>, frame: &Frame, window: &mut Window) {
     for (place, current) in &bar.marks {
         let mark = Bounds::new(
             point(
-                rect.origin.x - px(2.),
-                bounds.origin.y + px(BAR_INSET + place * track),
+                rect.origin.x - px(chrome.mark),
+                bounds.origin.y + px(chrome.inset + place * track),
             ),
-            size(rect.size.width + px(4.), px(MARK_HEIGHT)),
+            size(rect.size.width + px(2. * chrome.mark), px(chrome.mark)),
         );
         let mark_colour = if *current {
             frame.colours.mark_current

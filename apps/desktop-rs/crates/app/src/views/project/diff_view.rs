@@ -4,8 +4,9 @@ use contract::schema::{ProjectWorkingTreeResultFilesItem, ProjectWorkingTreeResu
 use gpui::{
     AnyElement, App, Context, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, svg,
+    prelude::FluentBuilder, svg,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, Callout, CalloutTone, CopyButton, IconButton, IconName, ScrollArea, TypeExt,
     VirtualList, WaitingLine, with_tooltip,
@@ -213,7 +214,7 @@ pub fn diff_body(
             .min_h_0()
             .child(
                 div()
-                    .w(px(272.))
+                    .w(u(272.))
                     .flex_none()
                     .min_h_0()
                     .border_r_1()
@@ -376,7 +377,7 @@ fn file_row(
         .child(
             svg()
                 .path(icon_for(change).path())
-                .size(px(12.))
+                .size(u(12.))
                 .flex_none()
                 .text_color(tint),
         )
@@ -449,7 +450,7 @@ fn patch_pane(
                 .border_b_1()
                 .border_color(colors.line)
                 .px_4()
-                .py(px(6.))
+                .py(u(6.))
                 .child(
                     div()
                         .flex_1()
@@ -542,11 +543,11 @@ fn patch_row(row: &PatchRow, cx: &App) -> AnyElement {
     };
     let number = |value: Option<u64>| {
         div()
-            .w(px(40.))
+            .w(u(40.))
             .flex_none()
             .border_r_1()
             .border_color(colors.line)
-            .px(px(6.))
+            .px(u(6.))
             .text_right()
             .text_caption()
             .text_color(colors.ink_3)
@@ -556,7 +557,7 @@ fn patch_row(row: &PatchRow, cx: &App) -> AnyElement {
     div()
         .flex()
         .w_full()
-        .h(px(ROW_HEIGHT))
+        .h(u(ROW_HEIGHT))
         .items_center()
         .font_data()
         .text_small()
@@ -566,7 +567,7 @@ fn patch_row(row: &PatchRow, cx: &App) -> AnyElement {
         .child(number(row.after))
         .child(
             div()
-                .w(px(20.))
+                .w(u(20.))
                 .flex_none()
                 .text_center()
                 .text_color(ink)

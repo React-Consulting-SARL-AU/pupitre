@@ -1,9 +1,10 @@
 use contract::compat::Compatibility;
 use contract::schema::{AgentMigrateResult, ConfigRevision, ConfigState};
 use gpui::{
-    AnyElement, App, Entity, FontWeight, IntoElement, ParentElement, Styled, div, px, relative,
+    AnyElement, App, Entity, FontWeight, IntoElement, ParentElement, Styled, div, relative,
 };
 use platform::{AgentUpdateState, AgentUpgradeOutcome, UpdateError, VersionOrder, owes_migration};
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, ErrorNotice, IconButton,
     IconName, Inset, Panel, StatusDot, StatusShape, Tone, TypeExt,
@@ -88,10 +89,10 @@ fn frame(
             div()
                 .flex()
                 .items_start()
-                .gap(px(10.))
+                .gap(u(10.))
                 .child(
                     div()
-                        .mt(px(4.))
+                        .mt(u(4.))
                         .child(StatusDot::new(StatusShape::Ringed, Tone::Warn).size(11.)),
                 )
                 .child(
@@ -106,7 +107,7 @@ fn frame(
                         )
                         .child(
                             div()
-                                .mt(px(2.))
+                                .mt(u(2.))
                                 .font_data()
                                 .text_small()
                                 .text_color(colors.ink_3)

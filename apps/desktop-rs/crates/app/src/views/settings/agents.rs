@@ -4,12 +4,13 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, Global, InteractiveElement, IntoElement,
-    ParentElement, Styled, Task, div, prelude::FluentBuilder, px, relative,
+    ParentElement, Styled, Task, div, prelude::FluentBuilder, relative,
 };
 use local_mcp::{
     APP_MCP_NAME, Client, ClientState, LocalAgentsState, MachineEntry, McpEntry, held_entries,
     machine_mcp_name, sync_client, sync_clients,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, AgentIcon, AgentKind, Button, ButtonSize, ButtonVariant, IconName, Inset, Label,
     Panel, Section, StatusDot, StatusShape, SwitchLine, Tone, TypeExt, WaitingLine,
@@ -404,10 +405,10 @@ fn client_row(client: &ClientState, enabled: bool, strings: &Strings, cx: &App) 
         .items_start()
         .gap_3()
         .px_5()
-        .py(px(14.))
+        .py(u(14.))
         .child(
             div()
-                .mt(px(2.))
+                .mt(u(2.))
                 .flex_none()
                 .child(AgentIcon::new(kind, colors.ink_2).size(16.)),
         )
@@ -420,10 +421,10 @@ fn client_row(client: &ClientState, enabled: bool, strings: &Strings, cx: &App) 
                 .child(div().text_control().text_color(colors.ink).child(name))
                 .child(
                     div()
-                        .mt(px(2.))
+                        .mt(u(2.))
                         .flex()
                         .items_center()
-                        .gap(px(6.))
+                        .gap(u(6.))
                         .text_small()
                         .text_color(colors.ink_2)
                         .child(StatusDot::new(shape, tone).size(9.))
@@ -459,7 +460,7 @@ fn entry_row(name: String, description: String, cx: &App) -> AnyElement {
     div()
         .debug_selector(move || format!("agent-entry-{selector}"))
         .px_5()
-        .py(px(14.))
+        .py(u(14.))
         .child(
             div()
                 .font_data()
@@ -469,7 +470,7 @@ fn entry_row(name: String, description: String, cx: &App) -> AnyElement {
         )
         .child(
             div()
-                .mt(px(2.))
+                .mt(u(2.))
                 .text_small()
                 .line_height(relative(1.625))
                 .text_color(colors.ink_3)

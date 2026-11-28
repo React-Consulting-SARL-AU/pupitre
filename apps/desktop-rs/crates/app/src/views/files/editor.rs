@@ -9,6 +9,7 @@ use gpui_base::input::{
     EditorState, InputEditorStyle, InputEvent, InputState, RangeDecoration,
     RangeDecorationCollection, RangeDecorationStyle,
 };
+use ui::scale::u;
 use ui::tokens::RADIUS_MD;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, IconButton, IconName, TextField, Theme, TypeExt,
@@ -400,20 +401,20 @@ impl FileEditor {
         let glyph = |icon: IconName| {
             gpui::svg()
                 .path(icon.path())
-                .size(px(12.))
+                .size(u(12.))
                 .text_color(colors.ink_4)
         };
 
-        let row = || div().flex().flex_wrap().items_center().gap(px(6.));
+        let row = || div().flex().flex_wrap().items_center().gap(u(6.));
         let field = || {
             div()
                 .flex()
                 .flex_1()
-                .min_w(px(FIELD_MIN))
+                .min_w(u(FIELD_MIN))
                 .items_center()
-                .gap(px(6.))
+                .gap(u(6.))
         };
-        let group = || div().flex().flex_none().items_center().gap(px(6.));
+        let group = || div().flex().flex_none().items_center().gap(u(6.));
 
         let find = field()
             .child(
@@ -455,7 +456,7 @@ impl FileEditor {
                 search.query.regexp,
                 Switch::Regexp,
             ))
-            .child(div().mx(px(2.)).h_4().w(px(1.)).bg(colors.line))
+            .child(div().mx(u(2.)).h_4().w(px(1.)).bg(colors.line))
             .child(
                 control(
                     "search-previous",
@@ -511,9 +512,9 @@ impl FileEditor {
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(u(6.))
             .px_2()
-            .py(px(6.))
+            .py(u(6.))
             .bg(colors.surface)
             .border_b_1()
             .border_color(colors.line)
@@ -549,7 +550,7 @@ impl Render for FileEditor {
             .flex_1()
             .min_h_0()
             .overflow_hidden()
-            .rounded(px(RADIUS_MD))
+            .rounded(u(RADIUS_MD))
             .border_1()
             .border_color(colors.line)
             .bg(colors.sunken)

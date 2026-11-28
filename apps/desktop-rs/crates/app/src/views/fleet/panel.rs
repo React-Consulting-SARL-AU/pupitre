@@ -1,8 +1,9 @@
 use gpui::{
     AnyElement, Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Window,
-    div, px, relative,
+    div, relative,
 };
 use platform::AccountIdentity;
+use ui::scale::u;
 use ui::tokens::SPACE_SECTION;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, ErrorNotice, IconName, Panel, Section,
@@ -239,7 +240,7 @@ impl Render for FleetPanel {
         div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_SECTION))
+            .gap(u(SPACE_SECTION))
             .children(several.then(|| self.organizations(&identity, cx)))
             .children(notes.then_some(grants))
             .into_any_element()

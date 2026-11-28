@@ -1,6 +1,7 @@
 use gpui::{
-    AnyElement, App, InteractiveElement, IntoElement, ParentElement, Styled, div, px, relative,
+    AnyElement, App, InteractiveElement, IntoElement, ParentElement, Styled, div, relative,
 };
+use ui::scale::u;
 use ui::{ActiveTheme, Details, Inset, Panel, ScrollArea, TypeExt};
 
 use crate::i18n::{self, t};
@@ -24,7 +25,7 @@ pub fn journal(lines: &[String], cx: &App) -> Option<AnyElement> {
                     div()
                         .debug_selector(|| "install-journal-lines".to_owned())
                         .mt_1()
-                        .max_h(px(MAX_HEIGHT))
+                        .max_h(u(MAX_HEIGHT))
                         .border_t_1()
                         .border_color(colors.line)
                         .bg(colors.sunken)

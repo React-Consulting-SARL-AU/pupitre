@@ -1,7 +1,8 @@
 use gpui::{
     AnyElement, App, Context, ElementId, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, Callout, CalloutTone, EmptyState, Field, Icon, IconButton, IconName,
     LiveDuration, RadioGroup, RadioOption, ScrollArea, TextField, TypeExt, WaitingLine,
@@ -329,7 +330,7 @@ fn folders(form: &ProjectAdd, window: &mut Window, cx: &mut Context<ProjectAdd>)
                     .items_center()
                     .gap_2()
                     .px_3()
-                    .py(px(10.))
+                    .py(u(10.))
                     .cursor_pointer()
                     .when(picked, |row| row.bg(colors.raised))
                     .hover(|style| style.bg(colors.raised))
@@ -378,7 +379,7 @@ fn folders(form: &ProjectAdd, window: &mut Window, cx: &mut Context<ProjectAdd>)
             });
 
             framed(
-                div().h(px(224.)).child(
+                div().h(u(224.)).child(
                     ScrollArea::new("folders-list").child(div().flex().flex_col().children(rows)),
                 ),
                 cx,

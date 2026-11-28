@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, px};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div};
+use ui::scale::u;
 use ui::{
     ActionBar, ActiveTheme, AgentDot, AgentIcon, AgentKind, AgentState, Button, ButtonVariant,
     Callout, CalloutTone, Clipped, CopyButton, CopyField, CountPill, EmptyState, ErrorNotice,
@@ -109,12 +110,12 @@ impl Gallery {
             .child(
                 row("running", cx).child(
                     div()
-                        .w(px(320.))
+                        .w(u(320.))
                         .child(Progress::new("prun", "Install", Some(55.)).running(true)),
                 ),
             )
             .child(
-                row("clipped", cx).child(div().w(px(160.)).child(Clipped::new(
+                row("clipped", cx).child(div().w(u(160.)).child(Clipped::new(
                     "gallery-clipped",
                     "intranet/client · 127.0.0.1:3001 · behind the gate",
                 ))),
@@ -153,7 +154,7 @@ impl Gallery {
             .flex_wrap()
             .gap_3()
             .child(
-                div().w(px(280.)).child(
+                div().w(u(280.)).child(
                     TileButton::new(
                         "gallery-tile",
                         Icon::new(IconName::FolderGit2, colors.ink).size(20.),
@@ -164,7 +165,7 @@ impl Gallery {
                 ),
             )
             .child(
-                div().w(px(280.)).child(
+                div().w(u(280.)).child(
                     TileButton::new(
                         "gallery-tile-pending",
                         Icon::new(IconName::FolderPlus, colors.ink).size(20.),
@@ -238,7 +239,7 @@ impl Gallery {
                     ),
                 ),
             )
-            .child(row("gate", cx).child(slot().h(px(360.)).child(gate)))
+            .child(row("gate", cx).child(slot().h(u(360.)).child(gate)))
             .child(
                 ActionBar::new()
                     .note(
@@ -343,7 +344,7 @@ impl Gallery {
             )
             .child(
                 row("copy field", cx).child(
-                    div().w(px(420.)).child(
+                    div().w(u(420.)).child(
                         CopyField::new(
                             "gallery-copy-field",
                             "Device key",
@@ -358,7 +359,7 @@ impl Gallery {
             .child(agents)
             .child(dots)
             .child(
-                row("journal", cx).child(slot().h(px(180.)).child(JournalPane::new(
+                row("journal", cx).child(slot().h(u(180.)).child(JournalPane::new(
                     "gallery-journal",
                     "Journal of web",
                     journal(),
@@ -367,7 +368,7 @@ impl Gallery {
             .child(
                 row("markdown", cx).child(
                     slot()
-                        .max_w(px(560.))
+                        .max_w(u(560.))
                         .child(Markdown::new("gallery-markdown", README)),
                 ),
             )
