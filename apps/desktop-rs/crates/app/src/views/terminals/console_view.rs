@@ -11,6 +11,7 @@ use crate::i18n::{fill, t};
 use crate::views::scaffold::said;
 use crate::views::terminals::console::{ConsoleState, ConsoleTarget, Consoles};
 use crate::views::terminals::menu::terminal_menu;
+use crate::views::terminals::pane::painted;
 use crate::views::terminals::search_bar::search_bar;
 use crate::views::terminals::store::Terminals;
 use crate::views::terminals::tabs::chord;
@@ -103,16 +104,9 @@ fn process_console(
         .as_ref()
         .filter(|_| searching)
         .and_then(|view| search_bar(view, &terminals, window, cx));
-    let stage = tab.as_ref().map(|tab| {
-        let painted = div()
-            .size_full()
-            .px_2()
-            .py_1()
-            .child(tab.read(cx).view().clone())
-            .into_any_element();
-
-        terminal_menu(&id, tab, &terminals, painted, cx)
-    });
+    let stage = tab
+        .as_ref()
+        .map(|tab| terminal_menu(&id, tab, &terminals, painted(tab, cx), cx));
     let strings = t(cx);
     let words = &strings.project;
     let colors = cx.theme().colors;

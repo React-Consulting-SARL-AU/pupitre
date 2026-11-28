@@ -34,12 +34,12 @@ use crate::stores::servers::{Servers, Switched};
 use crate::stores::snapshot::Snapshot;
 use crate::views::forwards::store::{Forwards, Opening};
 use crate::views::scaffold::said;
+use crate::views::settings::{SettingsStore, TerminalChoices};
 use crate::views::terminals::console::Consoles;
 
 const TERMINALS_KEY: &str = "terminals";
 const TABS_KEY: &str = "terminalTabs";
 const FRONT_KEY: &str = "terminal";
-const SETTINGS_KEY: &str = "terminalSettings";
 const SERVER_GROUP: &str = "@server";
 /// "working" turns "idle" through time alone, so states are read again on a timer and shown when they move.
 const STATES_EVERY: Duration = Duration::from_millis(600);
@@ -274,6 +274,7 @@ pub struct Terminals {
     reserved: HashMap<String, TerminalCommand>,
     tab_events: HashMap<String, Subscription>,
     _switched: Subscription,
+    _chosen: Subscription,
 }
 
 struct Held(Entity<Terminals>);
@@ -322,6 +323,13 @@ impl Terminals {
         let switched = cx.subscribe(&Servers::get(cx), |store, _, _: &Switched, cx| {
             store.reset(cx)
         });
+        let choices = SettingsStore::get(cx);
+        let settings = settings_of(Some(choices.read(cx).terminal().value()));
+        let chosen = cx.observe(&choices, |store, choices, cx| {
+            let choices = choices.read(cx).terminal();
+
+            store.follow_choices(choices, cx);
+        });
 
         Self {
             list,
@@ -343,14 +351,42 @@ impl Terminals {
             histories: HashMap::new(),
             strips: HashMap::new(),
             chip_focus: HashMap::new(),
-            settings: settings_of(recall(cx, SETTINGS_KEY)),
+            settings,
             next_id: 0,
             watcher: None,
             opening: HashMap::new(),
             reserved: HashMap::new(),
             tab_events: HashMap::new(),
             _switched: switched,
+            _chosen: chosen,
         }
+    }
+
+    /// The sessions stopped on a question, each with how a notification names it ("Claude · shop").
+    pub fn waiting(&self, strings: &Strings) -> Vec<(String, String)> {
+        self.list
+            .iter()
+            .filter(|terminal| self.states.get(&terminal.id) == Some(&AgentState::Attention))
+            .map(|terminal| {
+                let named = [
+                    Some(kind_word(strings, terminal.kind)),
+                    terminal.project.as_deref(),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" · ");
+
+                (terminal.id.clone(), named)
+            })
+            .collect()
+    }
+
+    /// Sessions as the watcher last read them, for a test to stand in for it.
+    #[cfg(test)]
+    pub fn set_states(&mut self, states: HashMap<String, AgentState>, cx: &mut Context<Self>) {
+        self.states = states;
+        cx.notify();
     }
 
     /// Tabs as a last run would have left them, dormant, for a screen to count.
@@ -1348,24 +1384,33 @@ impl Terminals {
 
     /// One size for every session, written down as a preference beside the others the settings keep.
     pub fn zoom(&mut self, step: Option<f32>, cx: &mut Context<Self>) {
-        self.settings = self.settings.zoomed(step);
+        let font_size = self.settings.zoomed(step).font_size as u32;
 
-        let mut held = recall(cx, SETTINGS_KEY)
-            .and_then(|value| value.as_object().cloned())
-            .unwrap_or_default();
+        SettingsStore::get(cx).update(cx, |settings, cx| {
+            let choices = settings.terminal();
 
-        held.insert(
-            "fontSize".to_owned(),
-            Value::from(self.settings.font_size as u64),
-        );
-        remember(cx, [(SETTINGS_KEY, Value::Object(held))]);
+            settings.set_terminal(
+                TerminalChoices {
+                    font_size,
+                    ..choices
+                },
+                cx,
+            );
+        });
+    }
 
-        let settings = self.settings;
+    /// Settings › Terminal and the zoom chords both write the choices; every session follows them at once.
+    fn follow_choices(&mut self, choices: TerminalChoices, cx: &mut Context<Self>) {
+        let settings = settings_of(Some(choices.value()));
+
+        if settings == self.settings {
+            return;
+        }
+
+        self.settings = settings;
 
         for tab in self.live.values() {
-            let view = tab.read(cx).view().clone();
-
-            view.update(cx, |view, cx| view.set_settings(settings, cx));
+            tab.update(cx, |tab, cx| tab.set_settings(settings, cx));
         }
 
         Consoles::get(cx).update(cx, |consoles, cx| consoles.apply_settings(settings, cx));

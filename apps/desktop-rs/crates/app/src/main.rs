@@ -1,4 +1,5 @@
 mod args;
+mod attention;
 mod background;
 mod boot;
 mod demo;
@@ -84,7 +85,9 @@ fn main() {
         None => None,
     };
 
-    run(started, move |cx| boot::start(plan, cx));
+    let windowless = started.as_ref().is_some_and(Started::in_background);
+
+    run(started, move |cx| boot::start(plan, windowless, cx));
 }
 
 /// `started` is a run on our own folder: only then do the menus, links, instance lock and updates touch the system.
@@ -108,6 +111,8 @@ fn run(started: Option<Started>, ready: impl FnOnce(&mut App) + 'static) {
         match (started, arrivals) {
             (Some(started), Some(arrivals)) => {
                 background::install(boot::reopen, cx);
+                background::hold_without_window(cx);
+                attention::install(&runtime::Runtime::identity(cx), cx);
                 os::start(started, arrivals, background::bring_back, cx);
             }
             _ => {

@@ -1,5 +1,7 @@
 use contract::schema::AgentOpenParamsKind;
-use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, Window, div, px};
+use gpui::{
+    AnyElement, App, Entity, IntoElement, ParentElement, StyleRefinement, Styled, Window, div, px,
+};
 use terminal::run::TabKind;
 use terminal::tab::{Status, TerminalTab};
 use ui::{
@@ -13,6 +15,18 @@ use crate::views::terminals::menu::terminal_menu;
 use crate::views::terminals::search_bar::search_bar;
 use crate::views::terminals::status_bar::status_bar;
 use crate::views::terminals::store::{TerminalInfo, Terminals};
+
+/// Cached: a notify elsewhere in the window reuses the terminal's last frame instead of rebuilding its rows.
+pub(super) fn painted(tab: &Entity<TerminalTab>, cx: &App) -> AnyElement {
+    let view = tab.read(cx).view().clone();
+
+    div()
+        .size_full()
+        .px_2()
+        .py_1()
+        .child(view.cached(StyleRefinement::default().size_full()))
+        .into_any_element()
+}
 
 fn opening_words(strings: &Strings, kind: TabKind) -> &'static str {
     let words = &strings.terminals;
@@ -245,16 +259,9 @@ pub fn pane(
     let status = tab.as_ref().map(|tab| tab.read(cx).status().clone());
     let at_bottom = view.as_ref().is_none_or(|view| view.read(cx).at_bottom());
     let login = tab.as_ref().and_then(|tab| login_bar(info, tab, store, cx));
-    let stage = tab.as_ref().map(|tab| {
-        let painted = div()
-            .size_full()
-            .px_2()
-            .py_1()
-            .child(tab.read(cx).view().clone())
-            .into_any_element();
-
-        terminal_menu(&info.id, tab, store, painted, cx)
-    });
+    let stage = tab
+        .as_ref()
+        .map(|tab| terminal_menu(&info.id, tab, store, painted(tab, cx), cx));
     let bottom = view
         .clone()
         .filter(|_| !at_bottom && status == Some(Status::Open))

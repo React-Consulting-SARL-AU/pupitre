@@ -18,6 +18,7 @@ use crate::screen::{Screen, Size};
 use crate::session::{SessionEvent, TerminalSession, TmuxLauncher};
 use crate::settings::TerminalSettings;
 use crate::shortcuts::Shortcut;
+use crate::timing::{self, Step};
 use crate::view::{TerminalEvent, TerminalView};
 
 const START_SIZE: Size = Size { cols: 80, rows: 24 };
@@ -182,6 +183,13 @@ impl TerminalTab {
         Ok(())
     }
 
+    /// The reader's settings, live: the next reattach asks tmux for as much history as the grid now keeps.
+    pub fn set_settings(&mut self, settings: TerminalSettings, cx: &mut Context<Self>) {
+        self.settings = settings;
+        self.view
+            .update(cx, |view, cx| view.set_settings(settings, cx));
+    }
+
     /// What kept the tab from opening, in the screen's words.
     pub fn fail(&mut self, message: String, fix: Option<String>, cx: &mut Context<Self>) {
         self.set_status(Status::Failed { message, fix }, cx);
@@ -290,7 +298,13 @@ impl TerminalTab {
                 self.activity.note_output(bytes.len(), now);
 
                 let delivery = self.batch.push(&self.spec.id, &bytes, now);
+                let step = if delivery.is_empty() {
+                    Step::Held
+                } else {
+                    Step::Delivered
+                };
 
+                timing::mark(step, &self.spec.id, bytes.len());
                 self.show(delivery, cx);
                 self.schedule_flush(cx);
             }
@@ -322,7 +336,9 @@ impl TerminalTab {
                 tab.flush = None;
 
                 let delivery = tab.batch.flush(Instant::now());
+                let flushed = delivery.iter().map(|(_, bytes)| bytes.len()).sum();
 
+                timing::mark(Step::Delivered, &tab.spec.id, flushed);
                 tab.show(delivery, cx);
             })
             .ok();
@@ -334,11 +350,14 @@ impl TerminalTab {
             return;
         }
 
+        let parsed: usize = delivery.iter().map(|(_, bytes)| bytes.len()).sum();
+
         self.view.update(cx, |view, cx| {
             for (_, bytes) in &delivery {
                 view.feed(bytes, cx);
             }
         });
+        timing::mark(Step::Parsed, &self.spec.id, parsed);
         self.read_login(cx);
     }
 
@@ -376,7 +395,9 @@ impl TerminalTab {
             TerminalEvent::Input(bytes) => {
                 if let Some(session) = &self.session {
                     self.activity.note_keystroke(Instant::now());
+                    timing::mark(Step::Key, &self.spec.id, bytes.len());
                     session.write(bytes);
+                    timing::mark(Step::Written, &self.spec.id, bytes.len());
                 }
             }
             TerminalEvent::Resize(size) => {

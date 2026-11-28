@@ -84,24 +84,32 @@ impl Screen {
         Self::with_settings(size, &TerminalSettings::default())
     }
 
-    pub fn with_settings(size: Size, settings: &TerminalSettings) -> Self {
-        let signals = Listener::default();
-        let config = Config {
+    fn config(settings: &TerminalSettings) -> Config {
+        Config {
             scrolling_history: settings.scrollback,
             default_cursor_style: CursorStyle {
                 shape: CursorShape::Block,
                 blinking: settings.cursor_blink,
             },
             ..Config::default()
-        };
+        }
+    }
+
+    pub fn with_settings(size: Size, settings: &TerminalSettings) -> Self {
+        let signals = Listener::default();
 
         Self {
-            term: Term::new(config, &size, signals.clone()),
+            term: Term::new(Self::config(settings), &size, signals.clone()),
             parser: Processor::new(),
             signals,
             size,
             prompt: Prompt::default(),
         }
+    }
+
+    /// A shorter history drops its oldest lines at once; a longer one keeps what is there and grows.
+    pub fn apply_settings(&mut self, settings: &TerminalSettings) {
+        self.term.set_options(Self::config(settings));
     }
 
     pub fn feed(&mut self, bytes: &[u8]) {

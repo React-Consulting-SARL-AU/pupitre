@@ -5,7 +5,7 @@ use crate::memory::{recall, remember};
 use crate::runtime::{Runtime, Source};
 use crate::views::settings::terminal_choices::{DEFAULT, TerminalChoices};
 
-const PREFERENCES_FILE: &str = "preferences.json";
+pub(crate) const PREFERENCES_FILE: &str = "preferences.json";
 const TERMINAL_KEY: &str = "terminalSettings";
 
 /// Linux keeps no standard list of applications opened at login.

@@ -87,6 +87,9 @@ struct Detail {
 
 type Targets = dyn Fn(&App) -> HashMap<String, Vec<String>>;
 
+/// The kept forwards, remembered in the own folder for the next start.
+pub(crate) const FORWARDS_FILE: &str = "forwards.json";
+
 /// The forwards of this computer: they belong to no server, so a switch leaves them open.
 pub struct Forwards {
     supervisor: Supervisor<Spawn>,
@@ -150,7 +153,7 @@ impl Forwards {
             Source::Own(folder) => Self::new(
                 Spawn::ssh(ssh),
                 Box::new(SystemPorts),
-                remembered(folder.join("forwards.json")),
+                remembered(folder.join(FORWARDS_FILE)),
                 Box::new(ssh_targets),
                 cx,
             ),
@@ -357,16 +360,14 @@ impl Forwards {
     pub fn tick(&mut self, cx: &mut Context<Self>) {
         let targets = (self.targets)(cx);
         let before = self.list();
-        let mut changed = self
+        let ticked = self
             .supervisor
             .tick(self.now(cx), &|server| targets.get(server).cloned());
-
-        for forward in self.list().iter().filter(|forward| forward.reconnecting) {
-            if self.probe.answers(forward.local_port) {
-                self.supervisor.listening(&forward.id);
-                changed = true;
-            }
-        }
+        let probe = &self.probe;
+        let answered = self
+            .supervisor
+            .confirm_listening(&|port| probe.answers(port));
+        let changed = ticked || answered;
 
         let after = self.list();
 

@@ -9,7 +9,7 @@ mod preferences;
 mod screenshots;
 pub mod ssh;
 pub mod ssh_share;
-mod store;
+pub(crate) mod store;
 mod terminal;
 mod terminal_choices;
 
@@ -29,6 +29,7 @@ use crate::views::settings::terminal::terminal;
 pub use account::gate as account_gate;
 pub use agents::LocalAgents;
 pub use store::SettingsStore;
+pub use terminal_choices::TerminalChoices;
 
 const SECTIONS: [SettingsSection; 10] = [
     SettingsSection::Servers,

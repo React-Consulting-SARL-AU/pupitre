@@ -223,6 +223,14 @@ fn follow_forwards(cx: &mut App) {
     .detach();
 }
 
+/// A start with no window (a login with something to hold) goes straight to the tray.
+pub fn hold_without_window(cx: &mut App) {
+    if cx.windows().is_empty() {
+        log::info!("start: held in the tray");
+        show_tray(cx);
+    }
+}
+
 /// How `bring_back` opens a window when none is left.
 pub(crate) fn on_reopen(reopen: fn(&mut App), cx: &mut App) {
     cx.set_global(Reopen(reopen));

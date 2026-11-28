@@ -79,6 +79,21 @@ pub fn resize_command(cols: u16, rows: u16) -> String {
     format!("refresh-client -C {cols},{rows}")
 }
 
+/// Past this many seconds of output queued for us, tmux pauses the pane instead of letting the queue grow.
+pub const PAUSE_AFTER_SECONDS: u32 = 1;
+
+pub fn pause_after_command(on: bool) -> String {
+    if on {
+        format!("refresh-client -f pause-after={PAUSE_AFTER_SECONDS}")
+    } else {
+        "refresh-client -f !pause-after".to_owned()
+    }
+}
+
+pub fn continue_command(pane: &str) -> String {
+    format!("refresh-client -A '{pane}:continue'")
+}
+
 const STATE_FIELDS: [&str; 18] = [
     "pane_id",
     "alternate_on",

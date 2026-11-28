@@ -21,6 +21,8 @@ use crate::stores::account::AccountArea;
 use crate::stores::navigation::{Navigation, SettingsSection, View};
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
+use crate::views::forwards::store::FORWARDS_FILE;
+use crate::views::settings::store::PREFERENCES_FILE;
 
 /// How often the timer asks whether a check is due; `CHECK_EVERY` decides whether one is.
 const TICK: Duration = Duration::from_secs(600);
@@ -77,6 +79,22 @@ pub fn follow_startup(enabled: bool, cx: &mut App) {
     }
 }
 
+/// What a `--background` start would hold, read from the files before any window: the agents switch and the
+/// kept forwards. Nothing to hold opens the window, as Electron does.
+pub fn needs_on_disk(folder: &Path) -> BackgroundNeeds {
+    let agents_listening = data::preferences::PreferencesStore::open(folder.join(PREFERENCES_FILE))
+        .map(|file| file.read().local_agents)
+        .unwrap_or(false);
+    let kept_forwards = data::forwards::ForwardMemory::open(folder.join(FORWARDS_FILE))
+        .map(|memory| memory.kept().len())
+        .unwrap_or(0);
+
+    BackgroundNeeds {
+        agents_listening,
+        kept_forwards,
+    }
+}
+
 /// Single instance, then the rollback check: `None` when this process must end now.
 pub fn claim(
     folder: &Path,
@@ -93,10 +111,14 @@ pub fn claim(
         opened_at_login: false,
         build: BuildConfig::from_build_env(),
     };
-    let needs = BackgroundNeeds {
-        agents_listening: false,
-        kept_forwards: 0,
-    };
+    let needs = needs_on_disk(folder);
+
+    log::info!(
+        "start: agents switch {}, {} kept forwards",
+        needs.agents_listening,
+        needs.kept_forwards
+    );
+
     let effects = SystemBootEffects {
         reopen: if kind == Installed::AppImage {
             Reopen::Exec
@@ -124,6 +146,11 @@ pub struct Started {
 }
 
 impl Started {
+    /// A login start (`--background`) with something to hold: the tray only, no window.
+    pub fn in_background(&self) -> bool {
+        self.session.in_background
+    }
+
     /// Read before `run`, when only the folder is known: the language is the one the process starts in.
     pub fn identity(&self) -> AppIdentity {
         crate::runtime::folder::app_identity(&self.folder, &crate::i18n::spoken().strings().menu)
@@ -545,4 +572,41 @@ pub fn start(started: Started, arrivals: Arrivals, reopen: fn(&mut App), cx: &mu
         }
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use data::forwards::{ForwardMemory, KeptForward};
+    use data::preferences::PreferencesStore;
+
+    use super::*;
+
+    #[test]
+    fn a_login_start_holds_what_the_files_say_the_agents_switch_and_the_kept_forwards() {
+        let folder = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+
+        let empty = needs_on_disk(folder.path());
+
+        assert!(!empty.agents_listening);
+        assert_eq!(empty.kept_forwards, 0);
+
+        PreferencesStore::open(folder.path().join(PREFERENCES_FILE))
+            .and_then(|mut file| file.set(|preferences| preferences.local_agents = true))
+            .unwrap_or_else(|error| panic!("{error}"));
+        ForwardMemory::open(folder.path().join(FORWARDS_FILE))
+            .and_then(|mut memory| {
+                memory.keep(KeptForward {
+                    server_id: "atelier".to_owned(),
+                    remote_port: 5432,
+                    local_port: 5432,
+                    label: "postgres".to_owned(),
+                })
+            })
+            .unwrap_or_else(|error| panic!("{error}"));
+
+        let held = needs_on_disk(folder.path());
+
+        assert!(held.agents_listening);
+        assert_eq!(held.kept_forwards, 1);
+    }
 }

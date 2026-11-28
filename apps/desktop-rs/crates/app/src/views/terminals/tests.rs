@@ -16,7 +16,7 @@ use super::console::{ConsoleState, ConsoleTarget, Consoles};
 use super::store::{Row, Terminals};
 use crate::i18n::Locale;
 use crate::memory::recall;
-use crate::stores::navigation::View;
+use crate::stores::navigation::{Navigation, View};
 use crate::testing;
 
 #[gpui::test]
@@ -349,6 +349,20 @@ fn frame_cost_of_an_echo_in_the_app_window(cx: &mut TestAppContext) {
     let per_frame = started.elapsed() / frames;
 
     println!("one echoed key, whole window redrawn: {per_frame:?} per frame");
+
+    let navigation = window.update(|_, cx| Navigation::get(cx));
+    let started = std::time::Instant::now();
+
+    for _ in 0..frames {
+        window.update(|window, cx| {
+            navigation.update(cx, |_, cx| cx.notify());
+            window.draw(cx).clear(cx);
+        });
+    }
+
+    let per_frame = started.elapsed() / frames;
+
+    println!("another view's notify, terminal on screen: {per_frame:?} per frame");
 }
 
 #[gpui::test]

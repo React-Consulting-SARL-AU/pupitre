@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     App, Bounds, Context, EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement,
-    IntoElement, KeyBinding, NoAction, ParentElement, Pixels, Point, Render, Styled, Window,
+    IntoElement, KeyBinding, NoAction, ParentElement, Pixels, Point, Render, Styled, Task, Window,
     canvas, div, point, px, size,
 };
 use ui::{ActiveTheme, Appearance};
@@ -31,6 +31,7 @@ use crate::view::style::{base_font, hex};
 const BLINK: Duration = Duration::from_millis(600);
 const BAR_IDLE: Duration = Duration::from_millis(900);
 const GLIDE: Duration = Duration::from_millis(120);
+const SEARCH_REFRESH: Duration = Duration::from_millis(250);
 const BAR_ZONE: f32 = 12.;
 const BAR_WIDTH: f32 = 4.;
 const BAR_WIDE: f32 = 6.;
@@ -150,6 +151,8 @@ pub struct TerminalView {
     press: Option<Press>,
     reported_cell: Option<(usize, i32)>,
     search: Search,
+    search_refreshed_at: Instant,
+    search_refresh: Option<Task<()>>,
     cache: RowCache,
     blink_on: bool,
     blink_wanted: bool,
@@ -190,6 +193,8 @@ impl TerminalView {
             press: None,
             reported_cell: None,
             search: Search::default(),
+            search_refreshed_at: Instant::now(),
+            search_refresh: None,
             cache: RowCache::default(),
             blink_on: true,
             blink_wanted: false,
@@ -231,6 +236,13 @@ impl TerminalView {
 
     /// One size and face for every session: the reader's settings, zoom included, apply at once.
     pub fn set_settings(&mut self, settings: TerminalSettings, cx: &mut Context<Self>) {
+        if settings.scrollback != self.settings.scrollback
+            || settings.cursor_blink != self.settings.cursor_blink
+        {
+            self.screen.apply_settings(&settings);
+            self.search.refresh(&self.screen);
+        }
+
         self.settings = settings;
         cx.notify();
     }
@@ -251,9 +263,38 @@ impl TerminalView {
             cx.emit(TerminalEvent::Title(title));
         }
 
-        self.search.refresh(&self.screen);
+        self.refresh_search_soon(cx);
         self.completion_after_output(cx);
         cx.notify();
+    }
+
+    /// Reading 100 000 lines again takes about 0.1 s: under a flood the matches follow a few times a second.
+    fn refresh_search_soon(&mut self, cx: &mut Context<Self>) {
+        if self.search.query().is_empty() || self.search_refresh.is_some() {
+            return;
+        }
+
+        let since = self.search_refreshed_at.elapsed();
+
+        if since >= SEARCH_REFRESH {
+            self.search.refresh(&self.screen);
+            self.search_refreshed_at = Instant::now();
+
+            return;
+        }
+
+        self.search_refresh = Some(cx.spawn(async move |view, cx| {
+            cx.background_executor()
+                .timer(SEARCH_REFRESH - since)
+                .await;
+            view.update(cx, |view, cx| {
+                view.search_refresh = None;
+                view.search.refresh(&view.screen);
+                view.search_refreshed_at = Instant::now();
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 
     pub fn search(&self) -> &Search {
@@ -262,6 +303,8 @@ impl TerminalView {
 
     pub fn set_search(&mut self, query: &str, cx: &mut Context<Self>) {
         self.search.set_query(&mut self.screen, query);
+        self.search_refreshed_at = Instant::now();
+        self.search_refresh = None;
         self.glide = None;
         self.show_bar();
         cx.notify();

@@ -21,6 +21,7 @@ pub mod session;
 pub mod settings;
 pub mod shortcuts;
 pub mod tab;
+pub mod timing;
 pub mod view;
 
 pub use activity::{Activity, AgentState, ConsoleKind};

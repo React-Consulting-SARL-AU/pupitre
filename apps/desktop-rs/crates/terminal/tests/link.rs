@@ -2,7 +2,9 @@
 //! `PUPITRE_TERM_BENCH_SSH="-i key -p 2299 root@127.0.0.1" cargo test -p pupitre-terminal --release --test link
 //! -- --ignored --nocapture --test-threads 1` against a throwaway container, never a real server.
 
-use std::sync::mpsc;
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -37,6 +39,8 @@ fn target() -> Option<Vec<String>> {
 struct Link {
     session: TerminalSession,
     arrivals: mpsc::Receiver<(Instant, Vec<u8>)>,
+    /// Screens drawn again from tmux's captures: the attach, then one per `%pause`.
+    redraws: Arc<AtomicUsize>,
 }
 
 fn open() -> Option<Link> {
@@ -52,18 +56,28 @@ fn open() -> Option<Link> {
     let (session, mut events) =
         TerminalSession::open(&launcher, "bench", &request).expect("the link opens");
     let (sender, arrivals) = mpsc::channel();
+    let redraws = Arc::new(AtomicUsize::new(0));
+    let counted = redraws.clone();
 
     thread::spawn(move || {
         block_on(async {
             while let Some(event) = events.next().await {
-                if let SessionEvent::Data { bytes, .. } = event {
+                if let SessionEvent::Data { bytes, replay } = event {
+                    if replay {
+                        counted.fetch_add(1, Ordering::Relaxed);
+                    }
+
                     sender.send((Instant::now(), bytes)).ok();
                 }
             }
         });
     });
 
-    let link = Link { session, arrivals };
+    let link = Link {
+        session,
+        arrivals,
+        redraws,
+    };
 
     link.settle(Duration::from_secs(3));
     Some(link)
@@ -265,5 +279,121 @@ fn output_flood_drains_and_ctrl_c_lands() {
     println!(
         "Ctrl-C during `yes`: prompt back after {stopped:?}, {:.1} MB still drained after the key",
         drained as f64 / 1e6
+    );
+}
+
+/// What tmux itself shows of the pane, read over a separate ssh.
+fn tmux_screen() -> Vec<String> {
+    let mut args = target().expect("a target");
+
+    args.push(format!("tmux capture-pane -p -t {SESSION}"));
+
+    let output = Command::new("ssh").args(&args).output().expect("ssh runs");
+
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| line.trim_end().to_owned())
+        .collect()
+}
+
+/// A long `yes` while every byte is played into a grid, as the view does: how long Ctrl-C's answer takes to show,
+/// how many times tmux paused the pane, and whether the grid ends exactly as tmux's own screen.
+#[test]
+#[ignore]
+fn a_flood_is_paused_resynced_and_ends_as_tmux_shows_it() {
+    let Some(link) = open() else {
+        return;
+    };
+    let mut screen = Screen::new(Size {
+        cols: 120,
+        rows: 40,
+    });
+    let before = link.redraws.load(Ordering::Relaxed);
+
+    link.session.write(b"clear; yes pupitre-flood\r");
+
+    let flood_until = Instant::now() + Duration::from_secs(4);
+    let mut flooded = 0usize;
+
+    while Instant::now() < flood_until {
+        if let Ok((_, chunk)) = link.arrivals.recv_timeout(Duration::from_millis(50)) {
+            flooded += chunk.len();
+            screen.feed(&chunk);
+        }
+    }
+
+    let interrupted = Instant::now();
+
+    link.session.write(b"\x03");
+    link.session.write(b"echo STOPPED-$((6*7)); seq 1 30\r");
+
+    let mut seen = Vec::new();
+    let mut stopped = None;
+    let mut drained = 0usize;
+
+    while let Ok((_, chunk)) = link.arrivals.recv_timeout(Duration::from_secs(30)) {
+        drained += chunk.len();
+        screen.feed(&chunk);
+        seen.extend_from_slice(&chunk);
+
+        if stopped.is_none() && seen.windows(10).any(|window| window == b"STOPPED-42") {
+            stopped = Some(interrupted.elapsed());
+        }
+
+        if seen.len() > 256 {
+            seen.drain(..seen.len() - 256);
+        }
+
+        if stopped.is_some() && seen.windows(3).any(|window| window == b"\n30") {
+            break;
+        }
+    }
+
+    link.settle(Duration::from_millis(800));
+
+    while let Ok((_, chunk)) = link.arrivals.try_recv() {
+        screen.feed(&chunk);
+    }
+
+    let ours: Vec<String> = screen
+        .visible_lines()
+        .into_iter()
+        .map(|line| line.trim_end().to_owned())
+        .collect();
+    let theirs = tmux_screen();
+    let pauses = link.redraws.load(Ordering::Relaxed) - before;
+
+    println!(
+        "yes for 4 s: {:.1} MB played; Ctrl-C's answer after {stopped:?}, {:.1} MB behind it; {pauses} pauses resynced",
+        flooded as f64 / 1e6,
+        drained as f64 / 1e6
+    );
+    let trimmed = |lines: &[String]| -> Vec<String> {
+        lines
+            .iter()
+            .rev()
+            .skip_while(|line| line.is_empty())
+            .cloned()
+            .collect()
+    };
+    let (ours_trimmed, theirs_trimmed) = (trimmed(&ours), trimmed(&theirs));
+
+    println!(
+        "grid matches tmux's screen: {}",
+        ours_trimmed == theirs_trimmed
+    );
+
+    if ours_trimmed != theirs_trimmed {
+        println!("grid ours:   {:?}", &ours_trimmed[..ours_trimmed.len().min(8)]);
+        println!("grid theirs: {:?}", &theirs_trimmed[..theirs_trimmed.len().min(8)]);
+    }
+
+    assert!(ours.iter().any(|line| line == "30"), "{ours:?}");
+    assert_eq!(
+        ours.iter()
+            .filter(|line| line.contains("STOPPED-42"))
+            .count(),
+        1,
+        "the answer shows once: {ours:?}"
     );
 }

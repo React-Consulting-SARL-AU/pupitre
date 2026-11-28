@@ -6,6 +6,8 @@ use pupitre_terminal::ControlParser;
 use pupitre_terminal::cells::Palette;
 use pupitre_terminal::control::ControlEvent;
 use pupitre_terminal::screen::{Screen, Size};
+use pupitre_terminal::scrolling::Scrolling;
+use pupitre_terminal::settings::TerminalSettings;
 
 fn coloured_line(index: usize) -> String {
     format!(
@@ -91,4 +93,47 @@ fn cost_of_a_full_200_by_60_frame_and_of_a_large_cat() {
         megabytes / elapsed.as_secs_f64()
     );
     assert!(!cat.row_text(0).is_empty());
+}
+
+#[test]
+#[ignore = "measurement, run with --release"]
+fn cost_of_searching_and_scrolling_a_hundred_thousand_lines() {
+    let size = Size {
+        cols: 200,
+        rows: 60,
+    };
+    let settings = TerminalSettings {
+        scrollback: 100_000,
+        ..TerminalSettings::default()
+    };
+    let palette = Palette::dark(0xf5f5f5, 0x101010);
+    let mut screen = Screen::with_settings(size, &settings);
+
+    for index in 0..100_000 {
+        screen.feed(format!("{}\r\n", coloured_line(index)).as_bytes());
+    }
+
+    let (history, _) = screen.scroll_position();
+    let started = Instant::now();
+    let found = screen.find_all("step 42 of").len();
+
+    println!(
+        "search over {history} lines of history: {:?} ({found} matches)",
+        started.elapsed()
+    );
+
+    let mut scrolling = Scrolling::default();
+    let line_height = 17.;
+    let frames = 600;
+    let started = Instant::now();
+
+    for frame in 0..frames {
+        scrolling.scroll_by(&mut screen, line_height, 7.3 + (frame % 3) as f32);
+        std::hint::black_box(screen.rows(&palette));
+    }
+
+    println!(
+        "scrolling back through it by the pixel: {:?} per frame (grid move and frame model)",
+        started.elapsed() / frames
+    );
 }

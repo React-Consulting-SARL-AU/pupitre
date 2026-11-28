@@ -227,7 +227,9 @@ pub(crate) fn fleet_launcher(
     Arc::new(launcher)
 }
 
-pub fn start(plan: Plan, cx: &mut App) {
+/// `windowless`: a login start with something to hold wires everything and stays in the tray; a pending import
+/// still opens the window, since only the owner can answer it.
+pub fn start(plan: Plan, windowless: bool, cx: &mut App) {
     let memory = match &plan.source {
         Source::Own(folder) => Memory::open(folder),
         Source::Demo | Source::Electron(_) => Memory::for_the_run(),
@@ -251,6 +253,12 @@ pub fn start(plan: Plan, cx: &mut App) {
         async {}
     })
     .detach();
+
+    if windowless && plan.offer.is_none() {
+        log::info!("start: in the background, no window");
+        wire_runtime(&plan, cx);
+        return;
+    }
 
     open_window(cx, move |window, cx| {
         cx.new(|cx| Main::new(plan, window, cx))

@@ -7,6 +7,7 @@ use gpui::{
 use crate::addresses::Span;
 use crate::cells::Style;
 use crate::screen::CursorLook;
+use crate::timing::{self, Step};
 use crate::view::style::{colour, text_run};
 use crate::view::{BAR_INSET, CursorPaint, Frame, TerminalView, thumb_bounds};
 use alacritty_terminal::vte::ansi::CursorShape;
@@ -247,6 +248,8 @@ pub(super) fn paint(
     window: &mut Window,
     cx: &mut App,
 ) {
+    timing::mark(Step::Painted, "view", 0);
+
     let grid = Grid {
         origin: bounds.origin,
         cell: frame.cell,

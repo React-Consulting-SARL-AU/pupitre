@@ -1,10 +1,12 @@
 use std::collections::VecDeque;
+use std::time::Instant;
 
 use crate::commands::{
-    Captured, control_line, keys_commands, parse_state, paste_commands, pasted, resize_command,
-    restore_commands, restore_sequence,
+    Captured, continue_command, control_line, keys_commands, parse_state, paste_commands, pasted,
+    pause_after_command, resize_command, restore_commands, restore_sequence,
 };
 use crate::control::{ControlEvent, ControlParser};
+use crate::flow::Flow;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttachRequest {
@@ -36,10 +38,15 @@ pub struct Attach {
     history: Vec<String>,
     screen: Vec<String>,
     saved: Vec<String>,
+    /// The pane drawn from; `None` while its screen is being captured.
     pane: Option<String>,
+    /// The pane followed, kept through a recapture.
+    followed: Option<String>,
     ended: bool,
     outbox: Vec<u8>,
     command_line: String,
+    history_lines: u32,
+    flow: Flow,
 }
 
 fn text(lines: Vec<Vec<u8>>) -> Vec<String> {
@@ -58,9 +65,12 @@ impl Attach {
             screen: Vec::new(),
             saved: Vec::new(),
             pane: None,
+            followed: None,
             ended: false,
             outbox: Vec::new(),
             command_line: control_line(&request.tmux, request.cols, request.rows),
+            history_lines: request.history,
+            flow: Flow::default(),
         };
 
         attach.send(&resize_command(request.cols, request.rows), Step::Ignore);
@@ -69,14 +79,20 @@ impl Attach {
             attach.send("set-option destroy-unattached on", Step::Ignore);
         }
 
-        let [history, screen, saved, state] = restore_commands(request.history);
-
-        attach.send(&history, Step::History);
-        attach.send(&screen, Step::Screen);
-        attach.send(&saved, Step::Saved);
-        attach.send(&state, Step::State);
-
+        attach.restore();
         attach
+    }
+
+    /// Captures, then the screen drawn from them once the last answer is in: until then the pane's output is
+    /// already in what they return, so it is dropped rather than played twice.
+    fn restore(&mut self) {
+        let [history, screen, saved, state] = restore_commands(self.history_lines);
+
+        self.pane = None;
+        self.send(&history, Step::History);
+        self.send(&screen, Step::Screen);
+        self.send(&saved, Step::Saved);
+        self.send(&state, Step::State);
     }
 
     /// The remote command ssh runs, `tmux -u -C …`.
@@ -114,6 +130,15 @@ impl Attach {
             .collect()
     }
 
+    /// The same, weighing the stream: on a link too slow for it, tmux is asked to pause the pane rather than queue.
+    pub fn receive_at(&mut self, chunk: &[u8], now: Instant) -> Vec<AttachEvent> {
+        if let Some(on) = self.flow.note(chunk.len(), now) {
+            self.send(&pause_after_command(on), Step::Ignore);
+        }
+
+        self.receive(chunk)
+    }
+
     /// ssh's and tmux's own words (an unreachable host, a missing session) belong on the screen.
     pub fn stderr(&self, chunk: &[u8]) -> AttachEvent {
         let mut bytes = Vec::with_capacity(chunk.len());
@@ -148,6 +173,21 @@ impl Attach {
 
                 self.answered(step, ok, lines)
             }
+            // tmux dropped what it held for us: it goes on, and the screen is drawn again from its captures.
+            ControlEvent::Notification { name, arguments }
+                if name == "pause" && arguments.first() == self.followed.as_ref() =>
+            {
+                let pane = arguments.into_iter().next()?;
+                let drawing = self.pane.is_some();
+
+                self.send(&continue_command(&pane), Step::Ignore);
+
+                if drawing {
+                    self.restore();
+                }
+
+                None
+            }
             // Until the screen is drawn, every byte is already in what the captures return.
             ControlEvent::Output { pane, data } if self.pane.as_deref() == Some(pane.as_str()) => {
                 Some(AttachEvent::Data {
@@ -181,9 +221,14 @@ impl Attach {
                 let first = lines
                     .first()
                     .map(|line| String::from_utf8_lossy(line).into_owned());
-                let state = parse_state(&first.unwrap_or_default())?;
+                let Some(state) = parse_state(&first.unwrap_or_default()) else {
+                    self.pane = self.followed.clone();
+
+                    return None;
+                };
 
                 self.pane = Some(state.pane_id.clone());
+                self.followed = Some(state.pane_id.clone());
 
                 let sequence = restore_sequence(&Captured {
                     history: std::mem::take(&mut self.history),
@@ -309,6 +354,61 @@ mod tests {
 
         assert_eq!(attach.pane(), Some("%4"));
         assert_eq!(screen.lines(), ["old", "$ ls", "c b", "$"]);
+    }
+
+    #[test]
+    fn a_paused_pane_goes_on_and_is_drawn_again_from_its_captures_without_doubles() {
+        let mut attach = Attach::new(&request());
+        let mut screen = Screen::new(Size { cols: 20, rows: 3 });
+        let play = |events: Vec<AttachEvent>, screen: &mut Screen| {
+            for event in events {
+                if let AttachEvent::Data { bytes, .. } = event {
+                    screen.feed(&bytes);
+                }
+            }
+        };
+
+        play(attach.receive(recorded().as_bytes()), &mut screen);
+        attach.take_outbox();
+        play(
+            attach.receive(b"%extended-output %4 1100 : yyyy\r\n%pause %4\n"),
+            &mut screen,
+        );
+
+        let outbox = String::from_utf8(attach.take_outbox()).expect("commands are text");
+        let commands: Vec<&str> = outbox.lines().collect();
+
+        assert_eq!(commands[0], "refresh-client -A '%4:continue'");
+        assert_eq!(commands[1], "capture-pane -p -e -J -S -1000 -E -1");
+        assert_eq!(commands.len(), 5);
+        assert_eq!(attach.pane(), None);
+
+        let answers = [
+            "%begin 2 1 1",
+            "%end 2 1 1",
+            "%output %4 already in the capture",
+            "%begin 2 2 1",
+            "old",
+            "%end 2 2 1",
+            "%begin 2 3 1",
+            "y",
+            "$ echo ok",
+            "ok",
+            "%end 2 3 1",
+            "%begin 2 4 1",
+            "%error 2 4 1",
+            "%begin 2 5 1",
+            "%4|0|2|2|1|0|0|0|0|0|0|0|0|1|0|0|2|3",
+            "%end 2 5 1",
+            "%extended-output %4 0 : !",
+            "",
+        ]
+        .join("\n");
+
+        play(attach.receive(answers.as_bytes()), &mut screen);
+
+        assert_eq!(attach.pane(), Some("%4"));
+        assert_eq!(screen.lines(), ["old", "y", "$ echo ok", "ok!"]);
     }
 
     #[test]

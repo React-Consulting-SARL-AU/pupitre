@@ -8,6 +8,7 @@ use agent_client::{Launcher, Purpose, Refusal, Spawned, SshLauncher, SshTarget};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::attach::{Attach, AttachEvent, AttachRequest};
+use crate::timing::{self, Step};
 
 const KILL_AFTER: Duration = Duration::from_millis(1500);
 const READ_CHUNK: usize = 64 * 1024;
@@ -141,11 +142,14 @@ impl TerminalSession {
             let attach = attach.clone();
             let stdin = stdin.clone();
             let events = events.clone();
+            let label = format!("{server}:{}", request.tmux);
 
             thread::spawn(move || {
                 let mut clean = false;
 
                 pump(stdout, |chunk| {
+                    timing::mark(Step::Read, &label, chunk.len());
+
                     let received = locked(&attach).receive(chunk);
 
                     for event in received {

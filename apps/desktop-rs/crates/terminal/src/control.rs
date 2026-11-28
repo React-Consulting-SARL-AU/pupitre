@@ -1,6 +1,8 @@
 const NEWLINE: u8 = b'\n';
 const BACKSLASH: u8 = b'\\';
 const OUTPUT: &[u8] = b"%output ";
+const EXTENDED_OUTPUT: &[u8] = b"%extended-output ";
+const EXTENDED_DATA: &[u8] = b" : ";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ControlEvent {
@@ -62,7 +64,20 @@ pub fn decode_output(escaped: &[u8]) -> Vec<u8> {
     out
 }
 
+/// `%output %pane data`, or with `pause-after` on, `%extended-output %pane age … : data`.
 fn output_of(line: &[u8]) -> Option<ControlEvent> {
+    if let Some(rest) = line.strip_prefix(EXTENDED_OUTPUT) {
+        let space = rest.iter().position(|&byte| byte == b' ')?;
+        let data = rest
+            .windows(EXTENDED_DATA.len())
+            .position(|window| window == EXTENDED_DATA)?;
+
+        return Some(ControlEvent::Output {
+            pane: String::from_utf8_lossy(&rest[..space]).into_owned(),
+            data: decode_output(&rest[data + EXTENDED_DATA.len()..]),
+        });
+    }
+
     let rest = line.strip_prefix(OUTPUT)?;
     let space = rest.iter().position(|&byte| byte == b' ')?;
 
@@ -213,6 +228,25 @@ mod tests {
                 pane: "%4".into(),
                 data: "\x1b[32mvert\x1b[0m \\ é\r\n".as_bytes().to_vec(),
             }]
+        );
+    }
+
+    #[test]
+    fn reads_the_extended_output_that_pause_after_turns_on() {
+        let events = feed(&["%extended-output %4 1250 : a : b\\015\\012\n%pause %4\n"]);
+
+        assert_eq!(
+            events,
+            vec![
+                ControlEvent::Output {
+                    pane: "%4".into(),
+                    data: b"a : b\r\n".to_vec(),
+                },
+                ControlEvent::Notification {
+                    name: "pause".into(),
+                    arguments: vec!["%4".into()],
+                },
+            ]
         );
     }
 

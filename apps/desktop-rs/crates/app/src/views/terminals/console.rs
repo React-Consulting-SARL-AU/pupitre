@@ -189,9 +189,8 @@ impl Consoles {
 
     pub fn apply_settings(&mut self, settings: TerminalSettings, cx: &mut Context<Self>) {
         for held in self.held.values() {
-            let view = held.tab.read(cx).view().clone();
-
-            view.update(cx, |view, cx| view.set_settings(settings, cx));
+            held.tab
+                .update(cx, |tab, cx| tab.set_settings(settings, cx));
         }
     }
 
