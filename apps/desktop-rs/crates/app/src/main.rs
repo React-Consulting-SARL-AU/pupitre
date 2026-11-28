@@ -94,6 +94,29 @@ fn main() {
     run(started, move |cx| boot::start(plan, windowless, cx));
 }
 
+/// A first launch shows the import before the runtime exists: what reads it waits, and closing that window quits.
+fn once_wired(cx: &mut App, services: impl FnOnce(&mut App) + 'static) {
+    if cx.has_global::<runtime::Runtime>() {
+        services(cx);
+        return;
+    }
+
+    let waiting = std::cell::Cell::new(Some(services));
+
+    cx.observe_global::<runtime::Runtime>(move |cx| {
+        if let Some(services) = waiting.take() {
+            services(cx);
+        }
+    })
+    .detach();
+    cx.on_window_closed(|cx, _| {
+        if cx.windows().is_empty() && !cx.has_global::<runtime::Runtime>() {
+            cx.quit();
+        }
+    })
+    .detach();
+}
+
 /// `started` is a run on our own folder: only then do the menus, links, instance lock and updates touch the system.
 fn run(started: Option<Started>, ready: impl FnOnce(&mut App) + 'static) {
     let application = gpui_platform::application().with_assets(ui::Assets);
@@ -114,10 +137,12 @@ fn run(started: Option<Started>, ready: impl FnOnce(&mut App) + 'static) {
 
         match (started, arrivals) {
             (Some(started), Some(arrivals)) => {
-                background::install(boot::reopen, cx);
-                background::hold_without_window(cx);
-                attention::install(&runtime::Runtime::identity(cx), cx);
-                os::start(started, arrivals, background::bring_back, cx);
+                once_wired(cx, move |cx| {
+                    background::install(boot::reopen, cx);
+                    background::hold_without_window(cx);
+                    attention::install(&runtime::Runtime::identity(cx), cx);
+                    os::start(started, arrivals, background::bring_back, cx);
+                });
             }
             _ => {
                 cx.on_window_closed(|cx, _| {
@@ -136,4 +161,38 @@ fn run(started: Option<Started>, ready: impl FnOnce(&mut App) + 'static) {
 
         cx.activate(true);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use gpui::TestAppContext;
+
+    use super::once_wired;
+    use crate::i18n::Locale;
+    use crate::testing;
+
+    #[gpui::test]
+    fn what_reads_the_runtime_waits_for_it_behind_the_import(cx: &mut TestAppContext) {
+        let ran = Rc::new(Cell::new(0));
+        let counted = ran.clone();
+
+        cx.update(|cx| once_wired(cx, move |_| counted.set(counted.get() + 1)));
+        testing::settle(&cx.executor());
+
+        assert_eq!(ran.get(), 0);
+
+        cx.update(|cx| testing::app(Locale::En, cx));
+        testing::settle(&cx.executor());
+
+        assert_eq!(ran.get(), 1);
+
+        let counted = ran.clone();
+
+        cx.update(|cx| once_wired(cx, move |_| counted.set(counted.get() + 1)));
+
+        assert_eq!(ran.get(), 2);
+    }
 }
