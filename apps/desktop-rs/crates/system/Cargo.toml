@@ -26,7 +26,7 @@ objc2-foundation = { version = "=0.3.2", default-features = false, features = ["
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSApplication", "NSDockTile", "NSResponder", "NSRunningApplication"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-ksni = { version = "=0.3.8", default-features = false, features = ["blocking"] }
+ksni = { version = "=0.3.8", default-features = false, features = ["blocking", "async-io"] }
 zbus = { version = "=5.19.0", default-features = false, features = ["blocking-api", "async-io"] }
 
 [dev-dependencies]

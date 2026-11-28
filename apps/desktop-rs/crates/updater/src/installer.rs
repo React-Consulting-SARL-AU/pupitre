@@ -160,6 +160,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn an_appimage_is_renamed_over_the_running_one_executable() {
         use std::os::unix::fs::PermissionsExt;
