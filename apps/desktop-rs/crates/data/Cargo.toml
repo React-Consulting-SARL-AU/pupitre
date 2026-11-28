@@ -1,0 +1,29 @@
+[package]
+name = "pupitre-data"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+contract.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+thiserror.workspace = true
+aes = "0.8.4"
+aes-gcm = "0.10"
+base64 = "0.22"
+cbc = "0.1.2"
+pbkdf2 = { version = "0.12.2", default-features = false, features = ["hmac"] }
+sha1 = "0.10"
+unicode-normalization = "0.1"
+keyring = { version = "3.6", features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+secret-service = { version = "4", features = ["rt-async-io-crypto-rust"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

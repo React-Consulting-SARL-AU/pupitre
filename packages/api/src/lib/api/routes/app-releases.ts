@@ -4,7 +4,7 @@ import { translate } from "../../i18n"
 import {
   artefactUrl,
   findAppRelease,
-  findAppReleaseBuild,
+  findDownloadBuild,
   latestAppRelease,
   listAppReleases,
 } from "../../releases/app-releases"
@@ -123,7 +123,7 @@ export const appReleasesRoutes = new Elysia({
   .get(
     "/releases/app/:version/:os/:arch",
     async ({ params, query, request, set }) => {
-      const build = await findAppReleaseBuild(
+      const build = await findDownloadBuild(
         params.version,
         params.os,
         params.arch,

@@ -1,0 +1,29 @@
+[package]
+name = "pupitre-agent-client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "fake-ssh"
+path = "src/bin/fake_ssh.rs"
+
+[dependencies]
+contract.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+futures.workspace = true
+async-io.workspace = true
+thiserror.workspace = true
+log.workspace = true
+sha2 = "=0.10.9"
+regex = "1"
+data = { path = "../data", package = "pupitre-data" }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

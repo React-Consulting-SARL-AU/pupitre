@@ -1,0 +1,19 @@
+{
+  "os": "ubuntu",
+  "version": "24.04",
+  "arch": "amd64",
+  "ram_mb": 4096,
+  "disk_free_gb": 74.2,
+  "sudo": true,
+  "docker": false,
+  "panel": null,
+  "agent_version": null,
+  "installed_modules": [],
+  "ports": [],
+  "verdict": {
+    "level": "ready",
+    "kind": "bare",
+    "reasons": [],
+    "fixes": []
+  }
+}

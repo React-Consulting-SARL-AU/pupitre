@@ -1,4 +1,6 @@
-export const DESKTOP_CLIENT_ID = "pupitre-desktop"
+import { DESKTOP_CLIENT_ID as CONTRACT_CLIENT_ID } from "@pupitre/shared/platform-api"
+
+export const DESKTOP_CLIENT_ID = CONTRACT_CLIENT_ID
 
 const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
 const AUTH_BASE_PATH = "/api/auth"

@@ -1,0 +1,5 @@
+# Read by compose.yaml and the API
+DB_PASSWORD=change-me
+LISTEN=127.0.0.1:8081
+REPORT_TO="owner@example.com"
+WORKERS=4

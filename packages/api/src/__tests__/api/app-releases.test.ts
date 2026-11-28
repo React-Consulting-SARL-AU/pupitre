@@ -512,6 +512,51 @@ describe("app releases", () => {
       expect(response.status).toBe(404)
     })
 
+    it("sends either Mac chip to the universal build when no build names it", async () => {
+      const admin = await platformAdmin()
+
+      await publish(admin, {
+        version: "3.0.0",
+        channel: "stable",
+        arch: "universal",
+        r2_key: "app/3.0.0/Pupitre-3.0.0-universal.dmg",
+      })
+
+      for (const arch of ["arm64", "x64", "universal"]) {
+        const response = await apiRequest<ErrorBody>(
+          `/releases/app/3.0.0/macos/${arch}`
+        )
+
+        expect(response.status).toBe(303)
+        expect(response.raw.headers.get("location")).toBe(
+          `${DOWNLOADS}/app/3.0.0/Pupitre-3.0.0-universal.dmg`
+        )
+      }
+
+      expect(
+        (await apiRequest<ErrorBody>("/releases/app/3.0.0/windows/x64")).status
+      ).toBe(404)
+    })
+
+    it("still declares a chip's own build beside a universal one", async () => {
+      const admin = await platformAdmin()
+
+      await publish(admin, {
+        version: "3.0.0",
+        arch: "universal",
+        r2_key: "app/3.0.0/Pupitre-3.0.0-universal.dmg",
+      })
+
+      const own = await publish(admin, {
+        version: "3.0.0",
+        arch: "arm64",
+        r2_key: "app/3.0.0/Pupitre-3.0.0-arm64.dmg",
+        sha256: OTHER_SHA256,
+      })
+
+      expect(own.status).toBe(201)
+    })
+
     it("sends Linux to the AppImage unless the .deb is asked for", async () => {
       const admin = await platformAdmin()
 

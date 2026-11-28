@@ -1,5 +1,13 @@
-import { FEEDS, feedKey } from "../../apps/desktop/scripts/release-artefacts"
-import { say, variable } from "./cli"
+import { createPublicKey, verify } from "node:crypto"
+import {
+  APP_UPDATE_MANIFEST,
+  type AppUpdateManifest,
+  AppUpdateManifestSchema,
+  DESKTOP_SYSTEMS,
+  signedAppMessage,
+} from "../../packages/shared/src/releases"
+import { channelKey } from "../../packages/shared/src/releases/artefacts"
+import { releasePublicKey, say, variable } from "./cli"
 
 export interface Build {
   os: string
@@ -15,17 +23,7 @@ interface Release {
   builds: Build[]
 }
 
-const VERSION_LINE_RE = /^version:\s*(\S+)\s*$/m
-
-const FEED_URL_RE = /^\s*-\s+url:\s*(\S+)\s*$/gm
-
-export function feedNamesVersion(feed: string, version: string): boolean {
-  return feed.match(VERSION_LINE_RE)?.[1] === version
-}
-
-export function feedUrls(feed: string): string[] {
-  return [...feed.matchAll(FEED_URL_RE)].map((match) => match[1] as string)
-}
+const ED25519_SPKI_PREFIX = "302a300506032b6570032100"
 
 export function verdictOf(
   status: number,
@@ -41,6 +39,47 @@ export function verdictOf(
   }
 
   return null
+}
+
+// What an installed app would refuse in this feed, before it downloads anything.
+export function manifestFailures(
+  manifest: AppUpdateManifest,
+  version: string,
+  publicKey: string
+): string[] {
+  const key = createPublicKey({
+    format: "der",
+    key: Buffer.concat([
+      Buffer.from(ED25519_SPKI_PREFIX, "hex"),
+      Buffer.from(publicKey, "base64"),
+    ]),
+    type: "spki",
+  })
+  const failures: string[] = []
+
+  if (manifest.version !== version) {
+    failures.push(`it names ${manifest.version}, not ${version}`)
+  }
+
+  for (const system of DESKTOP_SYSTEMS) {
+    if (!manifest.builds.some((build) => build.os === system)) {
+      failures.push(`it offers no update to ${system}`)
+    }
+  }
+
+  for (const build of manifest.builds) {
+    const message = Buffer.from(
+      signedAppMessage(manifest.version, build.os, build.arch, build.sha256)
+    )
+
+    if (!verify(null, message, key, Buffer.from(build.signature, "base64"))) {
+      failures.push(
+        `the release key does not vouch for ${build.os}/${build.arch}`
+      )
+    }
+  }
+
+  return failures
 }
 
 export async function describedRelease(
@@ -60,6 +99,57 @@ export async function describedRelease(
   return ((await response.json()) as { data: Release }).data
 }
 
+async function servedWhole(url: string, bytes: number): Promise<string | null> {
+  const response = await fetch(url, { method: "HEAD" })
+
+  return verdictOf(
+    response.status,
+    response.headers.get("content-length"),
+    bytes
+  )
+}
+
+async function feedFailures(
+  url: string,
+  version: string,
+  publicKey: string
+): Promise<string[]> {
+  const response = await fetch(url)
+
+  if (!response.ok) {
+    return [`${url} answers ${response.status}`]
+  }
+
+  const parsed = AppUpdateManifestSchema.safeParse(await response.json())
+
+  if (!parsed.success) {
+    return [`${url} is no feed an app reads: ${parsed.error.message}`]
+  }
+
+  const failures = manifestFailures(parsed.data, version, publicKey).map(
+    (failure) => `${url}: ${failure}`
+  )
+
+  for (const build of parsed.data.builds) {
+    const verdict = await servedWhole(build.url, build.bytes)
+    const signature = await fetch(`${build.url}.sig`, { method: "HEAD" })
+
+    say(
+      `  - ${build.url}: ${verdict ?? "whole"}, signature ${signature.status}`
+    )
+
+    if (verdict) {
+      failures.push(`${build.url}, named by ${url}, ${verdict}`)
+    }
+
+    if (!signature.ok) {
+      failures.push(`${build.url}.sig answers ${signature.status}`)
+    }
+  }
+
+  return failures
+}
+
 export async function verifyRelease(env: NodeJS.ProcessEnv): Promise<string[]> {
   const version = variable(env, "version")
   const channel = variable(env, "channel")
@@ -73,12 +163,7 @@ export async function verifyRelease(env: NodeJS.ProcessEnv): Promise<string[]> {
   )
 
   for (const build of release.builds) {
-    const response = await fetch(build.url, { method: "HEAD" })
-    const verdict = verdictOf(
-      response.status,
-      response.headers.get("content-length"),
-      build.bytes
-    )
+    const verdict = await servedWhole(build.url, build.bytes)
 
     say(`- ${build.os}/${build.arch} ${build.format}: ${build.url}`)
 
@@ -87,35 +172,10 @@ export async function verifyRelease(env: NodeJS.ProcessEnv): Promise<string[]> {
     }
   }
 
-  for (const feed of FEEDS) {
-    const url = `${downloads}/${feedKey(channel, feed)}`
-    const response = await fetch(url)
-    const content = response.ok ? await response.text() : ""
-    const named = feedNamesVersion(content, version)
+  const feed = `${downloads}/${channelKey(channel, APP_UPDATE_MANIFEST)}`
 
-    say(`- feed ${channel}/${feed}: ${named ? version : "not this version"}`)
-
-    if (!named) {
-      failures.push(`${url} does not name ${version}`)
-    }
-
-    for (const file of feedUrls(content)) {
-      const head = await fetch(file, { method: "HEAD" })
-      const signature = await fetch(`${file}.sig`, { method: "HEAD" })
-
-      say(`  - ${file}: ${head.status}, signature ${signature.status}`)
-
-      if (!head.ok) {
-        failures.push(`${file}, named by ${feed}, answers ${head.status}`)
-      }
-
-      if (!signature.ok) {
-        failures.push(
-          `${file}.sig answers ${signature.status}: an installed app refuses the update without it`
-        )
-      }
-    }
-  }
+  say(`- feed ${feed}`)
+  failures.push(...(await feedFailures(feed, version, releasePublicKey(env))))
 
   return failures
 }

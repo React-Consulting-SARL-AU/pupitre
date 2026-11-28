@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pupitre.studio/contracts/app/schema.json",
+  "title": "Pupitre app contract",
+  "$defs": {
+    "AppUpdateManifest": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "builds": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AppUpdateBuild"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "notes",
+        "builds"
+      ]
+    },
+    "AppUpdateBuild": {
+      "type": "object",
+      "properties": {
+        "os": {
+          "type": "string",
+          "enum": [
+            "macos",
+            "windows",
+            "linux"
+          ]
+        },
+        "arch": {
+          "type": "string",
+          "enum": [
+            "arm64",
+            "x64",
+            "universal"
+          ]
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "tar.gz",
+            "exe",
+            "AppImage"
+          ]
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "bytes": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 4000000000
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{86}==$"
+        }
+      },
+      "required": [
+        "os",
+        "arch",
+        "format",
+        "url",
+        "bytes",
+        "sha256",
+        "signature"
+      ]
+    },
+    "CommandTimeouts": {
+      "type": "object",
+      "const": {
+        "default_ms": 60000,
+        "commands": {
+          "agent.upgrade": 1800000,
+          "backup.run": 1800000,
+          "backup.status": 10000,
+          "backup.restore.data": 1800000,
+          "backup.restore.setup": 1800000,
+          "completions": 10000,
+          "db.dump": 1800000,
+          "db.import": 1800000,
+          "enroll": 60000,
+          "fs.list": 10000,
+          "fs.mkdir": 10000,
+          "fs.rename": 10000,
+          "fs.stat": 10000,
+          "harden": 1800000,
+          "hello": 10000,
+          "install": 1800000,
+          "keys.list": 10000,
+          "keys.sync": 60000,
+          "module.config": 10000,
+          "ping": 10000,
+          "platform.sync": 60000,
+          "project.add": 1800000,
+          "project.detect": 1800000,
+          "project.install": 1800000,
+          "project.list": 10000,
+          "project.pull": 1800000,
+          "project.sync": 1800000,
+          "project.update": 60000,
+          "report": 10000,
+          "service.logs": 60000,
+          "service.restart": 240000,
+          "service.start": 240000,
+          "service.status": 10000,
+          "service.stop": 240000,
+          "snapshot": 10000,
+          "status": 10000,
+          "tunnel.restart": 240000,
+          "tunnel.sync": 240000,
+          "uninstall": 1800000,
+          "upgrade": 1800000
+        }
+      }
+    },
+    "PrivilegeEscalations": {
+      "type": "object",
+      "const": {
+        "project.add": {
+          "unprotects": []
+        },
+        "project.update": {
+          "unprotects": [
+            "patch"
+          ]
+        },
+        "agent.upgrade": {
+          "flag": [
+            "allow_downgrade"
+          ]
+        }
+      }
+    },
+    "Channels": {
+      "type": "object",
+      "const": {
+        "follow": [
+          "project.logs",
+          "service.logs"
+        ],
+        "work": [
+          "fs.read",
+          "project.git_status"
+        ],
+        "work_above_ms": 60000,
+        "resumable": [
+          "install",
+          "upgrade"
+        ],
+        "credential": [
+          "service.status",
+          "db.url",
+          "service.secret"
+        ]
+      }
+    },
+    "ConnectionKinds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "const": [
+        "cloudflare",
+        "wrangler",
+        "github",
+        "1password",
+        "infisical",
+        "neon",
+        "vercel",
+        "supabase",
+        "stripe",
+        "backup"
+      ]
+    },
+    "KeyApprovals": {
+      "type": "object",
+      "const": {
+        "namespace": "pupitre-key-approval",
+        "header": "pupitre-key-approval-v1"
+      }
+    },
+    "Platform": {
+      "type": "object",
+      "const": {
+        "origins": {
+          "site": "https://pupitre.studio",
+          "app": "https://app.pupitre.studio",
+          "downloads": "https://dl.pupitre.studio",
+          "dev_tunnel": "https://dev.pupitre.studio",
+          "dev_console": "http://localhost:3000"
+        },
+        "api_path": "/api/v1",
+        "support_contact": "support@pupitre.studio",
+        "desktop_client_id": "pupitre-desktop",
+        "free_servers": 3
+      }
+    },
+    "Releases": {
+      "type": "object",
+      "const": {
+        "public_key": "hs05klwUQPR+pNnh7lVme+DKN5SUNC3+OGKrEBTOr48=",
+        "semver_pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$",
+        "channels": [
+          "stable",
+          "beta"
+        ],
+        "systems": [
+          "macos",
+          "windows",
+          "linux"
+        ],
+        "architectures": [
+          "arm64",
+          "x64",
+          "universal"
+        ],
+        "update_formats": [
+          "tar.gz",
+          "exe",
+          "AppImage"
+        ],
+        "update_manifest": "release.json"
+      }
+    }
+  }
+}

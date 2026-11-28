@@ -17,6 +17,10 @@ export const downloadFr: DownloadContent = {
     body: "Pupitre se connecte à un compte Pupitre. Créez-le d’abord : une adresse mail suffit, et aucune carte bancaire n’est demandée.",
     cta: "Créer un compte",
   },
+  upgrade: {
+    title: "Vous venez de Pupitre 2",
+    body: "Pupitre 2 ne se met pas à jour vers Pupitre 3 : téléchargez-le ci-dessous et installez-le comme la première fois. À son premier lancement, Pupitre 3 propose de reprendre vos clés, vos serveurs et vos réglages de Pupitre 2, et ne copie rien sans votre accord. L’app propose ensuite de mettre à jour l’agent de chaque serveur, comme pour toute version.",
+  },
   os: {
     macos: {
       name: "macOS",

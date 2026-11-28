@@ -6,8 +6,10 @@ Pupitre is a Bun monorepo. Three surfaces and an agent: the desktop app that dri
 
 | Workspace | Runtime | Responsibility |
 | --- | --- | --- |
-| `apps/desktop` | Electron 44, React 19, xterm, system `ssh` | Server onboarding, service catalogue, projects, terminals, agents, account |
-| `apps/agent` | Go, static binary, systemd | Probe, install modules, project registry, tmux control, keys, heartbeat, update |
+| `apps/desktop-rs` | Rust, GPUI, system `ssh`, since 3.0.0 | Server onboarding, service catalogue, projects, terminals, agents, account, the import from the Electron app |
+| `apps/agent-rs` | Rust, static musl binary, systemd, since 3.0.0 | Probe, install modules, project registry, tmux control, keys, heartbeat, update |
+| `apps/desktop` | Electron 44, React 19, xterm, system `ssh` | The 2.x app, no longer released; leaves the repository once the Rust workspaces read nothing from it |
+| `apps/agent` | Go, static binary, systemd | The 2.x agent, no longer released; same |
 | `apps/web` | TanStack Start on Cloudflare Workers | `app.pupitre.studio` console, mounting of `/api/v1` (Elysia) and `/api/auth` (Better Auth), emails, Workflows |
 | `apps/site` | Astro on a Cloudflare Worker with static assets | `pupitre.studio`: marketing, public docs, blog, legal, download |
 | `packages/api` | Elysia + Eden | `/api/v1` contract, typed client, API/DB test harness |
@@ -36,7 +38,9 @@ Pupitre Desktop ──── ssh, customer's key ────▶ pupitred (custo
 
 ## Desktop
 
-`apps/desktop` is the existing Electron app, extended. The main process holds a single SSH channel to each server (`ssh -F <app config>`), writes JSON requests one per line to it and reads responses and events ([protocol](./contracts/agent-protocol.md)). Terminals speak to tmux on the server in its control mode, over the system `ssh` ([the terminals](./desktop.md#the-terminals)). The renderer never touches the system: `contextIsolation`, an explicit preload API, validation of project names against the list the agent has just given.
+Since 3.0.0 the app is `apps/desktop-rs`, a native Rust program drawn with GPUI, which ports the Electron app screen for screen and file for file ([decision 0023](./decisions/0023-desktop-app-in-rust-on-gpui.md), [the desktop app](./desktop.md#from-300-the-rust-app)); what follows describes both, the Electron names being those of `apps/desktop`. The Electron app is not updated to it: its users install 3.0, which imports their data.
+
+`apps/desktop` is the Electron app. The main process holds a single SSH channel to each server (`ssh -F <app config>`), writes JSON requests one per line to it and reads responses and events ([protocol](./contracts/agent-protocol.md)). Terminals speak to tmux on the server in its control mode, over the system `ssh` ([the terminals](./desktop.md#the-terminals)). The renderer never touches the system: `contextIsolation`, an explicit preload API, validation of project names against the list the agent has just given.
 
 The app's SSH configuration lives in its data folder (`ssh/config`, `keys/<server>` in 0600). The user's `~/.ssh/config` is never rewritten; on their request, the app places a single `Include` line in it pointing to its own file, and removes it the same way, so that `ssh`, editors and coding agents reach its servers by name ([decision 0012](./decisions/0012-ssh-config-include.md)). An existing host can be designated instead.
 
@@ -44,7 +48,7 @@ The account is required. The app asks for a login at first launch, then reads th
 
 ## Agent
 
-`apps/agent` produces `pupitred`, a static Go binary for `linux/amd64` and `linux/arm64`, installed at `/usr/local/bin/pupitred`, with `/etc/pupitre/` in 0600 root and a systemd unit. It contains the probe, the catalogue's modules, the project registry, tmux control, the app's commands, key synchronization, the heartbeat and its own update.
+Since 3.0.0 `pupitred` is built from `apps/agent-rs`, in Rust, a byte-for-byte replacement for the Go agent of `apps/agent` with two deliberate differences about detached processes ([decision 0024](./decisions/0024-agent-in-rust.md)); a Go 2.x agent updates to it through `agent.upgrade`. `apps/agent` produced `pupitred` as a static Go binary for `linux/amd64` and `linux/arm64`, installed at `/usr/local/bin/pupitred`, with `/etc/pupitre/` in 0600 root and a systemd unit. It contains the probe, the catalogue's modules, the project registry, tmux control, the app's commands, key synchronization, the heartbeat and its own update.
 
 It also carries the migration registry for its own configuration: `pupitred migrate` on the machine, `agent.migrate` on the protocol.
 
@@ -69,7 +73,7 @@ Prisma 7 on the Cloudflare D1 adapter, one database per environment, bound to th
 - `apps/*` never imports another `apps/*`.
 - `@pupitre/api/lib/*` is importable only inside `packages/api`; apps go through `./server`, `./client`, `./testing`.
 - The Prisma Node entries (`@pupitre/db/client`) are forbidden in code that ships to Workers; the `@pupitre/db/cloudflare/*` variants substitute for them.
-- `apps/agent` depends on no TypeScript package; it consumes the JSON Schema exported from `packages/shared`.
+- `apps/agent` depends on no TypeScript package; it consumes the JSON Schema exported from `packages/shared`. So do `apps/agent-rs` and `apps/desktop-rs`; the app also reads `apps/desktop-rs/contract/app.json`, its update feed's schema and the tables that exist only in TypeScript.
 - `scripts/assert-package-boundaries.ts` checks all of this at lint time.
 
 ## Environment
@@ -78,4 +82,4 @@ The web's public variables are `VITE_*`; secrets are runtime variables or Wrangl
 
 ## Deployment
 
-`apps/web`: a single Wrangler environment online, `production`, deployed by Cloudflare Builds on a push to `main` — `build:production` (D1 migrations then build) then `deploy:production` (check of the required secrets then `wrangler deploy --keep-vars`). There is no online staging: everything is tried locally. `main` changes only through the `staging` → `main` pull request, merged by a merge commit: the one that a release's last job opens and merges once the app and the agent are published, or one opened by hand when neither the app nor the agent changes. Runbook in [deploy.md](./deploy.md), exact names in [monorepo.md](./monorepo.md). `apps/site`: a Worker with static assets, Cloudflare Builds on the same push to `main`. `apps/desktop`: GitHub Actions per tag, signed and notarized builds, publication to a public R2 bucket — `dl.pupitre.studio` — and declaration to the platform, which serves the site's download page. `apps/agent`: the same tag, `go build -trimpath` with no obfuscation — the code is public —, signing, publication to the private R2 bucket through the platform's API.
+`apps/web`: a single Wrangler environment online, `production`, deployed by Cloudflare Builds on a push to `main` — `build:production` (D1 migrations then build) then `deploy:production` (check of the required secrets then `wrangler deploy --keep-vars`). There is no online staging: everything is tried locally. `main` changes only through the `staging` → `main` pull request, merged by a merge commit: the one that a release's last job opens and merges once the app and the agent are published, or one opened by hand when neither the app nor the agent changes. Runbook in [deploy.md](./deploy.md), exact names in [monorepo.md](./monorepo.md). `apps/site`: a Worker with static assets, Cloudflare Builds on the same push to `main`. `apps/desktop-rs`: GitHub Actions per tag, signed and notarized builds from its `packaging/`, publication to a public R2 bucket — `dl.pupitre.studio` — with the `release.json` the installed app updates from, and declaration to the platform, which serves the site's download page. `apps/agent-rs`: the same tag, `cargo build --release` for both musl targets, signing, publication to the private R2 bucket through the platform's API.

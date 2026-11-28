@@ -1,0 +1,259 @@
+{
+  "public_key": "6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw=",
+  "valid": [
+    {
+      "name": "one build per system",
+      "manifest": {
+        "version": "3.0.0",
+        "notes": "The app, rewritten.",
+        "builds": [
+          {
+            "os": "macos",
+            "arch": "universal",
+            "format": "tar.gz",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-universal.app.tar.gz",
+            "bytes": 34,
+            "sha256": "696237d8d81c3aad08cc32326583f314aae0b54870a9c1f1559f28aed60ead93",
+            "signature": "Zwcr232hVegPZrCFpQ95cuvGPPnHjNxrMfxlRjbEGH3xEVME0j5qXB8RnPmyClKJEWR4k+leiShNiZTN4zuZBA=="
+          },
+          {
+            "os": "windows",
+            "arch": "x64",
+            "format": "exe",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-x64.exe",
+            "bytes": 21,
+            "sha256": "d1099dbdb08bda8b6dff5921a2c4a2b2f0aec95f3688613741424cb20bcd5817",
+            "signature": "lFkXD/Ys4Gr4+x82sFwpUupXszcaSDPinT4pIphs7j2fd1NMnCPVPsYoZwYXjZMldSiYHhLhJyMfRntPIYaIDA=="
+          },
+          {
+            "os": "linux",
+            "arch": "x64",
+            "format": "AppImage",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-x64.AppImage",
+            "bytes": 26,
+            "sha256": "55e3cd0df167bca3314209b3c16fe652d2cb450ed7c3dc89796a99f81ed3aa06",
+            "signature": "lwTzk6xhqgxJa5qhHZ0MXSMpmtaZYfUEwbXsbvswrPi+KAWswAJr0HIotIIVXVBy7/riSr0x346TL+J2sp3QAw=="
+          }
+        ]
+      }
+    }
+  ],
+  "forged": [
+    {
+      "name": "a build signed by another key",
+      "manifest": {
+        "version": "3.0.0",
+        "notes": "The app, rewritten.",
+        "builds": [
+          {
+            "os": "linux",
+            "arch": "x64",
+            "format": "AppImage",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-x64.AppImage",
+            "bytes": 26,
+            "sha256": "55e3cd0df167bca3314209b3c16fe652d2cb450ed7c3dc89796a99f81ed3aa06",
+            "signature": "KvvxyQ65mid2ASYgCi98E/17cUFm9ppUuzLXo2NMoknwqQuwh0MDfXniH1vYTB9L5DSFOCCf7xPJ5Ovx6Y1qDg=="
+          }
+        ]
+      }
+    },
+    {
+      "name": "a signature lifted onto another chip",
+      "manifest": {
+        "version": "3.0.0",
+        "notes": "The app, rewritten.",
+        "builds": [
+          {
+            "os": "linux",
+            "arch": "arm64",
+            "format": "AppImage",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-x64.AppImage",
+            "bytes": 26,
+            "sha256": "55e3cd0df167bca3314209b3c16fe652d2cb450ed7c3dc89796a99f81ed3aa06",
+            "signature": "lwTzk6xhqgxJa5qhHZ0MXSMpmtaZYfUEwbXsbvswrPi+KAWswAJr0HIotIIVXVBy7/riSr0x346TL+J2sp3QAw=="
+          }
+        ]
+      }
+    },
+    {
+      "name": "a signature lifted onto another version",
+      "manifest": {
+        "version": "3.0.1",
+        "notes": "The app, rewritten.",
+        "builds": [
+          {
+            "os": "macos",
+            "arch": "universal",
+            "format": "tar.gz",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-universal.app.tar.gz",
+            "bytes": 34,
+            "sha256": "696237d8d81c3aad08cc32326583f314aae0b54870a9c1f1559f28aed60ead93",
+            "signature": "Zwcr232hVegPZrCFpQ95cuvGPPnHjNxrMfxlRjbEGH3xEVME0j5qXB8RnPmyClKJEWR4k+leiShNiZTN4zuZBA=="
+          },
+          {
+            "os": "windows",
+            "arch": "x64",
+            "format": "exe",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-x64.exe",
+            "bytes": 21,
+            "sha256": "d1099dbdb08bda8b6dff5921a2c4a2b2f0aec95f3688613741424cb20bcd5817",
+            "signature": "lFkXD/Ys4Gr4+x82sFwpUupXszcaSDPinT4pIphs7j2fd1NMnCPVPsYoZwYXjZMldSiYHhLhJyMfRntPIYaIDA=="
+          },
+          {
+            "os": "linux",
+            "arch": "x64",
+            "format": "AppImage",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-x64.AppImage",
+            "bytes": 26,
+            "sha256": "55e3cd0df167bca3314209b3c16fe652d2cb450ed7c3dc89796a99f81ed3aa06",
+            "signature": "lwTzk6xhqgxJa5qhHZ0MXSMpmtaZYfUEwbXsbvswrPi+KAWswAJr0HIotIIVXVBy7/riSr0x346TL+J2sp3QAw=="
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "two builds for one machine",
+      "manifest": {
+        "version": "3.0.0",
+        "notes": "The app, rewritten.",
+        "builds": [
+          {
+            "os": "linux",
+            "arch": "x64",
+            "format": "AppImage",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-x64.AppImage",
+            "bytes": 26,
+            "sha256": "55e3cd0df167bca3314209b3c16fe652d2cb450ed7c3dc89796a99f81ed3aa06",
+            "signature": "lwTzk6xhqgxJa5qhHZ0MXSMpmtaZYfUEwbXsbvswrPi+KAWswAJr0HIotIIVXVBy7/riSr0x346TL+J2sp3QAw=="
+          },
+          {
+            "os": "linux",
+            "arch": "x64",
+            "format": "exe",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-x64.AppImage",
+            "bytes": 26,
+            "sha256": "55e3cd0df167bca3314209b3c16fe652d2cb450ed7c3dc89796a99f81ed3aa06",
+            "signature": "lwTzk6xhqgxJa5qhHZ0MXSMpmtaZYfUEwbXsbvswrPi+KAWswAJr0HIotIIVXVBy7/riSr0x346TL+J2sp3QAw=="
+          }
+        ]
+      }
+    },
+    {
+      "name": "a format the app cannot install",
+      "manifest": {
+        "version": "3.0.0",
+        "notes": "The app, rewritten.",
+        "builds": [
+          {
+            "os": "macos",
+            "arch": "universal",
+            "format": "dmg",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-universal.app.tar.gz",
+            "bytes": 34,
+            "sha256": "696237d8d81c3aad08cc32326583f314aae0b54870a9c1f1559f28aed60ead93",
+            "signature": "Zwcr232hVegPZrCFpQ95cuvGPPnHjNxrMfxlRjbEGH3xEVME0j5qXB8RnPmyClKJEWR4k+leiShNiZTN4zuZBA=="
+          }
+        ]
+      }
+    },
+    {
+      "name": "a version that is not semver",
+      "manifest": {
+        "version": "v3",
+        "notes": "The app, rewritten.",
+        "builds": [
+          {
+            "os": "macos",
+            "arch": "universal",
+            "format": "tar.gz",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-universal.app.tar.gz",
+            "bytes": 34,
+            "sha256": "696237d8d81c3aad08cc32326583f314aae0b54870a9c1f1559f28aed60ead93",
+            "signature": "Zwcr232hVegPZrCFpQ95cuvGPPnHjNxrMfxlRjbEGH3xEVME0j5qXB8RnPmyClKJEWR4k+leiShNiZTN4zuZBA=="
+          },
+          {
+            "os": "windows",
+            "arch": "x64",
+            "format": "exe",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-x64.exe",
+            "bytes": 21,
+            "sha256": "d1099dbdb08bda8b6dff5921a2c4a2b2f0aec95f3688613741424cb20bcd5817",
+            "signature": "lFkXD/Ys4Gr4+x82sFwpUupXszcaSDPinT4pIphs7j2fd1NMnCPVPsYoZwYXjZMldSiYHhLhJyMfRntPIYaIDA=="
+          },
+          {
+            "os": "linux",
+            "arch": "x64",
+            "format": "AppImage",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-x64.AppImage",
+            "bytes": 26,
+            "sha256": "55e3cd0df167bca3314209b3c16fe652d2cb450ed7c3dc89796a99f81ed3aa06",
+            "signature": "lwTzk6xhqgxJa5qhHZ0MXSMpmtaZYfUEwbXsbvswrPi+KAWswAJr0HIotIIVXVBy7/riSr0x346TL+J2sp3QAw=="
+          }
+        ]
+      }
+    },
+    {
+      "name": "a signature that is not Ed25519",
+      "manifest": {
+        "version": "3.0.0",
+        "notes": "The app, rewritten.",
+        "builds": [
+          {
+            "os": "macos",
+            "arch": "universal",
+            "format": "tar.gz",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-universal.app.tar.gz",
+            "bytes": 34,
+            "sha256": "696237d8d81c3aad08cc32326583f314aae0b54870a9c1f1559f28aed60ead93",
+            "signature": "c2hvcnQ="
+          }
+        ]
+      }
+    },
+    {
+      "name": "no build",
+      "manifest": {
+        "version": "3.0.0",
+        "notes": "The app, rewritten.",
+        "builds": []
+      }
+    },
+    {
+      "name": "no notes",
+      "manifest": {
+        "version": "3.0.0",
+        "builds": [
+          {
+            "os": "macos",
+            "arch": "universal",
+            "format": "tar.gz",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-universal.app.tar.gz",
+            "bytes": 34,
+            "sha256": "696237d8d81c3aad08cc32326583f314aae0b54870a9c1f1559f28aed60ead93",
+            "signature": "Zwcr232hVegPZrCFpQ95cuvGPPnHjNxrMfxlRjbEGH3xEVME0j5qXB8RnPmyClKJEWR4k+leiShNiZTN4zuZBA=="
+          },
+          {
+            "os": "windows",
+            "arch": "x64",
+            "format": "exe",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-x64.exe",
+            "bytes": 21,
+            "sha256": "d1099dbdb08bda8b6dff5921a2c4a2b2f0aec95f3688613741424cb20bcd5817",
+            "signature": "lFkXD/Ys4Gr4+x82sFwpUupXszcaSDPinT4pIphs7j2fd1NMnCPVPsYoZwYXjZMldSiYHhLhJyMfRntPIYaIDA=="
+          },
+          {
+            "os": "linux",
+            "arch": "x64",
+            "format": "AppImage",
+            "url": "https://dl.pupitre.test/app/3.0.0/Pupitre-3.0.0-x64.AppImage",
+            "bytes": 26,
+            "sha256": "55e3cd0df167bca3314209b3c16fe652d2cb450ed7c3dc89796a99f81ed3aa06",
+            "signature": "lwTzk6xhqgxJa5qhHZ0MXSMpmtaZYfUEwbXsbvswrPi+KAWswAJr0HIotIIVXVBy7/riSr0x346TL+J2sp3QAw=="
+          }
+        ]
+      }
+    }
+  ]
+}

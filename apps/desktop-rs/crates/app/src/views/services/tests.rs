@@ -1,0 +1,254 @@
+use gpui::TestAppContext;
+
+use super::*;
+use crate::i18n::Locale;
+use crate::stores::load::Load;
+use crate::stores::navigation::View;
+use crate::testing::{self, shell_window};
+use crate::views::forwards::store::Forwards;
+use crate::views::services::store::{
+    Control, database_of_dump, database_shell, engine_of, exposure_of,
+};
+use crate::views::terminals::{Row, Terminals};
+use contract::schema::{TunnelStatusResult, TunnelSyncResultProvider, TunnelSyncResultState};
+
+#[gpui::test]
+fn a_page_that_cannot_be_read_says_why_and_offers_again(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+
+    let store = cx.update(ServicesStore::get);
+
+    store.update(cx, |store, cx| store.show("db.postgres", cx));
+
+    assert!(store.read_with(cx, |store, _| store.detail().is_loading()));
+
+    testing::settle(&cx.executor());
+
+    store.read_with(cx, |store, _| {
+        assert_eq!(store.open_module(), Some("db.postgres"));
+        assert!(matches!(store.detail(), Load::Refused(_)));
+    });
+
+    store.update(cx, |store, cx| store.control(Control::Stop, cx));
+    testing::settle(&cx.executor());
+
+    assert!(store.read_with(cx, |store, _| store.problem().is_some()));
+}
+
+#[gpui::test]
+fn leaving_the_services_drops_the_add_flow(cx: &mut TestAppContext) {
+    let cx = shell_window(Locale::En, cx);
+
+    cx.update(|_, cx| {
+        Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(View::Services, cx));
+        ServicesStore::get(cx).update(cx, |store, cx| store.set_adding(true, cx));
+    });
+    testing::settle(&cx.executor());
+
+    cx.update(|_, cx| {
+        Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(View::Dashboard, cx));
+    });
+    testing::settle(&cx.executor());
+
+    assert!(!cx.update(|_, cx| ServicesStore::get(cx).read(cx).adding()));
+}
+
+#[gpui::test]
+fn a_service_opened_from_the_list_shows_its_page(cx: &mut TestAppContext) {
+    let cx = shell_window(Locale::Fr, cx);
+
+    cx.update(|_, cx| {
+        Navigation::get(cx).update(cx, |navigation, cx| {
+            navigation.open_service("db.postgres", cx);
+        });
+    });
+    testing::settle(&cx.executor());
+
+    assert_eq!(
+        cx.update(|_, cx| ServicesStore::get(cx)
+            .read(cx)
+            .open_module()
+            .map(str::to_owned)),
+        Some("db.postgres".to_owned())
+    );
+}
+
+#[gpui::test]
+fn a_tunnel_opened_from_a_service_is_named_after_it_and_opened_once(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+
+    let store = cx.update(ServicesStore::get);
+    let forwards = cx.update(Forwards::get);
+
+    store.update(cx, |store, cx| store.show("db.postgres", cx));
+    testing::settle(&cx.executor());
+    store.update(cx, |store, cx| store.forward(5432, cx));
+
+    let opened = forwards.read_with(cx, |forwards, _| forwards.list());
+
+    assert!(store.read_with(cx, |store, _| store.forward_refused().is_none()));
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0].server_id, "demo-atelier");
+    assert_eq!(opened[0].remote_port, 5432);
+    assert_eq!(opened[0].label, "db.postgres");
+
+    store.update(cx, |store, cx| store.forward(5432, cx));
+
+    assert_eq!(
+        forwards.read_with(cx, |forwards, _| forwards.list().len()),
+        1
+    );
+}
+
+#[gpui::test]
+fn a_port_that_does_not_exist_is_refused_on_the_page(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+
+    let store = cx.update(ServicesStore::get);
+
+    store.update(cx, |store, cx| store.show("db.postgres", cx));
+    testing::settle(&cx.executor());
+    store.update(cx, |store, cx| store.forward(0, cx));
+
+    assert!(store.read_with(cx, |store, _| store.forward_refused().is_some()));
+
+    store.update(cx, |store, cx| store.dismiss_forward(cx));
+
+    assert!(store.read_with(cx, |store, _| store.forward_refused().is_none()));
+}
+
+#[test]
+fn only_the_exposure_page_of_the_tunnels_provider_lists_its_routes() {
+    let tunnel = |installed: bool| TunnelStatusResult {
+        installed,
+        provider: Some(TunnelSyncResultProvider::Cloudflare),
+        routes: Vec::new(),
+        state: TunnelSyncResultState::Running,
+    };
+    let (installed, absent) = (tunnel(true), tunnel(false));
+
+    assert!(exposure_of(Some("exposure.cloudflare"), Some(&installed)).is_some());
+    assert!(exposure_of(Some("exposure.caddy"), Some(&installed)).is_none());
+    assert!(exposure_of(Some("db.postgres"), Some(&installed)).is_none());
+    assert!(exposure_of(Some("exposure.cloudflare"), Some(&absent)).is_none());
+    assert!(exposure_of(None, Some(&installed)).is_none());
+}
+
+#[gpui::test]
+fn a_tunnel_that_cannot_be_read_shows_no_routes(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+
+    let store = cx.update(ServicesStore::get);
+
+    store.update(cx, |store, cx| store.show("exposure.cloudflare", cx));
+    testing::settle(&cx.executor());
+
+    store.read_with(cx, |store, _| {
+        assert!(store.tunnel_problem().is_some());
+        assert!(store.exposure().is_none());
+    });
+
+    store.update(cx, |store, cx| store.show("db.postgres", cx));
+    testing::settle(&cx.executor());
+
+    assert!(store.read_with(cx, |store, _| store.tunnel_problem().is_none()));
+}
+
+#[test]
+fn a_dump_feeds_the_database_its_name_carries_as_the_agent_reads_it() {
+    assert_eq!(
+        database_of_dump("dump_flyleaf_1764212400.sql.gz"),
+        "flyleaf"
+    );
+    assert_eq!(
+        database_of_dump("fulldump_shop_main_1764212400.archive"),
+        "shop_main"
+    );
+    assert_eq!(database_of_dump("billing.sql"), "billing");
+    assert_eq!(
+        database_of_dump("dump_without_stamp.sql"),
+        "dump_without_stamp"
+    );
+    assert!(engine_of("db.postgres").is_some());
+    assert!(engine_of("db.redis").is_none());
+    assert!(engine_of("ai.claude").is_none());
+}
+
+#[test]
+fn a_database_shell_runs_the_agents_one_line_quoted_and_refuses_a_second_line() {
+    let command = database_shell("db-postgres-1", "psql -U it's")
+        .unwrap_or_else(|| panic!("one line is a shell"));
+
+    assert_eq!(command.session, "db-postgres-1");
+    assert_eq!(
+        command.tmux,
+        "new-session -A -s db-postgres-1 'psql -U it'\\''s'"
+    );
+    assert!(database_shell("db-postgres-1", "psql\nrm -rf /").is_none());
+    assert!(database_shell("db-postgres-1", "").is_none());
+}
+
+#[gpui::test]
+fn a_reserved_shell_opens_a_server_tab_on_its_session(cx: &mut TestAppContext) {
+    // The fake tmux answers from its own threads, as ssh would.
+    cx.executor().allow_parking();
+
+    let window = shell_window(Locale::En, cx);
+
+    window.update(|_, cx| {
+        let command = database_shell("db-postgres-1", "psql")
+            .unwrap_or_else(|| panic!("one line is a shell"));
+
+        Terminals::get(cx).update(cx, |terminals, cx| {
+            terminals.open_reserved("PostgreSQL".to_owned(), command, cx);
+        });
+    });
+    testing::settle(&window.executor());
+
+    window.update(|_, cx| {
+        let terminals = Terminals::get(cx);
+        let held = terminals.read(cx);
+        let group = held.group(None, Row::Shell);
+
+        assert_eq!(group.len(), 1);
+        assert_eq!(group[0].title, "PostgreSQL");
+        assert_eq!(group[0].session.as_deref(), Some("db-postgres-1"));
+        assert_eq!(Navigation::get(cx).read(cx).view(), View::Terminals);
+    });
+}
+
+#[gpui::test]
+fn a_refused_export_is_said_and_a_refused_listing_offers_to_read_again(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+
+    let store = cx.update(ServicesStore::get);
+
+    store.update(cx, |store, cx| store.show("db.postgres", cx));
+    testing::settle(&cx.executor());
+    store.update(cx, |store, cx| {
+        store.dump(cx);
+        store.read_dumps(cx);
+    });
+    testing::settle(&cx.executor());
+
+    store.read_with(cx, |store, _| {
+        assert!(store.problem().is_some());
+        assert!(store.database.is_none());
+        assert!(matches!(store.dumps, Some(Load::Refused(_))));
+    });
+}

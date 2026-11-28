@@ -11,7 +11,7 @@ step() {
   bun scripts/release/index.ts "$@"
 }
 
-test -z "$(git status --porcelain --untracked-files=no -- . ':!apps/desktop/package.json' ':!apps/site/src/content/changelog')" || {
+test -z "$(git status --porcelain --untracked-files=no -- . ':!apps/desktop-rs/Cargo.toml' ':!apps/desktop-rs/Cargo.lock' ':!apps/site/src/content/changelog')" || {
   echo "the working tree has changes: commit or stash them before a release." >&2
   exit 1
 }

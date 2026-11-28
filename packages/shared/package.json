@@ -8,6 +8,7 @@
     "./agent-protocol": "./src/agent-protocol/index.ts",
     "./agent-protocol/access": "./src/agent-protocol/access.ts",
     "./agent-protocol/backup": "./src/agent-protocol/backup.ts",
+    "./agent-protocol/channels": "./src/agent-protocol/channels.ts",
     "./agent-protocol/envelope": "./src/agent-protocol/envelope.ts",
     "./agent-protocol/errors": "./src/agent-protocol/errors.ts",
     "./agent-protocol/files": "./src/agent-protocol/files.ts",
@@ -40,6 +41,7 @@
     "./platform-api/account": "./src/platform-api/account.ts",
     "./platform-api/agent": "./src/platform-api/agent.ts",
     "./releases": "./src/releases/index.ts",
+    "./releases/artefacts": "./src/releases/artefacts.ts",
     "./semver": "./src/semver/index.ts",
     "./ssh": "./src/ssh/index.ts",
     "./status": "./src/status/index.ts"

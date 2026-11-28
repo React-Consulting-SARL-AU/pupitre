@@ -1,0 +1,13 @@
+# Worker settings
+title = "shop worker"
+concurrency = 4
+debug = false
+
+[queue]
+url = "redis://127.0.0.1:6379/0"
+retry_after = 30.5
+names = ["invoices", "images"]
+
+[[schedule]]
+job = "report"
+at = 1979-05-27T06:00:00Z

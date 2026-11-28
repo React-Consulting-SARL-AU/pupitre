@@ -72,10 +72,13 @@ export function detectArch(hints: MachineHints): DetectedArch | null {
   return hints.renderer && APPLE_CHIP_RE.test(hints.renderer) ? "arm64" : null
 }
 
+// A universal build runs on either chip, so it suits a machine whatever its arch.
 export function isSuggested(offer: DownloadOffer, machine: Machine): boolean {
   return (
     offer.os === machine.os &&
-    (machine.arch === null || offer.arch === machine.arch)
+    (machine.arch === null ||
+      offer.arch === machine.arch ||
+      offer.arch === "universal")
   )
 }
 

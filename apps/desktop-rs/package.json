@@ -1,0 +1,16 @@
+{
+  "name": "@pupitre/desktop-rs",
+  "version": "0.0.0",
+  "private": true,
+  "license": "SEE LICENSE IN ../../LICENSE",
+  "scripts": {
+    "build": "cargo build --release --locked --bin pupitre",
+    "package:macos": "bash packaging/macos/package.sh",
+    "package:linux": "bash packaging/linux/package.sh",
+    "package:windows": "pwsh -NoProfile -File packaging/windows/package.ps1",
+    "lint": "cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings",
+    "lint:fix": "cargo fmt --all",
+    "check:types": "cargo check --locked --workspace --all-targets",
+    "test": "cargo test --locked --workspace --no-fail-fast"
+  }
+}

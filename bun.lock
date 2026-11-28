@@ -22,9 +22,13 @@
       "name": "@pupitre/agent",
       "version": "0.0.0",
     },
+    "apps/agent-rs": {
+      "name": "@pupitre/agent-rs",
+      "version": "0.0.0",
+    },
     "apps/desktop": {
       "name": "@pupitre/desktop",
-      "version": "2.3.0",
+      "version": "2.7.0",
       "dependencies": {
         "@xterm/headless": "^6.0.0",
         "electron-updater": "^6.8.9",
@@ -73,6 +77,10 @@
         "vite": "^7.3.5",
         "zustand": "^5.0.14",
       },
+    },
+    "apps/desktop-rs": {
+      "name": "@pupitre/desktop-rs",
+      "version": "0.0.0",
     },
     "apps/site": {
       "name": "@pupitre/site",
@@ -841,6 +849,8 @@
 
     "@pupitre/agent": ["@pupitre/agent@workspace:apps/agent"],
 
+    "@pupitre/agent-rs": ["@pupitre/agent-rs@workspace:apps/agent-rs"],
+
     "@pupitre/api": ["@pupitre/api@workspace:packages/api"],
 
     "@pupitre/auth": ["@pupitre/auth@workspace:packages/auth"],
@@ -850,6 +860,8 @@
     "@pupitre/design": ["@pupitre/design@workspace:packages/design"],
 
     "@pupitre/desktop": ["@pupitre/desktop@workspace:apps/desktop"],
+
+    "@pupitre/desktop-rs": ["@pupitre/desktop-rs@workspace:apps/desktop-rs"],
 
     "@pupitre/shared": ["@pupitre/shared@workspace:packages/shared"],
 

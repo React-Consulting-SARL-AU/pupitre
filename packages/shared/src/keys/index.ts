@@ -4,7 +4,7 @@ import { InstantSchema } from "../platform-api"
 export const KEY_APPROVAL_NAMESPACE = "pupitre-key-approval"
 
 // A new first line of the signed message is a new format.
-const KEY_APPROVAL_HEADER = "pupitre-key-approval-v1"
+export const KEY_APPROVAL_HEADER = "pupitre-key-approval-v1"
 
 // sha512 is what `ssh-keygen -Y sign` uses by default.
 export const KEY_APPROVAL_HASHES = ["sha512", "sha256"] as const

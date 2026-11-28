@@ -1,0 +1,65 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+license-file = "../../LICENSE"
+publish = false
+
+[workspace.dependencies]
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["arbitrary_precision", "raw_value"] }
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
+time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+
+gocompat = { path = "crates/gocompat" }
+i18n = { path = "crates/i18n", package = "pupitre-i18n" }
+contract = { path = "crates/contract", package = "pupitre-contract" }
+protocol = { path = "crates/protocol", package = "pupitre-protocol" }
+golden = { path = "crates/golden", package = "pupitre-golden" }
+license = { path = "crates/license", package = "pupitre-license" }
+platform = { path = "crates/platform", package = "pupitre-platform" }
+sys = { path = "crates/sys", package = "pupitre-sys" }
+keys = { path = "crates/keys", package = "pupitre-keys" }
+sudo = { path = "crates/sudo", package = "pupitre-sudo" }
+modules = { path = "crates/modules", package = "pupitre-modules" }
+modtest = { path = "crates/modtest", package = "pupitre-modtest" }
+probe = { path = "crates/probe", package = "pupitre-probe" }
+registry = { path = "crates/registry", package = "pupitre-registry" }
+tmux = { path = "crates/tmux", package = "pupitre-tmux" }
+runtime = { path = "crates/runtime", package = "pupitre-runtime" }
+state = { path = "crates/state", package = "pupitre-state" }
+devcli = { path = "crates/devcli", package = "pupitre-devcli" }
+migrate = { path = "crates/migrate", package = "pupitre-migrate" }
+daemon = { path = "crates/daemon", package = "pupitre-daemon" }
+selfupdate = { path = "crates/selfupdate", package = "pupitre-selfupdate" }
+release = { path = "crates/release", package = "pupitre-release" }
+login = { path = "crates/login", package = "pupitre-login" }
+editor = { path = "crates/editor", package = "pupitre-editor" }
+core-modules = { path = "crates/core-modules", package = "pupitre-core-modules" }
+db = { path = "crates/db", package = "pupitre-db" }
+ai = { path = "crates/ai", package = "pupitre-ai" }
+mcp = { path = "crates/mcp", package = "pupitre-mcp" }
+exposure = { path = "crates/exposure", package = "pupitre-exposure" }
+s3 = { path = "crates/s3", package = "pupitre-s3" }
+backup = { path = "crates/backup", package = "pupitre-backup" }
+gate = { path = "crates/gate", package = "pupitre-gate" }
+tool = { path = "crates/tool", package = "pupitre-tool" }
+pupitred = { path = "crates/pupitred", package = "pupitred" }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

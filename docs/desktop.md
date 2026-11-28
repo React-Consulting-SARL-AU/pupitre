@@ -2,6 +2,26 @@
 
 What the main process of `apps/desktop` does and why. The one-line rules are in [`apps/desktop/CLAUDE.md`](../apps/desktop/CLAUDE.md); this document holds the walkthroughs they summarize. The protocol is in [`contracts/agent-protocol.md`](./contracts/agent-protocol.md), the migrations in [`contracts/config-migrations.md`](./contracts/config-migrations.md), the design in [`product/DESIGN.md`](./product/DESIGN.md).
 
+## From 3.0.0, the Rust app
+
+`apps/desktop-rs` replaces the Electron app from 3.0.0 ([decision 0023](./decisions/0023-desktop-app-in-rust-on-gpui.md)); its rules are in [`apps/desktop-rs/CLAUDE.md`](../apps/desktop-rs/CLAUDE.md). It ports what the sections below describe — same channels, same terminals, same SSH configuration, same files — so they still say how it behaves; where the code lives changes:
+
+| Electron, `apps/desktop/src/main` | Rust, `apps/desktop-rs/crates` |
+| --- | --- |
+| `agent-client.ts`, `agent-bridge.ts` | `agent-client` (channels, refusals, gate), `contract` (types generated from the agent's `schema.json`, tables from `contract/app.json`) |
+| `platform*.ts`, `account*.ts`, `enrollment-run.ts`, `agent-update*.ts` | `platform` |
+| `store-migrations.ts` and the stores, `ssh-config*.ts`, the keychain | `data` |
+| `terminal-channels.ts` and xterm | `terminal`, on tmux control mode as before |
+| `updater.ts` | `updater`, on `release.json` |
+| `background*.ts`, `tray-icon.ts`, `menu.ts`, `mcp-*.ts` | `system`, `local-mcp`, `integration` |
+| the renderer | `app` (screens, stores) and `ui` (the styled primitives) |
+
+**Its own folder.** The Rust app keeps its files in `<app data>/dev.pupitre.app` — `~/Library/Application Support/dev.pupitre.app` on macOS, `%APPDATA%\dev.pupitre.app` on Windows, `$XDG_CONFIG_HOME/dev.pupitre.app` or `~/.config/dev.pupitre.app` on Linux — beside the Electron app's `Pupitre` folder, which it reads and never writes. The files are those listed below, in the same shapes and revisions, plus `memory.json` (what the window remembers, formerly the renderer's `localStorage`), `imported-from-electron.json` (the import ran, or was declined), `update-pending.json` and `updates/` (an update being tried, and the downloads it verified). Each secret is its own keychain item; no file of the folder holds a sealed value.
+
+**The import from Electron.** At first launch, with no `servers.json` of its own, the app lists what the Electron folder holds — production first, then the development folders — and offers to take it. Taking it needs the keychain's `Pupitre Safe Storage` password on macOS (the system asks once), the Secret Service on Linux, DPAPI on Windows: that is the key Electron's `safeStorage` sealed its secrets with. Each item is reported taken, skipped or failed; the marker is written whatever the outcome, and the settings offer the import again on demand. A KWallet-only Linux session reports the sealed items as failed: KWallet is not read.
+
+**Its update.** `crates/updater` reads `app/<channel>/release.json` ([the update](./monorepo.md#what-the-update-does-not-cover)); `crates/integration` decides at start whether the version being tried opened its window, and rolls it back otherwise. The channel, the bucket and the release key are fixed at build time (`PUPITRE_UPDATE_CHANNEL`, `PUPITRE_DOWNLOADS_URL`, `PUPITRE_RELEASE_PUBLIC_KEY`); a build without them, a development build and a `.deb` never update.
+
 ## The channels to the agent
 
 `src/main/agent-client.ts` holds, per server, SSH sessions that launch `pupitred serve`; requests are serialized, with an increasing `id`. Five channels — four on the session that sudo opens without a password, one privileged:

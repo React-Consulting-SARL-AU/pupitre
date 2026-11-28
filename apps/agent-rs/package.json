@@ -1,0 +1,25 @@
+{
+  "name": "@pupitre/agent-rs",
+  "version": "0.0.0",
+  "private": true,
+  "license": "SEE LICENSE IN ../../LICENSE",
+  "scripts": {
+    "build": "bun run build:linux-amd64 && bun run build:linux-arm64",
+    "build:linux-amd64": "PUPITRE_VERSION=$(git describe --tags --always) cargo build --release --locked -p pupitred --target x86_64-unknown-linux-musl && mkdir -p dist && cp ${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-musl/release/pupitred dist/pupitred-linux-amd64",
+    "build:linux-arm64": "PUPITRE_VERSION=$(git describe --tags --always) cargo build --release --locked -p pupitred --target aarch64-unknown-linux-musl && mkdir -p dist && cp ${CARGO_TARGET_DIR:-target}/aarch64-unknown-linux-musl/release/pupitred dist/pupitred-linux-arm64",
+    "build:dev": "bun run build:dev:linux-amd64 && bun run build:dev:linux-arm64",
+    "build:dev:linux-amd64": "PUPITRE_VERSION=$(git describe --tags --always)-dev cargo build --release --locked -p pupitred --features pupitred/dev --target x86_64-unknown-linux-musl && mkdir -p dist/dev && cp ${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-musl/release/pupitred dist/dev/pupitred-linux-amd64",
+    "build:dev:linux-arm64": "PUPITRE_VERSION=$(git describe --tags --always)-dev cargo build --release --locked -p pupitred --features pupitred/dev --target aarch64-unknown-linux-musl && mkdir -p dist/dev && cp ${CARGO_TARGET_DIR:-target}/aarch64-unknown-linux-musl/release/pupitred dist/dev/pupitred-linux-arm64",
+    "release": "bun run release:build && bun run release:sign",
+    "release:build": "bun run release:linux-amd64 && bun run release:linux-arm64",
+    "release:linux-amd64": "PUPITRE_VERSION=${PUPITRE_RELEASE_VERSION:?the release version is missing} PUPITRE_RELEASE_PUBLIC_KEY=$(bun run --silent release:public-key) cargo build --release --locked -p pupitred --target x86_64-unknown-linux-musl && mkdir -p dist/release && cp ${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-musl/release/pupitred dist/release/pupitred-linux-amd64",
+    "release:linux-arm64": "PUPITRE_VERSION=${PUPITRE_RELEASE_VERSION:?the release version is missing} PUPITRE_RELEASE_PUBLIC_KEY=$(bun run --silent release:public-key) cargo build --release --locked -p pupitred --target aarch64-unknown-linux-musl && mkdir -p dist/release && cp ${CARGO_TARGET_DIR:-target}/aarch64-unknown-linux-musl/release/pupitred dist/release/pupitred-linux-arm64",
+    "release:sign": "cargo run --quiet --locked -p pupitre-release --bin release -- sign --version=${PUPITRE_RELEASE_VERSION:?the release version is missing} --channel=${PUPITRE_RELEASE_CHANNEL:-beta} --out=dist/release/publications.json --release=dist/release/release.json dist/release/pupitred-linux-amd64 dist/release/pupitred-linux-arm64",
+    "release:public-key": "cargo run --quiet --locked -p pupitre-release --bin release -- public-key",
+    "release:keygen": "cargo run --quiet --locked -p pupitre-release --bin release -- keygen",
+    "lint": "cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo clippy --locked --workspace --all-targets --features pupitred/dev -- -D warnings",
+    "lint:fix": "cargo fmt --all",
+    "check:types": "cargo check --locked --workspace --all-targets",
+    "test": "cargo test --locked --workspace && cargo test --locked --workspace --features pupitred/dev"
+  }
+}

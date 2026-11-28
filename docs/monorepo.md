@@ -13,8 +13,9 @@ Same tooling as React-Box, same versions when they are compatible: what was veri
 | Husky + commitlint | hooks | pre-commit: `ultracite fix` per workspace on the staged files, and only a fully staged file is re-staged after the pass — a partially staged file is formatted on disk without its left-aside pieces entering the commit; pre-push: lint, `check:types`, affected `test`, which `SKIP_PREPUSH=1` skips when you know what you are doing; conventional commits |
 | Prisma 7 | schema and migrations | generated client committed, fingerprint `packages/db/src/generated/.prisma-inputs.sha256` verified at lint by `scripts/check-prisma-client-freshness.ts`; `db:migrate production`, `db:reset production` and `db:seed production` require `PUPITRE_ALLOW_MIGRATE_ON=production` on the command line |
 | Wrangler 4 | Workers, R2, secrets | `secrets.required` declared in `wrangler.jsonc`, verified before deployment |
-| Go 1.26+ (`apps/agent/go.mod`) | the agent | `gofmt`, `go vet`, `staticcheck` and `govulncheck` at lint — `go vet` and `staticcheck` a second time with `-tags dev`, so the development build's code compiles too —, `go test` in both variants at tests, `go test -race` by hand; the release compiles with the same `go build -trimpath`, with no obfuscation — the code is public. Both tools are pinned in `apps/agent/package.json`: `bun --cwd=apps/agent run tools:install` installs `staticcheck` and `govulncheck` in Go's bin, to be put in the `PATH`. Go itself is installed by Homebrew on the owner's machine |
-| electron-vite, electron-builder | the desktop app | main-process bytecode, fuses, signing and notarization; one runner per system |
+| Go 1.26+ (`apps/agent/go.mod`) | the Go agent, 2.x | no longer released since 3.0.0, kept until `apps/agent` leaves the repository. `gofmt`, `go vet`, `staticcheck` and `govulncheck` at lint — `go vet` and `staticcheck` a second time with `-tags dev`, so the development build's code compiles too —, `go test` in both variants at tests, `go test -race` by hand; the release compiles with the same `go build -trimpath`, with no obfuscation — the code is public. Both tools are pinned in `apps/agent/package.json`: `bun --cwd=apps/agent run tools:install` installs `staticcheck` and `govulncheck` in Go's bin, to be put in the `PATH`. Go itself is installed by Homebrew on the owner's machine |
+| electron-vite, electron-builder | the Electron app, 2.x | main-process bytecode, fuses, signing and notarization; no longer released since 3.0.0, kept until `apps/desktop` leaves the repository |
+| Rust 1.99 (`rust-toolchain.toml` of each workspace) | the app and the agent since 3.0.0 | `apps/desktop-rs` and `apps/agent-rs`, two Cargo workspaces with their own lockfile and toolchain; `lint` is `cargo fmt --check` then `cargo clippy -D warnings`, `test` is `cargo test --workspace`, both run by turbo like the others. The agent links its two musl targets with the `rust-lld` the toolchain ships (`apps/agent-rs/.cargo/config.toml`), so the same command builds them on a Mac and on either Linux runner |
 
 ## Local development
 
@@ -91,11 +92,15 @@ bun run test
 bun run build
 ```
 
-`ci.yml` runs in two ways: on a **pull request** to `staging` or `main`, and **called by `release.yml`** (`workflow_call`) on the tagged commit, before any build. A push to `staging` triggers nothing — the pre-push hook has already passed lint, typecheck and affected tests, and the release verifies the commit going to `main` anyway. The workflows run on **GitHub's standard hosted runners** (`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15`, `windows-2025`), free and unlimited since the repository is public; a larger runner would be billed, so none is used. `ci.yml` fits in a single job on Ubuntu, and only a release — a `v*` tag — occupies a macOS or Windows runner.
+`ci.yml` runs in two ways: on a **pull request** to `staging` or `main`, and **called by `release.yml`** (`workflow_call`) on the tagged commit, before any build. A push to `staging` triggers nothing — the pre-push hook has already passed lint, typecheck and affected tests, and the release verifies the commit going to `main` anyway. The workflows run on **GitHub's standard hosted runners** (`ubuntu-24.04`, `ubuntu-24.04-arm`, `ubuntu-22.04` for the app's glibc, `macos-15`, `windows-2025`), free and unlimited since the repository is public; a larger runner would be billed, so none is used. Since 3.0.0 the Rust workspaces have their own jobs, on the systems they ship on; each one installs its workspace's pinned toolchain and keeps its Cargo registry and `target/` in the Actions cache, keyed by its `Cargo.lock` (`.github/actions/rust`).
 
 | Job | When | What it does |
 | --- | --- | --- |
-| `quality` | PR to `staging` or `main`; the `ci` job of `release.yml` on the tag | gitleaks on the new commits (the PR's, or `origin/main..HEAD` for a release) with `.gitleaks.toml`, migrations applied to an empty database, lint (including `gofmt`, `go vet`, `staticcheck`, `govulncheck`), typecheck, tests of all workspaces (including `go test`), build excluding desktop |
+| `quality` | PR to `staging` or `main`; the `ci` job of `release.yml` on the tag | gitleaks on the new commits (the PR's, or `origin/main..HEAD` for a release) with `.gitleaks.toml`, migrations applied to an empty database, lint (including `gofmt`, `go vet`, `staticcheck`, `govulncheck`), typecheck, tests of all workspaces (including `go test`), build excluding the Electron app; the two Rust workspaces are filtered out of turbo |
+| `agent-rs` | same | `apps/agent-rs` on Ubuntu amd64: fmt and clippy, with and without `pupitred/dev`, the whole test suite twice, then the two static binaries, the amd64 one run for `version` and `hello` |
+| `agent-rs-macos` | same | the same lint and tests on macOS, where the agent is written |
+| `app-rs-macos` | same | `apps/desktop-rs`: fmt, clippy and tests on macOS |
+| `app-rs` | same | `apps/desktop-rs` built and tested on Ubuntu 22.04 and Windows Server 2025, the only place its Linux and Windows code compiles before a release |
 
 **What is really enforced, and by whom.** `main` has **no protection on GitHub's side**: as long as the repository is private, the organization on the free plan sees branch protection and rulesets alike answer 403. The code now being public under Apache 2.0 + Commons Clause, these protections become available the day the repository goes public, and are then set on `main`. No check is "required" in GitHub's sense, and nothing prevents a human with write rights from merging a red pull request. What holds:
 
@@ -106,7 +111,7 @@ bun run build
 
 What the CI does not do, and is done elsewhere: the Playwright suites of the console and the app (`bun --cwd=apps/web run test:e2e`, `bun --cwd=apps/desktop run test:e2e`) are run on the owner's machine before a pull request; `go test -race` is launched by hand from `apps/agent` when a Go dependency moves; no coverage is measured.
 
-Neither macOS nor Windows has a CI job: the app is built there at release time, `release.yml`, and that is where it is seen. Windows is not proven anyway: the app's SSH model — a multiplexed master session per server, keys and sockets in 0600 — has no equivalent on OpenSSH for Windows; it becomes a task the day Windows is one.
+The app's packaging — signing, notarization, the AppImage, the Inno Setup installer — runs only at release time, in `release.yml`. Windows is not proven anyway: the app's SSH model — a multiplexed master session per server, keys and sockets in 0600 — has no equivalent on OpenSSH for Windows; it becomes a task the day Windows is one.
 
 The workflows' actions are pinned by SHA, the version in a comment beside it; they move forward by hand, when decided. There is no Dependabot: its pull requests were followed by no one.
 
@@ -226,26 +231,34 @@ Webhook `https://app.pupitre.studio/api/v1/webhooks/stripe`, one endpoint and on
 
 | What is created | Where | Exact name |
 | --- | --- | --- |
-| App identifier | `apps/desktop/electron-builder.yml` | `dev.pupitre.app` |
+Since 3.0.0 the app is `apps/desktop-rs` ([decision 0023](./decisions/0023-desktop-app-in-rust-on-gpui.md)) and the agent `apps/agent-rs` ([decision 0024](./decisions/0024-agent-in-rust.md)). The Electron 2.x apps already installed keep reading their own feeds, which no 3.x release touches: they stay on the last 2.x until their user installs 3.x.
+
+| What is created | Where | Exact name |
+| --- | --- | --- |
+| App identifier | `apps/desktop-rs/packaging/macos/Info.plist` (`PUPITRE_BUNDLE_ID`) | `dev.pupitre.app`, the Electron app's |
+| App version | `apps/desktop-rs/Cargo.toml`, `[workspace.package]` | written by `next`, read by every crate as `CARGO_PKG_VERSION` |
 | Trigger | `scripts/release.sh`, on the owner's Mac | the next version and its notes, then a `v*` tag set on `staging`, which `.github/workflows/release.yml` builds, publishes and merges into `main` |
 | Public bucket | Cloudflare R2 | `ppt-downloads`, public domain `dl.pupitre.studio` |
 | Private bucket | Cloudflare R2 | `ppt-agent`, the agent's binaries, never public |
-| macOS artifacts | `dl.pupitre.studio/app/<version>/` | `Pupitre-<version>-arm64.dmg`, `Pupitre-<version>-x64.dmg`; alongside, `Pupitre-<version>-<arch>.zip`, what `electron-updater` downloads — never an `AppRelease` row |
-| Windows artifacts | `dl.pupitre.studio/app/<version>/` | `Pupitre-Setup-<version>-x64.exe` |
-| Linux artifacts | `dl.pupitre.studio/app/<version>/` | `Pupitre-<version>-x86_64.AppImage`, `pupitre_<version>_amd64.deb` |
-| Update feeds | `dl.pupitre.studio/app/<channel>/` | `latest.yml`, `latest-mac.yml`, `latest-linux.yml` |
+| Agent binaries | `ppt-agent/agent/<version>/` | `pupitred-linux-amd64`, `pupitred-linux-arm64`, `release.json`, `publications.json` — the names Go used |
+| macOS artifacts | `dl.pupitre.studio/app/<version>/` | `Pupitre-<version>-universal.dmg`, Apple Silicon and Intel in one bundle; alongside, `Pupitre-<version>-universal.app.tar.gz`, what the installed app updates from — never an `AppRelease` row |
+| Windows artifacts | `dl.pupitre.studio/app/<version>/` | `Pupitre-<version>-x64.exe`, the Inno Setup installer, for a person and for the update alike |
+| Linux artifacts | `dl.pupitre.studio/app/<version>/` | `Pupitre-<version>-x64.AppImage`, which also serves the update, and `Pupitre-<version>-amd64.deb` |
+| Update feed | `dl.pupitre.studio/app/<channel>/` and `app/<version>/` | `release.json` |
+| Electron feeds, 2.x | `dl.pupitre.studio/app/<channel>/` | `latest.yml`, `latest-mac.yml`, `latest-linux.yml`, frozen at the last 2.x |
 | macOS certificate | Apple Developer | `Developer ID Application: <Moroccan company> (<Team ID>)` |
 | Notarization key | App Store Connect | API key, *Developer* role, file `AuthKey_<KeyID>.p8` |
-| Workflow runners | GitHub Actions | standard hosted runners, free for a public repository: Ubuntu 24.04 x64 and arm64, macOS 15 on Apple Silicon, Windows Server 2025 |
+| Workflow runners | GitHub Actions | standard hosted runners, free for a public repository: Ubuntu 24.04 x64 and arm64, Ubuntu 22.04 x64 for the app's Linux build, macOS 15 on Apple Silicon, Windows Server 2025 |
+| AppImage tool | repository variable `APPIMAGETOOL_SHA256` | the SHA-256 of AppImageKit 13's `obsolete-appimagetool-x86_64.AppImage`, which the Linux job checks before running it |
 | Windows signing | Azure Trusted Signing | account `ppt-signing`, certificate profile `ppt-app` — see [`tasks/windows-signing.md`](./tasks/windows-signing.md) |
 
-Each artifact goes up with a `.sig` file beside it: the Ed25519 signature of the release key, the same as the agent's, over `pupitre-app\n<version>\n<system>\n<architecture>\n<sha256>\n`. It is also recorded in the `AppRelease` table, with the file's sum and size. On macOS and Windows, it is the system's signature that protects the installation; on Linux, this one is the only one, and it is verified by hand.
+Each artifact goes up with a `.sig` file beside it: the Ed25519 signature of the release key, the same as the agent's, over `pupitre-app\n<version>\n<system>\n<architecture>\n<sha256>\n`. Installers are also recorded in the `AppRelease` table, with the file's sum and size. On macOS and Windows, it is the system's signature that protects the installation; on Linux, this one is the only one, and it is verified by hand.
 
-The three `latest*.yml` are what `electron-updater` reads. `electron-builder` writes them, the `app publish` step of `scripts/release` rewrites the links they contain as absolute URLs — artifacts live in their version's folder, feeds in their channel's — then deposits them under `app/stable/`. `promote` copies them under the channel it is named.
+`release.json` is what the installed app reads, typed by `AppUpdateManifestSchema` in `packages/shared/src/releases` and exported to `apps/desktop-rs/contract/app.json`: the version, its notes, and one build per system and chip — the update archive's absolute address, its size, its sha256 and its signature. `app publish` writes it under `app/<version>/`, then under `app/<channel>/`; `promote` copies the version's one under the channel it is named. A Mac of either chip takes the universal build.
 
 ### The public bucket
 
-An R2 bucket `ppt-downloads`, **public access enabled** through the custom domain `dl.pupitre.studio`, TLS 1.2 minimum. It contains only app artifacts, their `.sig`, their `.blockmap` and the update feeds. The agent's binary never enters it: it stays in the private bucket, served by a five-minute signed URL to a server that presents its token (see [`security.md`](./security.md)).
+An R2 bucket `ppt-downloads`, **public access enabled** through the custom domain `dl.pupitre.studio`, TLS 1.2 minimum. It contains only app artifacts, their `.sig`, the 2.x `.blockmap` files and the update feeds. The agent's binary never enters it: it stays in the private bucket, served by a five-minute signed URL to a server that presents its token (see [`security.md`](./security.md)).
 
 ### The release secrets
 
@@ -253,7 +266,7 @@ They live in **a 1Password note**, `pupitre-GitHub` in the shared vault, one fie
 
 | Field | What it is | How to obtain it |
 | --- | --- | --- |
-| `PUPITRE_RELEASE_PRIVATE_KEY` | the private half of the Ed25519 key that signs the agent and the app's artifacts | `cd apps/agent && go run ./tools/release keygen`, once, outside any agent session |
+| `PUPITRE_RELEASE_PRIVATE_KEY` | the private half of the Ed25519 key that signs the agent and the app's artifacts; its public half is `AGENT_RELEASE_PUBLIC_KEY` in `packages/shared/src/releases`, and `agent build` refuses a private key that does not match it | made once, outside any agent session — `bun --cwd=apps/agent-rs run release:keygen` since 3.0.0 |
 | `PUPITRE_PUBLISH_TOKEN` | the publication token, prefixed `pupitre_pub_`: it opens only the four version routes, does not expire and belongs to no one | drawn once, set on the console's Worker and here — see [`deploy.md`](./deploy.md) |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | the chain's R2 access, over S3, limited to the two buckets — a Cloudflare API token would open all the account's | Cloudflare → *R2* → *Manage API tokens*, *Object Read & Write* on `ppt-agent` and `ppt-downloads` |
 | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | the Developer ID certificate as `.p12`, base 64, and its password; the runner imports it into a throwaway keychain for the duration of the build | Keychain Access → export the certificate and its private key as `.p12`, then `base64 -i certificate.p12 \| pbcopy` |
@@ -261,9 +274,9 @@ They live in **a 1Password note**, `pupitre-GitHub` in the shared vault, one fie
 | `APPLE_API_KEY_ID` | the key's identifier | the *Key ID* column in App Store Connect |
 | `APPLE_API_ISSUER` | the issuer's identifier | at the top of App Store Connect's *Keys* page |
 
-The values that are not secrets — the two platforms, the buckets' address and name, the R2 account identifier — are written in clear in the same template. A `stable` release refuses to build Windows as long as the four `AZURE_SIGNING_*` variables — the endpoint, the account, the profile and the publisher — and the three `AZURE_*` secrets of Azure Trusted Signing are not set — [`tasks/windows-signing.md`](./tasks/windows-signing.md).
+The values that are not secrets — the two platforms, the buckets' address and name, the R2 account identifier — are written in clear in the same template. A `stable` release refuses to build Windows as long as the three `AZURE_SIGNING_*` variables — the endpoint, the account, the profile — and the three `AZURE_*` secrets of Azure Trusted Signing are not set, unless `PUPITRE_ALLOW_UNSIGNED_WINDOWS` says otherwise — [`tasks/windows-signing.md`](./tasks/windows-signing.md). The Rust app checks no Authenticode publisher, so `AZURE_SIGNING_PUBLISHER` is no longer read.
 
-No token enters the app's binary: the artifacts are public, and the app has nothing to present in order to update.
+No token enters the app's binary: the artifacts are public, and the app has nothing to present in order to update. What the build does put in it: `PUPITRE_DOWNLOADS_URL`, `PUPITRE_UPDATE_CHANNEL` and `PUPITRE_RELEASE_PUBLIC_KEY`, read by `crates/updater` at compile time.
 
 ### The order of creation
 
@@ -275,25 +288,30 @@ Each step is a command of **`scripts/release`** — `bun scripts/release/index.t
 
 | Step | What it does |
 | --- | --- |
-| `next` | the next version from the last tag (`--patch` by default, `--minor`, `--major`, or `--version=`), written to `apps/desktop/package.json` |
+| `next` | the next version from the last tag (`--patch` by default, `--minor`, `--major`, or `--version=`), written to `apps/desktop-rs/Cargo.toml`, then `cargo update --workspace --offline` so the lockfile names it too |
 | `resolve` | the version from this manifest, the channel — `stable` unless asked otherwise — and the refusal to start from anywhere but `staging` |
 | `notes` | the changelog entry in both languages, drafted by `claude -p` from the commits since the last tag; **the script stops there so that it is read**, and resumes when rerun |
 | `check` | the changelog in each language and the version the app declares |
 | `ship` | commit `chore(release): vX.Y.Z` of the version and the notes, tag, push of `staging` and the tag; it is this push that launches `release.yml` |
-| `agent build` | `pupitred` for `linux/amd64` and `linux/arm64`, compiled with no obfuscation, signed, tested — public key embedded, `version` and `hello` on the machine of each architecture — amd64 on the building runner, arm64 on the `agent-arm64` job, never under emulation — or **taken from the bucket** if it is already there: the platform holds the fingerprints of the first declaration |
+| `agent build` | `pupitred` for `linux/amd64` and `linux/arm64` from `apps/agent-rs` (`bun run release`: `cargo build --release --locked` for both musl targets with `PUPITRE_VERSION` and `PUPITRE_RELEASE_PUBLIC_KEY`, then `release sign`), refused first if the private key's public half is not the one the apps trust; then tested — public key embedded, `version` and `hello` on the machine of each architecture — amd64 on the building runner, arm64 on the `agent-arm64` job, which runs the binaries it is handed with no toolchain and no private key, never under emulation — or **taken from the bucket** if it is already there: the platform holds the fingerprints of the first declaration |
 | `agent publish` | `agent/<version>/` of the **private** bucket — binaries, `release.json`, `publications.json` — then `POST /api/v1/admin/releases` to production |
-| `desktop` | the app for the runner's system — macOS signed and notarized in arm64 and x64, Windows signed by Azure Trusted Signing, Linux; in `stable`, a missing signing value stops the build; the agent taken from the bucket, the main process compiled to V8 bytecode, the fuses flipped; installers, blockmaps, macOS update `.zip` archives and feeds handed to `app publish` as the run artifact `app-<version>-<system>`, kept a day — never through a bucket |
-| `app publish` | signs with the release key each installer and each macOS update `.zip`, deposits files and `.sig` on the **public** bucket, rewrites the update feeds, declares each file through `POST /api/v1/admin/app-releases`, and keeps these rows in `app/<version>/publications.json` of the private bucket |
-| `verify` | from the outside, what a customer meets: the platform describes the version, the public bucket serves each file whole, the channel's feeds name it and each file they name has its `.sig` — the report becomes the run's summary |
+| `desktop` | the app for the runner's system, by `apps/desktop-rs/packaging/` — macOS universal, signed and notarized, Windows signed by Azure Trusted Signing, Linux on Ubuntu 22.04; in `stable`, a missing signing value stops the build; built with the channel, the bucket's address and the release public key; installers and update archives handed to `app publish` as the run artifact `app-<version>-<system>`, kept a day — never through a bucket |
+| `app publish` | signs with the release key each installer and each update archive, deposits files and `.sig` on the **public** bucket, declares each installer through `POST /api/v1/admin/app-releases`, writes `release.json` under the version then under the channel, and keeps the declared rows in `app/<version>/publications.json` of the private bucket |
+| `verify` | from the outside, what a customer meets: the platform describes the version, the public bucket serves each file whole, the channel's `release.json` names the version, offers an update to each system, holds a signature the release key vouches for on each build, and each file it names is served whole with its `.sig` — the report becomes the run's summary |
 | `github-release` | the GitHub release of the tag, after `verify`: the changelog entry's title and English body, then a table linking each installer on `dl.pupitre.studio`; no file is attached, the agent neither — the app installs it. `stable` is marked latest, any other channel a pre-release; run again, it edits the release |
 | `merge` | everything the version names is downloadable: the `staging` → `main` pull request is opened — the body is the English changelog entry — and merged by a merge commit; a pull request left open is taken over, a `main` that already holds the tag has nothing to do. The `main` push rebuilds the site and the console |
-| `promote` | the rollback: `gh workflow run promote.yml -f version=X.Y.Z` puts a published version back in the channel, agent side and app side, and points the channel's feeds at its files |
+| `promote` | the rollback: `gh workflow run promote.yml -f version=X.Y.Z` puts a published version back in the channel, agent side and app side, and points the channel's feeds at its files — `release.json` for a 3.x version, the three `latest*.yml` for a 2.x one; `-f only=agent` or `-f only=app` rolls back one half |
 
 A version therefore goes out **`stable`, in one go**, declared to production; nothing is rebuilt or re-signed — a second build would give other binaries, other signatures and other checksums for the same version number. Going back is promoting the previous version.
 
-A build with no signing identity does not stop: electron-builder says so and produces an unsigned artifact — which is what makes `bun --cwd=apps/desktop run build:mac` usable on the owner's machine, and what a `beta` build does. A `stable` build stops: `desktop` refuses to start without the five Apple values or the seven Azure values, and passes `forceCodeSigning` to electron-builder, which fails rather than skip a signature. On a runner, `desktop` imports the note's certificate into a throwaway keychain; on a Mac that has the certificate in its keychain, it uses it. Apple keeps a notarization for several minutes without a word: `DEBUG=electron-notarize*` says where it stands.
+A build with no signing identity does not stop: the packaging scripts leave the app unsigned when they receive no certificate — which is what makes `bun --cwd=apps/desktop-rs run package:macos` usable on the owner's machine, and what a `beta` build does. A `stable` build stops: `desktop` refuses to start without the five Apple values or the six Azure values. On a runner, `package.sh` imports the note's certificate into a throwaway keychain, signs with the hardened runtime, notarizes the bundle then the `.dmg` with `notarytool --wait`, and staples both.
 
-A rollback is done by promoting the previous version: `electron-updater` does not go down a version, but the channel's feed points at the old one again, and an already-updated app waits for the next. Only a version still in both buckets can be promoted: older versions are deleted by hand to free space, which also breaks the download links of their GitHub releases.
+A rollback is done by promoting the previous version: neither app goes down a version, but the channel's feed points at the old one again, and an already-updated app waits for the next. Since 3.0.0 the two halves roll back apart:
+
+- **The agent alone back to Go 2.7** (`-f version=2.7.0 -f only=agent`): the platform serves Go 2.7 to new installs and to agents still on 2.x, and steps 3.x down to `beta`. A server already on the Rust agent keeps it until a newer version or an explicit downgrade, `agent.upgrade` with `allow_downgrade`. The Rust app drives a Go 2.7 agent as it drives its own: same protocol, same generation of the compatibility sheet.
+- **The app alone back to 2.7** (`-f version=2.7.0 -f only=app`): the download page offers the Electron installers again. A Rust app already installed stays on 3.x — `app/stable/release.json` is left as it was, since 2.7.0 has none; an Electron app installed again follows its own feeds.
+
+Only a version still in both buckets can be promoted: older versions are deleted by hand to free space, which also breaks the download links of their GitHub releases.
 
 ### The changelog
 
@@ -308,27 +326,31 @@ A rollback is done by promoting the previous version: `electron-updater` does no
 
 ### What is built where
 
-Each system signs its own build: notarization needs macOS and Trusted Signing needs Windows, which is the reason for the matrix `macos-15`, `windows-2025`, `ubuntu-24.04` in `release.yml` — and the reason the release is not done from a Mac. The app carries no native module since its terminals speak to tmux in control mode over `ssh` ([the terminals](./desktop.md#the-terminals)).
+Each system signs its own build: notarization needs macOS and Trusted Signing needs Windows, which is the reason for the matrix `macos-15`, `windows-2025`, `ubuntu-22.04` in `release.yml` — and the reason the release is not done from a Mac. Linux builds on 22.04 because the binary links the glibc of the machine it is built on, and the download page promises Ubuntu 22.04.
 
 | System | What comes out | What signs it |
 | --- | --- | --- |
-| macOS | `.dmg` arm64 and x64, and each architecture's `.zip` for the update | Developer ID certificate, then notarization, then the release key |
-| Windows | NSIS installer for the runner's architecture | Azure Trusted Signing — mandatory in `stable`, the publisher written into `app-update.yml` so that the installed app refuses an installer signed by someone else — then the release key |
-| Linux | AppImage and `.deb` for the runner's architecture | the release key alone: Linux has no authority to answer to |
+| macOS | one universal `.dmg` and its `.app.tar.gz` for the update, `lipo` of the `aarch64` and `x86_64` builds | Developer ID certificate, hardened runtime, notarization of the bundle and the `.dmg`, then the release key |
+| Windows | the Inno Setup installer, x64, `/VERYSILENT` for the update | Azure Trusted Signing — mandatory in `stable` once configured — then the release key |
+| Linux | AppImage and `.deb`, x64 | the release key alone: Linux has no authority to answer to |
 
-The `.deb` is called `pupitre` and not `@pupitre/desktop`: the workspace name carries a slash, which dpkg refuses. The Linux executable is called `pupitre` for the same reason, and `pupitre.desktop` aligns with it so that the desktop environment links the window to its launcher.
+The `.deb` is called `pupitre` like the 2.x one, so apt replaces it; the Linux executable is called `pupitre`, and `pupitre.desktop` aligns with it so that the desktop environment links the window to its launcher.
 
 ### The compatibility sheet
 
-`packages/shared/src/compat` carries the only table that says which app drives which agent: one row per generation, with its protocol, the first app version and the first agent version of that generation. It goes into `apps/agent/internal/contract/schema.json` through `bun run contracts:export`, so the agent carries it compiled into itself.
+`packages/shared/src/compat` carries the only table that says which app drives which agent: one row per generation, with its protocol, the first app version and the first agent version of that generation. It goes into `apps/agent/internal/contract/schema.json` through `bun run contracts:export`, so the agent carries it compiled into itself — the Rust agent and the Rust app include that same file.
+
+3.0 opens no row: the protocol stays 3, and the Rust app and agent are versions of the 2.0 generation. A 2.x Electron app drives a 3.x agent and a 3.x app drives a 2.x agent, as the tests of `packages/shared/src/compat` hold.
 
 Between two rows, all app versions drive all agent versions. A row is added the day one can no longer drive the other: the protocol removes or renames a field, in the same pass as the `PROTOCOL_VERSION` change, or a gesture changes path without the protocol changing. This is the case of 1.0: `{ protocol: 2, app: "1.0.0", agent: "1.0.0" }`, because a 1.0 agent reserves privileged commands for `pupitred serve --privileged` (decision 0015), which a 0.x app never opens. An agent's `hello` then refuses the app under its floor, even on the same protocol, with the version to reach; the app reads the same sheet and sends an agent under its own to reinstallation, which pushes the binary (`binary install`, or `sh -c` under the earlier `NOPASSWD:ALL` rule) then launches `agent.migrate`. `agent.upgrade` does not fit there: the earlier agent verifies its successor through a `hello` that carries its own version, which the successor refuses, and it rolls back. The 1.0 agent announces itself to its successor under the version it installs, so that a floor raised later no longer undoes an update.
 
 ### What the update does not cover
 
-The `.deb` is installed by apt and updated by apt: the app does not touch it, and says so. The AppImage, the macOS app and the Windows installer replace themselves — on macOS, `electron-updater` never installs a `.dmg`: it downloads the `.zip` that `latest-mac.yml` names alongside, and a feed with no `.zip` leaves the app on "ZIP file not provided", which was the case until 0.2.0. A development build looks for no update; a packaged build follows the channel `MAIN_VITE_UPDATE_CHANNEL` gave it, `stable` by default, on the bucket `PUPITRE_DOWNLOADS_URL` gave it — the same variable the publication reads, `https://dl.pupitre.studio` when the build receives none.
+The `.deb` is installed by apt and updated by apt: the app does not touch it, and says so. The AppImage, the macOS app and the Windows installer replace themselves. A development build looks for no update; a packaged build follows the channel `PUPITRE_UPDATE_CHANNEL` gave it, `stable` by default, on the bucket `PUPITRE_DOWNLOADS_URL` gave it, and trusts the key `PUPITRE_RELEASE_PUBLIC_KEY` gave it; a build missing the address or the key does not update at all.
 
-Nothing installs without the release key, on all three systems (`src/main/updater.ts`): `electron-updater` downloads, but `autoInstallOnAppQuit` stays lowered; the download is `verifying` until the `.sig` published beside it holds for its bytes, then `ready`. The installation — requested, or at close on Linux and Windows — rereads the file and refuses any other than the one verified, with the same bytes; on macOS, the verified archive is handed at once to Squirrel.Mac, which installs it at close. On top of that, Squirrel.Mac verifies the Developer ID of what it installs and `electron-updater` the Authenticode publisher of the Windows installer.
+Nothing installs without the release key (`apps/desktop-rs/crates/updater`): the app reads `app/<channel>/release.json` at start then every four hours, takes the build of its system and chip — or the universal one —, downloads it, and refuses it unless its size, its sha256 and its signature hold. On macOS the verified archive replaces the bundle; on Linux the AppImage is renamed over the running one; on Windows the installer runs silently once the app has quit. On macOS and Linux, a version that does not open its window is rolled back at the next launch.
+
+**No update from 2.x.** An Electron app never installs 3.x: its feeds keep naming the last 2.x, and nothing points them at a Rust build. The user downloads 3.x; at first launch it offers to import the Electron app's data ([decision 0023](./decisions/0023-desktop-app-in-rust-on-gpui.md)).
 
 ## The database
 

@@ -248,7 +248,7 @@ export const CONTRACT_CONSTANTS: Readonly<Record<string, JsonObject>> = {
   },
 }
 
-function stripDocumentKeys(schema: JsonObject): JsonObject {
+export function stripDocumentKeys(schema: JsonObject): JsonObject {
   const { $schema: _schema, $id: _id, ...rest } = schema
 
   return rest

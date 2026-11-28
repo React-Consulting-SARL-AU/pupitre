@@ -1,0 +1,26 @@
+[package]
+name = "pupitre-modtest"
+description = "The modules' test harness: the fake machine, step contexts, demo modules and transcript replay against the contract"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "modtest"
+
+[dependencies]
+contract.workspace = true
+gocompat.workspace = true
+golden.workspace = true
+i18n.workspace = true
+license.workspace = true
+modules.workspace = true
+protocol.workspace = true
+sys = { workspace = true, features = ["fake"] }
+tempfile = "3"
+time.workspace = true
+
+[lints]
+workspace = true

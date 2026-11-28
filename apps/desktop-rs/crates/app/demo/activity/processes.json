@@ -1,0 +1,13 @@
+{
+  "demo-atelier": [
+    { "command": "node dist/server.js", "cpu": 63.4, "pid": 41022, "project": "flyleaf-api", "ram_mb": 2310 },
+    { "command": "postgres: checkpointer", "cpu": 18.2, "pid": 1187, "project": "", "ram_mb": 640 },
+    { "command": "vite --host 127.0.0.1", "cpu": 9.6, "pid": 43801, "project": "intranet", "ram_mb": 380 },
+    { "command": "claude", "cpu": 4.1, "pid": 48211, "project": "flyleaf-api", "ram_mb": 1380 },
+    { "command": "tsc --watch", "cpu": 2.8, "pid": 61234, "project": "billing-worker", "ram_mb": 290 }
+  ],
+  "demo-labo": [
+    { "command": "bun run dev", "cpu": 3.2, "pid": 2210, "project": "notes", "ram_mb": 210 }
+  ],
+  "stubborn": [61234]
+}

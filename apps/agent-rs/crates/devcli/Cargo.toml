@@ -1,0 +1,32 @@
+[package]
+name = "pupitre-devcli"
+description = "pupitred dev: the terminal's verbs over the protocol handlers, through sudo when the machine's state is sealed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "devcli"
+
+[dependencies]
+contract.workspace = true
+gocompat.workspace = true
+i18n.workspace = true
+libc.workspace = true
+protocol.workspace = true
+registry.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sys.workspace = true
+tmux.workspace = true
+
+[dev-dependencies]
+license.workspace = true
+platform.workspace = true
+sys = { workspace = true, features = ["fake"] }
+time.workspace = true
+
+[lints]
+workspace = true

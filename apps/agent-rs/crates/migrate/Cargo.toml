@@ -1,0 +1,33 @@
+[package]
+name = "pupitre-migrate"
+description = "The configuration migrations registry: revision, backups, replay, restoration"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "migrate"
+
+[dependencies]
+contract.workspace = true
+gocompat.workspace = true
+i18n.workspace = true
+keys.workspace = true
+license.workspace = true
+modules.workspace = true
+protocol.workspace = true
+registry.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sys.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+libc.workspace = true
+sys = { workspace = true, features = ["fake"] }
+tempfile = "3"
+
+[lints]
+workspace = true

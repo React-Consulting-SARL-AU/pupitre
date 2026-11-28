@@ -523,25 +523,49 @@ function unprotects(value: unknown): boolean {
   return carrier.protected === false || processes.some(unprotects)
 }
 
+export type PrivilegeEscalation =
+  | { unprotects: readonly string[] }
+  | { flag: readonly string[] }
+
+// Limited commands that need root after all, by what their parameters hold at the given path.
 // A downgrade would run a signed but known-faulty agent as root, of the caller's choosing.
 // An agent running as dev must not open a project to the web on its own.
+export const PRIVILEGE_ESCALATIONS = {
+  "project.add": { unprotects: [] },
+  "project.update": { unprotects: ["patch"] },
+  "agent.upgrade": { flag: ["allow_downgrade"] },
+} as const satisfies Partial<
+  Record<(typeof LIMITED_COMMANDS)[number], PrivilegeEscalation>
+>
+
+function at(value: unknown, path: readonly string[]): unknown {
+  let held = value
+
+  for (const key of path) {
+    held =
+      typeof held === "object" && held !== null
+        ? (held as Record<string, unknown>)[key]
+        : undefined
+  }
+
+  return held
+}
+
 export function requiresPrivilege(cmd: string, params?: unknown): boolean {
   if (!(LIMITED_COMMANDS as readonly string[]).includes(cmd)) {
     return true
   }
 
-  const object =
-    typeof params === "object" && params !== null
-      ? (params as { allow_downgrade?: unknown; patch?: unknown })
-      : {}
+  const escalation: PrivilegeEscalation | undefined =
+    PRIVILEGE_ESCALATIONS[cmd as keyof typeof PRIVILEGE_ESCALATIONS]
 
-  if (cmd === "project.add") {
-    return unprotects(object)
+  if (!escalation) {
+    return false
   }
 
-  if (cmd === "project.update") {
-    return unprotects(object.patch)
+  if ("flag" in escalation) {
+    return at(params, escalation.flag) === true
   }
 
-  return cmd === "agent.upgrade" && object.allow_downgrade === true
+  return unprotects(at(params, escalation.unprotects))
 }
