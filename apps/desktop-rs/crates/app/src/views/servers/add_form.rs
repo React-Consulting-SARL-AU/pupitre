@@ -588,6 +588,7 @@ impl Render for AddForm {
                 }))
                 .children((!untested).then(|| {
                     Button::new("servers-add-submit", label)
+                        .icon(IconName::Plus)
                         .variant(ButtonVariant::Inverse)
                         .disabled(!submittable)
                         .loading(busy)

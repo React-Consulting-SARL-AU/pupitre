@@ -19,11 +19,31 @@ const CODE_TRACKING: f32 = 0.28;
 use crate::stores::account::{AccountArea, SignIn};
 use crate::views::scaffold::account_said;
 
+const CODE_GROUP: usize = 4;
+
+/// The console's field shows the code in two groups: it is read here the same way.
+fn grouped(code: &str) -> String {
+    let letters: Vec<char> = code.chars().collect();
+
+    if letters.len() <= CODE_GROUP {
+        return code.to_owned();
+    }
+
+    let (first, rest) = letters.split_at(CODE_GROUP);
+
+    format!(
+        "{}-{}",
+        first.iter().collect::<String>(),
+        rest.iter().collect::<String>()
+    )
+}
+
 /// Typed by hand into a browser: the data face keeps 0 and O apart.
 fn code(value: &str, cx: &App) -> impl IntoElement {
     let strings = t(cx);
     let words = &strings.account;
     let colors = cx.theme().colors;
+    let value = grouped(value);
 
     div()
         .min_w_0()

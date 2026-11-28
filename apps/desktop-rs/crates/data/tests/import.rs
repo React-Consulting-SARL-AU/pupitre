@@ -56,6 +56,7 @@ fn finds_the_production_folder_then_every_dev_variant() {
     let app_data = tempfile::tempdir().unwrap();
 
     for name in [
+        "@pupitre/desktop",
         "Pupitre",
         "Pupitre Dev",
         "Pupitre Dev (app.pupitre.studio)",
@@ -84,7 +85,7 @@ fn finds_the_production_folder_then_every_dev_variant() {
     assert_eq!(
         names,
         vec![
-            ("Pupitre".to_owned(), PRODUCTION_NAME),
+            ("desktop".to_owned(), PRODUCTION_NAME),
             ("Pupitre Dev".to_owned(), DEVELOPMENT_NAME),
             (
                 "Pupitre Dev (app.pupitre.studio)".to_owned(),

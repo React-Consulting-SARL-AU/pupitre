@@ -30,7 +30,7 @@ fn plans_what_will_be_taken_and_the_keychain_prompt_without_unsealing() {
     assert_eq!(
         planned.prompt,
         Some(KeychainPrompt::MacKeychain {
-            item: "Pupitre Safe Storage".to_owned()
+            item: "@pupitre/desktop Safe Storage".to_owned()
         })
     );
     assert_eq!(plan(&source, Platform::Windows).prompt, None);
@@ -58,7 +58,7 @@ fn announces_the_secret_service_only_for_values_sealed_with_it() {
     assert_eq!(
         plan(&source, Platform::Linux).prompt,
         Some(KeychainPrompt::SecretService {
-            application: "Pupitre".to_owned()
+            application: "@pupitre/desktop".to_owned()
         })
     );
 }

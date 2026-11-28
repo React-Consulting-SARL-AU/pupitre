@@ -11,7 +11,8 @@ use crate::files::{FileModes, render, write_atomically};
 use crate::local_storage::{LocalStorage, read_local_storage};
 use crate::safe_storage::ElectronUnsealer;
 
-pub const PRODUCTION_NAME: &str = "Pupitre";
+/// The packaged Electron app never renamed itself: its folder and its keychain item carry the package's name.
+pub const PRODUCTION_NAME: &str = "@pupitre/desktop";
 pub const DEVELOPMENT_NAME: &str = "Pupitre Dev";
 
 const SERVERS: &str = "servers.json";
