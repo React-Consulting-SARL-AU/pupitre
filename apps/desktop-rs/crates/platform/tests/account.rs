@@ -3,7 +3,7 @@ mod common;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::{Answer, FakePlatform, Seen};
 use pupitre_platform::{
@@ -341,6 +341,35 @@ fn a_cancelled_sign_in_stops_and_the_next_one_starts_afresh() {
     cancelling.store(0, Ordering::SeqCst);
 
     assert!(sign_in(&harness).0.is_ok());
+}
+
+#[test]
+fn a_sign_in_cancelled_while_a_poll_stalls_ends_at_once() {
+    let harness = harness(BuildKind::Production);
+    let (world, account) = (harness.world.clone(), harness.account.clone());
+    let polled = Arc::new(Mutex::new(None::<Instant>));
+    let noted = polled.clone();
+
+    harness.platform.answer_with(move |request| {
+        if request.path == "/api/auth/device/token" {
+            let account = account.clone();
+
+            *locked(&noted) = Some(Instant::now());
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                account.cancel_sign_in();
+            });
+            std::thread::sleep(Duration::from_secs(5));
+        }
+
+        route(&world, request)
+    });
+
+    assert_eq!(sign_in(&harness).0.map(drop), Err(AccountError::Cancelled));
+
+    let polled = (*locked(&polled)).unwrap_or_else(|| panic!("no poll reached the platform"));
+
+    assert!(polled.elapsed() < Duration::from_secs(2));
 }
 
 #[test]

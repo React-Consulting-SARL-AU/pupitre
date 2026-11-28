@@ -223,9 +223,6 @@ mod tests {
     #[test]
     fn an_answer_in_time_is_handed_back() {
         assert_eq!(bounded(LIMIT, &never, || Ok(7)), Ok(7));
-        assert_eq!(
-            bounded(LIMIT, &|| true, || Ok(7)),
-            Err(Unanswered::Stopped)
-        );
+        assert_eq!(bounded(LIMIT, &|| true, || Ok(7)), Err(Unanswered::Stopped));
     }
 }

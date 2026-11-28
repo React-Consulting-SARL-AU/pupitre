@@ -261,6 +261,8 @@ pub fn start(plan: Plan, windowless: bool, cx: &mut App) {
             Runtime::get(cx).client.close_all();
         }
 
+        platform::close_all();
+
         if let Some(folder) = cleanup.clone() {
             let _ = std::fs::remove_dir_all(folder);
         }

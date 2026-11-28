@@ -85,6 +85,47 @@ fn read_request(reader: &mut BufReader<std::net::TcpStream>) -> Option<Seen> {
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stall {
+    BeforeHeaders,
+    AfterHeaders,
+}
+
+/// A server that takes each request and never finishes answering it; its address is returned.
+pub fn stalling(stall: Stall) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|error| panic!("{error}"));
+    let url = format!(
+        "http://{}",
+        listener
+            .local_addr()
+            .unwrap_or_else(|error| panic!("{error}"))
+    );
+
+    thread::spawn(move || {
+        let mut held = Vec::new();
+
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else {
+                return;
+            };
+            let mut reader = BufReader::new(stream);
+            let _ = read_request(&mut reader);
+            let mut stream = reader.into_inner();
+
+            if stall == Stall::AfterHeaders {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 4096\r\n\r\n{{\"da"
+                );
+            }
+
+            held.push(stream);
+        }
+    });
+
+    url
+}
+
 impl FakePlatform {
     pub fn start(handler: impl FnMut(&Seen) -> Answer + Send + 'static) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|error| panic!("{error}"));

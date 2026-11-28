@@ -24,6 +24,9 @@ const FRESH_MS: i64 = DAY_MS;
 
 const SLOW_DOWN: Duration = Duration::from_secs(5);
 
+/// How soon a cancelled sign-in stops waiting between two polls.
+const CANCEL_SLICE: Duration = Duration::from_millis(200);
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountOrganization {
     pub id: String,
@@ -497,6 +500,17 @@ impl Account {
         Ok(self.state())
     }
 
+    fn wait_unless(&self, duration: Duration, stop: &dyn Fn() -> bool) {
+        let mut left = duration;
+
+        while !left.is_zero() && !stop() {
+            let step = left.min(CANCEL_SLICE);
+
+            self.deps.clock.wait(step);
+            left -= step;
+        }
+    }
+
     fn await_approval(
         &self,
         device_code: &str,
@@ -504,18 +518,25 @@ impl Account {
         expires_in_seconds: u64,
     ) -> Result<String, AccountError> {
         let own = self.attempt.load(Ordering::SeqCst);
+        let cancelled = || self.attempt.load(Ordering::SeqCst) != own;
         let mut interval = Duration::from_secs(interval_seconds.max(1));
         let deadline =
             self.deps.clock.now_ms() + i64::try_from(expires_in_seconds * 1000).unwrap_or(i64::MAX);
 
         while self.deps.clock.now_ms() < deadline {
-            self.deps.clock.wait(interval);
+            self.wait_unless(interval, &cancelled);
 
-            if self.attempt.load(Ordering::SeqCst) != own {
+            if cancelled() {
                 return Err(AccountError::Cancelled);
             }
 
-            match self.deps.platform.device_token(device_code)? {
+            let poll = self.deps.platform.device_token(device_code, &cancelled);
+
+            if cancelled() {
+                return Err(AccountError::Cancelled);
+            }
+
+            match poll? {
                 DeviceFlowPoll::Authorized { token, .. } => return Ok(token),
                 DeviceFlowPoll::SlowDown => interval += SLOW_DOWN,
                 DeviceFlowPoll::Denied => return Err(AccountError::Denied),

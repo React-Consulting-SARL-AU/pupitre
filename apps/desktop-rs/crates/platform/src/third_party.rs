@@ -4,9 +4,10 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
-use ureq::Agent;
+use ureq::http::Request;
 
-use crate::client::{agent, read_json, segment};
+use crate::client::segment;
+use crate::http::{ANSWER_LIMIT, Http, never};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -123,14 +124,14 @@ fn first_filled(values: &[String]) -> Option<String> {
     values.iter().find(|value| !value.is_empty()).cloned()
 }
 
-struct Http {
-    agent: Agent,
+struct Provider {
+    http: Http,
 }
 
-impl Http {
+impl Provider {
     fn new() -> Self {
         Self {
-            agent: agent(CALL_TIMEOUT),
+            http: Http::new(CALL_TIMEOUT, ANSWER_LIMIT),
         }
     }
 
@@ -141,34 +142,26 @@ impl Http {
         headers: &[(&str, String)],
         body: Option<&Value>,
     ) -> Result<(u16, Option<Value>), ProviderError> {
-        let mut request = ureq::http::Request::builder().method(method).uri(url);
+        let unsent = |reason: String| ProviderError::said(reason, None);
+        let mut request = Request::builder().method(method).uri(url);
 
         for (name, value) in headers {
             request = request.header(*name, value);
         }
 
-        let mut response = match body {
-            Some(body) => self.run(
-                request
-                    .header("content-type", "application/json")
-                    .body(body.to_string()),
-            ),
-            None => self.run(request.body(())),
-        }?;
+        let request = match body {
+            Some(body) => request
+                .header("content-type", "application/json")
+                .body(body.to_string().into_bytes()),
+            None => request.body(Vec::new()),
+        }
+        .map_err(|error| unsent(error.to_string()))?;
+        let answer = self
+            .http
+            .exchange(request, &never)
+            .map_err(|unanswered| unsent(unanswered.reason()))?;
 
-        Ok((response.status().as_u16(), read_json(response.body_mut())))
-    }
-
-    fn run<B: ureq::AsSendBody>(
-        &self,
-        request: Result<ureq::http::Request<B>, ureq::http::Error>,
-    ) -> Result<ureq::http::Response<ureq::Body>, ProviderError> {
-        let unsent = |error: String| ProviderError::said(error, None);
-        let request = request.map_err(|error| unsent(error.to_string()))?;
-
-        self.agent
-            .run(request)
-            .map_err(|error| unsent(error.to_string()))
+        Ok((answer.status, answer.json()))
     }
 
     /// A bearer read; a refusal carries the provider's `message`, or `error.message`.
@@ -195,7 +188,7 @@ impl Http {
 }
 
 fn github_account(
-    http: &Http,
+    http: &Provider,
     endpoints: &Endpoints,
     token: &str,
 ) -> Result<ConnectionAccount, ProviderError> {
@@ -233,7 +226,7 @@ fn named_account(
 
 /// The token is the client secret; logging in is the only question a machine identity answers.
 fn infisical_account(
-    http: &Http,
+    http: &Provider,
     client_secret: &str,
     settings: &BTreeMap<String, String>,
 ) -> Result<ConnectionAccount, ProviderError> {
@@ -274,7 +267,7 @@ pub fn verify_cloudflare_token(
     endpoints: &Endpoints,
     token: &str,
 ) -> Result<Vec<ConnectionAccount>, ProviderError> {
-    let http = Http::new();
+    let http = Provider::new();
     let headers = [("authorization", format!("Bearer {token}"))];
     let (status, answer) = http.send(
         "GET",
@@ -321,7 +314,7 @@ pub fn accounts_of_token(
     token: &str,
     settings: &BTreeMap<String, String>,
 ) -> Result<Option<Vec<ConnectionAccount>>, ProviderError> {
-    let http = Http::new();
+    let http = Provider::new();
     let json = "application/json";
 
     let single = match kind {
@@ -454,7 +447,7 @@ fn repo_of(row: &Value) -> Option<GithubRepo> {
 
 /// Without `affiliation` GitHub lists only owned repositories, leaving out the organisation's.
 pub fn github_repos(endpoints: &Endpoints, token: &str) -> Result<Vec<GithubRepo>, ProviderError> {
-    let http = Http::new();
+    let http = Provider::new();
     let mut found = Vec::new();
 
     for page in 1..=GITHUB_MAX_PAGES {
@@ -494,7 +487,7 @@ pub struct CloudflareApi {
     base: String,
     token: String,
     account: String,
-    http: Http,
+    http: Provider,
 }
 
 impl CloudflareApi {
@@ -503,7 +496,7 @@ impl CloudflareApi {
             base: endpoints.cloudflare.clone(),
             token: token.to_owned(),
             account: segment(account_id),
-            http: Http::new(),
+            http: Provider::new(),
         }
     }
 

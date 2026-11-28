@@ -4,6 +4,7 @@ mod agent_update;
 mod client;
 mod enrollment;
 mod fleet;
+mod http;
 mod key_approvals;
 mod models;
 mod release;
@@ -39,6 +40,7 @@ pub use enrollment::{
     summary_of,
 };
 pub use fleet::{FleetMerge, FleetMergeInput, ServerGrant, merge_fleet};
+pub use http::close_all;
 
 pub use account::{
     Account, AccountDeps, AccountDevice, AccountError, AccountIdentity, AccountMembership,

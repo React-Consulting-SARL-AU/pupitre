@@ -5,9 +5,9 @@ use agent_client::agent_binary::sha256_hex;
 use contract::instant::format_millis;
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
-use ureq::Agent;
+use ureq::http::Request;
 
-use crate::client::agent;
+use crate::http::{ANSWER_LIMIT, Http, never};
 
 const ALGORITHM: &str = "AWS4-HMAC-SHA256";
 
@@ -233,14 +233,14 @@ pub struct ProbeDeps<'a> {
 }
 
 fn send(
-    agent: &Agent,
+    http: &Http,
     storage: &BackupStorage,
     secret: &str,
     address: &ObjectAddress,
     method: &str,
     payload: &[u8],
     now_ms: i64,
-) -> Result<(u16, String), ureq::Error> {
+) -> Result<(u16, String), String> {
     let payload_hash = sha256_hex(payload);
     let amz_date = amz_date_of(now_ms);
     let headers = sign_v4(&SignedRequest {
@@ -254,19 +254,20 @@ fn send(
         secret_access_key: secret,
         amz_date: &amz_date,
     });
-    let mut request = ureq::http::Request::builder()
-        .method(method)
-        .uri(&address.url);
+    let mut request = Request::builder().method(method).uri(&address.url);
 
     for (name, value) in headers.iter().filter(|(name, _)| name.as_str() != "host") {
         request = request.header(name, value);
     }
 
-    let mut response = agent.run(request.body(payload.to_vec())?)?;
-    let status = response.status().as_u16();
-    let body = response.body_mut().read_to_string().unwrap_or_default();
+    let request = request
+        .body(payload.to_vec())
+        .map_err(|error| error.to_string())?;
+    let answer = http
+        .exchange(request, &never)
+        .map_err(|unanswered| unanswered.reason())?;
 
-    Ok((status, body))
+    Ok((answer.status, answer.text()))
 }
 
 /// Writes then deletes a small object under the prefix: the delete matters as much as the write, pruning needs it.
@@ -275,17 +276,17 @@ pub fn probe_bucket(
     secret_access_key: &str,
     deps: &ProbeDeps<'_>,
 ) -> Result<(), ProbeRefusal> {
-    let agent = agent(CALL_TIMEOUT);
+    let http = Http::new(CALL_TIMEOUT, ANSWER_LIMIT);
     let key = format!("{}/.pupitre-probe-{}", storage.prefix, (deps.random)());
     let address = object_address(storage, &key);
-    let unreachable = |error: ureq::Error| ProbeRefusal::Unreachable {
+    let unreachable = |reason: String| ProbeRefusal::Unreachable {
         endpoint: storage.endpoint.clone(),
-        reason: error.to_string(),
+        reason,
     };
     let ok = |status: u16| (200..300).contains(&status);
 
     let (status, body) = send(
-        &agent,
+        &http,
         storage,
         secret_access_key,
         &address,
@@ -300,7 +301,7 @@ pub fn probe_bucket(
     }
 
     let (status, body) = send(
-        &agent,
+        &http,
         storage,
         secret_access_key,
         &address,

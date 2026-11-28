@@ -1,13 +1,12 @@
-use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use ureq::tls::{Certificate, RootCerts, TlsConfig, TlsProvider};
-use ureq::{Agent, Body};
+use ureq::http::Request;
 
 use crate::address::{PLATFORM_API_PATH, is_local};
+use crate::http::{ANSWER_LIMIT, Answer, Http, never};
 use crate::models::{
     Device, EnrollInput, FleetServer, KeyApprovalReceipt, KeyApprovalSubmission,
     LatestAgentRelease, Listed, Me, PendingKeyApproval, PlatformBackup, Recorded, ReleaseChannel,
@@ -116,32 +115,11 @@ pub enum DeviceFlowPoll {
     Denied,
 }
 
-/// TLS 1.2 and 1.3 only, verified against the system's roots; redirects are read, never followed.
-pub(crate) fn agent(timeout: Duration) -> Agent {
-    let roots: Vec<Certificate<'static>> = rustls_native_certs::load_native_certs()
-        .certs
-        .iter()
-        .map(|der| Certificate::from_der(der).to_owned())
-        .collect();
-    let tls = TlsConfig::builder()
-        .provider(TlsProvider::Rustls)
-        .root_certs(RootCerts::Specific(Arc::new(roots)))
-        .unversioned_rustls_crypto_provider(Arc::new(rustls_graviola::default_provider()))
-        .build();
-
-    Agent::config_builder()
-        .tls_config(tls)
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .timeout_global(Some(timeout))
-        .build()
-        .new_agent()
-}
-
+/// Every call is bounded from its start, the system's roots and the TLS setup included.
 pub struct PlatformClient {
     base_url: String,
-    agent: Agent,
-    download: Agent,
+    http: Http,
+    download: Http,
 }
 
 impl PlatformClient {
@@ -152,8 +130,8 @@ impl PlatformClient {
     pub fn with_timeout(base_url: impl Into<String>, timeout: Duration) -> Self {
         Self {
             base_url: base_url.into().trim_end_matches('/').to_owned(),
-            agent: agent(timeout),
-            download: agent(DOWNLOAD_TIMEOUT.max(timeout)),
+            http: Http::new(timeout, ANSWER_LIMIT),
+            download: Http::new(DOWNLOAD_TIMEOUT.max(timeout), DOWNLOAD_LIMIT),
         }
     }
 
@@ -161,47 +139,52 @@ impl PlatformClient {
         &self.base_url
     }
 
-    fn offline(&self, error: &ureq::Error) -> PlatformError {
+    fn offline(&self, reason: String) -> PlatformError {
         PlatformError::Offline {
-            reason: error.to_string(),
+            reason,
             local: is_local(&self.base_url),
         }
     }
 
-    fn run<B: ureq::AsSendBody>(
+    fn run(
         &self,
-        request: Result<ureq::http::Request<B>, ureq::http::Error>,
-    ) -> Result<ureq::http::Response<Body>, PlatformError> {
-        let request = request.map_err(|error| PlatformError::Offline {
-            reason: error.to_string(),
-            local: is_local(&self.base_url),
-        })?;
+        http: &Http,
+        request: Result<Request<Vec<u8>>, ureq::http::Error>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Answer, PlatformError> {
+        let request = request.map_err(|error| self.offline(error.to_string()))?;
 
-        self.agent
-            .run(request)
-            .map_err(|error| self.offline(&error))
+        http.exchange(request, stop)
+            .map_err(|unanswered| self.offline(unanswered.reason()))
     }
 
-    fn post_auth(&self, path: &str, body: &Value) -> Result<(bool, Value), PlatformError> {
-        let url = format!("{}{AUTH_BASE_PATH}{path}", self.base_url);
-        let mut response = self
-            .agent
-            .post(&url)
+    fn post_auth(
+        &self,
+        path: &str,
+        body: &Value,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(bool, Value), PlatformError> {
+        let request = Request::builder()
+            .method("POST")
+            .uri(format!("{}{AUTH_BASE_PATH}{path}", self.base_url))
             .header("accept", "application/json")
-            .send_json(body)
-            .map_err(|error| self.offline(&error))?;
-        let status = response.status();
-        let payload = read_json(response.body_mut()).ok_or_else(|| PlatformError::DeviceFlow {
+            .header("content-type", "application/json")
+            .body(body.to_string().into_bytes());
+        let answer = self.run(&self.http, request, stop)?;
+        let payload = answer.json().ok_or_else(|| PlatformError::DeviceFlow {
             code: "unexpected_answer".to_owned(),
-            message: format!("HTTP {}, no JSON body", status.as_u16()),
+            message: format!("HTTP {}, no JSON body", answer.status),
         })?;
 
-        Ok((status.is_success(), payload))
+        Ok(((200..300).contains(&answer.status), payload))
     }
 
     pub fn device_code(&self) -> Result<DeviceFlowStart, PlatformError> {
-        let (ok, payload) =
-            self.post_auth("/device/code", &json!({ "client_id": DESKTOP_CLIENT_ID }))?;
+        let (ok, payload) = self.post_auth(
+            "/device/code",
+            &json!({ "client_id": DESKTOP_CLIENT_ID }),
+            &never,
+        )?;
 
         if !ok {
             return Err(device_error(&payload, "invalid_request"));
@@ -212,13 +195,18 @@ impl PlatformClient {
         })
     }
 
-    pub fn device_token(&self, device_code: &str) -> Result<DeviceFlowPoll, PlatformError> {
+    /// `stop` is the sign-in's cancel: a poll in flight is abandoned, not waited for.
+    pub fn device_token(
+        &self,
+        device_code: &str,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<DeviceFlowPoll, PlatformError> {
         let body = json!({
             "grant_type": DEVICE_GRANT_TYPE,
             "device_code": device_code,
             "client_id": DESKTOP_CLIENT_ID,
         });
-        let (ok, payload) = self.post_auth("/device/token", &body)?;
+        let (ok, payload) = self.post_auth("/device/token", &body, stop)?;
 
         if ok {
             let token =
@@ -252,29 +240,25 @@ impl PlatformClient {
         body: Option<&Value>,
     ) -> Result<Value, PlatformError> {
         let url = format!("{}{PLATFORM_API_PATH}{path}", self.base_url);
-        let request = ureq::http::Request::builder()
+        let request = Request::builder()
             .method(method)
             .uri(&url)
             .header("accept", "application/json")
             .header("authorization", format!("Bearer {token}"));
-
-        let sent = match body {
-            Some(body) => self.run(
-                request
-                    .header("content-type", "application/json")
-                    .body(body.to_string()),
-            ),
-            None => self.run(request.body(())),
+        let request = match body {
+            Some(body) => request
+                .header("content-type", "application/json")
+                .body(body.to_string().into_bytes()),
+            None => request.body(Vec::new()),
         };
-        let mut response = sent?;
-        let status = response.status();
-        let payload = read_json(response.body_mut());
+        let answer = self.run(&self.http, request, &never)?;
+        let payload = answer.json().unwrap_or(Value::Null);
 
-        if status.is_success() {
-            return Ok(payload.unwrap_or(Value::Null));
+        if (200..300).contains(&answer.status) {
+            return Ok(payload);
         }
 
-        Err(self.failure(status.as_u16(), payload.unwrap_or(Value::Null)))
+        Err(self.failure(answer.status, payload))
     }
 
     pub fn read<T: DeserializeOwned>(&self, token: &str, path: &str) -> Result<T, PlatformError> {
@@ -455,29 +439,19 @@ impl PlatformClient {
             segment(version),
             segment(arch)
         );
-        let mut redirect = self
-            .download
-            .get(&url)
+        let request = Request::get(&url)
             .header("authorization", format!("Bearer {token}"))
-            .call()
-            .map_err(|error| self.offline(&error))?;
-        let status = redirect.status().as_u16();
+            .body(Vec::new());
+        let redirect = self.run(&self.download, request, &never)?;
 
-        if status != 303 {
-            let payload = read_json(redirect.body_mut()).unwrap_or(Value::Null);
-
-            return Err(self.failure(status, payload));
+        if redirect.status != 303 {
+            return Err(self.failure(redirect.status, redirect.json().unwrap_or(Value::Null)));
         }
 
-        let header = |name: &str| {
-            redirect
-                .headers()
-                .get(name)
-                .and_then(|value| value.to_str().ok())
-                .map(str::to_owned)
-        };
-        let storage = header(RELEASE_STORAGE_HEADER).unwrap_or_else(|| "r2".to_owned());
-        let location = header("location").unwrap_or_default();
+        let storage = redirect
+            .header(RELEASE_STORAGE_HEADER)
+            .unwrap_or_else(|| "r2".to_owned());
+        let location = redirect.header("location").unwrap_or_default();
 
         if storage != "r2" || location.is_empty() {
             return Err(PlatformError::Unpublished {
@@ -485,31 +459,24 @@ impl PlatformClient {
             });
         }
 
-        let mut binary = self
-            .download
-            .get(&location)
-            .call()
-            .map_err(|error| self.offline(&error))?;
-        let status = binary.status().as_u16();
+        let binary = self.run(
+            &self.download,
+            Request::get(&location).body(Vec::new()),
+            &never,
+        )?;
 
-        if !(200..300).contains(&status) {
-            let body = binary.body_mut().read_to_string().unwrap_or_default();
-
+        if !(200..300).contains(&binary.status) {
             return Err(PlatformError::Storage {
                 version: version.to_owned(),
-                status,
-                detail: s3_refusal(&body),
+                status: binary.status,
+                detail: s3_refusal(&binary.text()),
             });
         }
 
-        let bytes = binary
-            .body_mut()
-            .with_config()
-            .limit(DOWNLOAD_LIMIT)
-            .read_to_vec()
-            .map_err(|error| self.offline(&error))?;
-
-        Ok(ReleaseDownload { bytes, storage })
+        Ok(ReleaseDownload {
+            bytes: binary.body,
+            storage,
+        })
     }
 
     fn failure(&self, status: u16, payload: Value) -> PlatformError {
@@ -543,10 +510,6 @@ impl PlatformClient {
             },
         }
     }
-}
-
-pub(crate) fn read_json(body: &mut Body) -> Option<Value> {
-    body.read_json::<Value>().ok()
 }
 
 // OAuth device errors carry `error`; Better Auth refusals carry `code` and `message`.
