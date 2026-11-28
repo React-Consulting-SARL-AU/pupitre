@@ -4,7 +4,7 @@ description: L'app et l'agent du serveur sont réécrits en Rust. Installez Pupi
 locale: fr
 version: 3.0.0
 channel: stable
-date: 2026-11-27
+date: 2026-11-28
 order: 34
 ---
 
@@ -29,4 +29,5 @@ Pupitre 3 remplace l'app et l'agent par des programmes natifs écrits en Rust. L
 ## Limites connues
 
 - Sur Windows, l'installateur n'est pas encore signé : SmartScreen peut demander une confirmation au premier lancement.
+- Sur Windows, les agents IA de votre ordinateur (Claude Code, Codex) ne peuvent pas encore piloter Pupitre, et une clé se pose à la main sur un nouveau serveur plutôt qu'avec son mot de passe.
 - Sur Linux sous KDE, les secrets que Pupitre 2 gardait dans KWallet ne sont pas importés : saisissez-les à nouveau dans Pupitre 3.
