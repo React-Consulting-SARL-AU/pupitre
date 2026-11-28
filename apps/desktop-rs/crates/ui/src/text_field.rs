@@ -338,7 +338,7 @@ mod tests {
 
         assert_eq!(value(&form, cx), "web");
 
-        cx.simulate_keystrokes("cmd-a cmd-x");
+        cx.simulate_keystrokes("secondary-a secondary-x");
 
         assert_eq!(value(&form, cx), "");
         assert_eq!(
@@ -346,7 +346,7 @@ mod tests {
             Some("web".to_owned())
         );
 
-        cx.simulate_keystrokes("cmd-z");
+        cx.simulate_keystrokes("secondary-z");
 
         assert_eq!(value(&form, cx), "web");
     }
