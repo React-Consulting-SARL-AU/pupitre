@@ -17,6 +17,7 @@ mod fact;
 mod field;
 mod focus;
 mod folding;
+mod glide;
 mod icon;
 mod icon_button;
 mod journal_pane;
@@ -39,6 +40,8 @@ mod placement_tests;
 mod popover;
 mod progress;
 mod radio_group;
+#[cfg(test)]
+mod row_width_tests;
 pub mod scale;
 #[cfg(test)]
 mod scale_lint_tests;

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, Refineable,
+    AnyElement, App, Axis, ElementId, InteractiveElement, IntoElement, ParentElement, Refineable,
     RenderOnce, ScrollHandle, StatefulInteractiveElement, StyleRefinement, Styled, Window, div, px,
 };
 use gpui_base::{
@@ -9,6 +9,7 @@ use gpui_base::{
 };
 
 use crate::focus::child_id;
+use crate::glide::wheel_glide;
 use crate::theme::Theme;
 use crate::tokens::{MOTION_EXIT, MOTION_FAST};
 
@@ -102,6 +103,13 @@ impl RenderOnce for ScrollArea {
             .size_full()
             .min_h_0()
             .child(content)
+            .child(wheel_glide(
+                &self.id,
+                handle.clone(),
+                Axis::Vertical,
+                window,
+                cx,
+            ))
             .child(scrollbar(child_id(&self.id, "bar"), &handle))
     }
 }

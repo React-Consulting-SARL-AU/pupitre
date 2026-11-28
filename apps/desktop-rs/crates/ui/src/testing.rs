@@ -1,5 +1,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
+
+use crate::glide::GLIDE;
 
 use gpui::{
     AppContext, Bounds, Context, Entity, KeyDownEvent, KeyUpEvent, Keystroke, Pixels, Point,
@@ -50,17 +53,46 @@ pub(crate) fn drawn(selector: &'static str, cx: &mut VisualTestContext) -> Bound
         .unwrap_or_else(|| panic!("{selector} is drawn"))
 }
 
-/// Notches of a mouse wheel over `at`, through the window's own event path; positive `notches` scroll down.
+/// Notches of a mouse wheel over `at`, through the window's own event path, and the glide they start run out;
+/// positive `notches` scroll down.
 pub(crate) fn wheel(at: Point<Pixels>, notches: f32, cx: &mut VisualTestContext) {
+    notch(at, notches, cx);
+    glide_out(cx);
+}
+
+/// Notches of a mouse wheel over `at`, the glide they start left running.
+pub(crate) fn notch(at: Point<Pixels>, notches: f32, cx: &mut VisualTestContext) {
     cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(point(0., -notches)),
         ..Default::default()
     });
     cx.run_until_parked();
+}
+
+/// One frame `millis` later, as the display would draw it; how many frames had been asked for.
+pub(crate) fn frame(millis: u64, cx: &mut VisualTestContext) -> usize {
+    cx.executor().advance_clock(Duration::from_millis(millis));
+
+    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
+
+    asked
 }
+
+/// Frames at 60 Hz for as long as a glide lasts, and one more; the scrollbar's fade runs on the wall clock, so
+/// counting the frames asked for would never see the page at rest.
+pub(crate) fn glide_out(cx: &mut VisualTestContext) {
+    let frames = GLIDE.as_millis() as u64 / FRAME_MILLIS + 2;
+
+    for _ in 0..frames {
+        frame(FRAME_MILLIS, cx);
+    }
+}
+
+pub(crate) const FRAME_MILLIS: u64 = 16;
 
 /// A precise vertical scroll over `at`, as a smooth-scrolling mouse or a trackpad sends; positive `dy` scrolls down.
 pub(crate) fn wheel_pixels(at: Point<Pixels>, dy: f32, cx: &mut VisualTestContext) {

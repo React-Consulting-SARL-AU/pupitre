@@ -2,13 +2,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, relative,
+    AnyElement, App, Axis, Div, ElementId, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, RenderOnce, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, prelude::FluentBuilder, relative,
 };
 
 use crate::button::{Button, ButtonVariant};
 use crate::focus::child_id;
+use crate::glide::wheel_glide;
 use crate::scale::{on, u};
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_LG;
@@ -96,7 +97,7 @@ struct Surface<'a> {
     focus: &'a FocusHandle,
 }
 
-fn surface(card: Surface, window: &Window, cx: &App) -> AnyElement {
+fn surface(card: Surface, window: &mut Window, cx: &mut App) -> AnyElement {
     let Surface {
         id,
         title,
@@ -106,6 +107,32 @@ fn surface(card: Surface, window: &Window, cx: &App) -> AnyElement {
         escape,
         focus,
     } = card;
+    let body = (!body.is_empty()).then(|| {
+        let body_id = child_id(id, "body");
+        let scroll = window
+            .use_keyed_state(child_id(&body_id, "scroll"), cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
+        let glide = wheel_glide(&body_id, scroll.clone(), Axis::Vertical, window, cx);
+
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .child(
+                div()
+                    .id(body_id)
+                    .flex()
+                    .flex_col()
+                    .gap_5()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&scroll)
+                    .children(body),
+            )
+            .child(glide)
+    });
     let theme = cx.theme();
     let colors = theme.colors;
     let room = window.viewport_size();
@@ -142,18 +169,7 @@ fn surface(card: Surface, window: &Window, cx: &App) -> AnyElement {
                 .text_color(colors.ink)
                 .child(title),
         )
-        .when(!body.is_empty(), |surface| {
-            surface.child(
-                div()
-                    .id(child_id(id, "body"))
-                    .flex()
-                    .flex_col()
-                    .gap_5()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .children(body),
-            )
-        })
+        .children(body)
         .child(
             div()
                 .flex()

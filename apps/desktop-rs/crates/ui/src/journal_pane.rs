@@ -3,13 +3,14 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    App, ElementId, FollowMode, HighlightStyle, InteractiveElement, InteractiveText, IntoElement,
-    ListAlignment, ListState, MouseButton, ParentElement, RenderOnce, SharedString,
-    StatefulInteractiveElement, Styled, StyledText, UnderlineStyle, Window, div, list, px,
+    App, Axis, ElementId, FollowMode, HighlightStyle, InteractiveElement, InteractiveText,
+    IntoElement, ListAlignment, ListState, MouseButton, ParentElement, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, StyledText, UnderlineStyle, Window, canvas, div, list, px,
     relative, svg,
 };
 
 use crate::focus::child_id;
+use crate::glide::wheel_glide;
 use crate::icon::IconName;
 use crate::scale::{on, u};
 use crate::scroll::scrollbar;
@@ -188,15 +189,22 @@ impl RenderOnce for JournalPane {
             laid.following.set(true);
         }
 
-        if let Some(change) = self.on_follow_change.clone() {
-            let following = laid.clone();
+        let glide = wheel_glide(&self.id, laid.state.clone(), Axis::Vertical, window, cx);
+        let watched = laid.clone();
+        let change = self.on_follow_change.clone();
+        // Read after the list's layout, which is where the list lets go of its tail or takes it back.
+        let follow_watch = canvas(
+            move |_, window, cx| {
+                let now = watched.state.is_following_tail();
 
-            laid.state.set_scroll_handler(move |event, window, cx| {
-                if following.following.replace(event.is_following_tail) != event.is_following_tail {
-                    change(event.is_following_tail, window, cx);
+                if watched.following.replace(now) != now
+                    && let Some(change) = change.clone()
+                {
+                    window.defer(cx, move |window, cx| change(now, window, cx));
                 }
-            });
-        }
+            },
+            |_, _, _, _| {},
+        );
 
         let rows = self.rows.clone();
         let open = self.on_open.clone();
@@ -290,6 +298,8 @@ impl RenderOnce for JournalPane {
                 pause.state.pause_following_tail();
             })
             .child(lines)
+            .child(glide)
+            .child(follow_watch)
             .child(scrollbar(child_id(&self.id, "bar"), &laid.state))
     }
 }

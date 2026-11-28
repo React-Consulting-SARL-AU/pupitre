@@ -201,8 +201,9 @@ pub(crate) fn listbox(
                     .when(picked, |row| {
                         row.child(
                             svg()
+                                .debug_selector(|| CHECK.into())
                                 .path(IconName::Check.path())
-                                .size(u(12.))
+                                .size(u(13.))
                                 .flex_none()
                                 .text_color(colors.ink),
                         )
@@ -244,3 +245,4 @@ pub(crate) fn listbox(
 }
 
 pub(crate) const LISTBOX: &str = "listbox";
+pub(crate) const CHECK: &str = "listbox-check";

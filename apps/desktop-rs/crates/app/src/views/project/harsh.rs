@@ -80,16 +80,13 @@ pub fn harsh_git(page: &Entity<ProjectPage>, cx: &mut App) {
 }
 
 mod tests {
-    use gpui::{
-        Bounds, Pixels, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px,
-        size,
-    };
+    use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext, px, size};
 
     use super::*;
     use crate::i18n::Locale;
     use crate::stores::navigation::ProjectTab;
     use crate::stores::navigation::{SettingsSection, View};
-    use crate::testing::{WIDTHS, draw, settle, shell_window, widest_sidebar, width_matrix};
+    use crate::testing::{WIDTHS, draw, settle, shell_window, wheel, widest_sidebar, width_matrix};
     use crate::views::project::editors::EDITORS;
     use crate::views::project::overview::{ADDRESS_MIN, ADDRESS_NAME, ADDRESS_ROW};
     use crate::views::project::screen::{BRANCH_PILL, STATE_PILL};
@@ -291,12 +288,7 @@ mod tests {
         );
         assert!(window.debug_bounds(FADE_LEFT).is_none());
 
-        window.simulate_event(ScrollEvent {
-            position: strip.center(),
-            delta: ScrollDelta::Lines(point(0., -20.)),
-            ..ScrollEvent::default()
-        });
-        draw(window);
+        wheel(strip.center(), 20., window);
 
         assert!(
             window.debug_bounds(FADE_LEFT).is_some(),

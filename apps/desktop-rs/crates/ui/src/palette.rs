@@ -215,6 +215,7 @@ impl RenderOnce for CommandPalette {
                                 row_id.to_string().into(),
                                 index as u64,
                             ))
+                            .debug_selector(move || format!("{PALETTE}-row-{index}"))
                             .flex()
                             .items_center()
                             .gap_2()

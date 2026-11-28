@@ -101,6 +101,106 @@ fn the_licence_holds_seven_days_offline_and_not_a_moment_more() {
     assert_eq!(gate_of(Some(&past_it), false, false), Gate::Closed);
 }
 
+struct HeldVault(std::sync::Mutex<AccountView>);
+
+impl platform::AccountVault for HeldVault {
+    fn token(&self) -> Option<String> {
+        None
+    }
+
+    fn keep(&self, _: &str) {}
+
+    fn view(&self) -> AccountView {
+        self.0
+            .lock()
+            .map(|view| view.clone())
+            .unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    fn remember(&self, view: AccountView) {
+        if let Ok(mut held) = self.0.lock() {
+            *held = view;
+        }
+    }
+
+    fn clear(&self) {}
+
+    fn sealed(&self) -> bool {
+        true
+    }
+}
+
+struct FakeClock(std::sync::Arc<std::sync::atomic::AtomicI64>);
+
+impl platform::Clock for FakeClock {
+    fn now_ms(&self) -> i64 {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn wait(&self, _: std::time::Duration) {}
+}
+
+/// A licence checked at `NOW`, read again every hour on a clock the test moves: the gate closes in the session
+/// itself once the seven days run out, with no restart.
+#[gpui::test]
+fn a_session_left_open_closes_its_gate_once_the_offline_tolerance_runs_out(
+    cx: &mut gpui::TestAppContext,
+) {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    use crate::i18n::Locale;
+    use crate::stores::account::{AccountArea, RECHECK};
+    use crate::testing;
+
+    let now = Arc::new(AtomicI64::new(NOW));
+    let view = AccountView {
+        identity: Some(identity(AccountLicense::Valid, 1, 3)),
+        device: None,
+        checked_at: Some(stamp(NOW)),
+    };
+    let deps = platform::AccountDeps {
+        platform: platform::PlatformClient::new("https://platform.invalid".to_owned()),
+        vault: Box::new(HeldVault(std::sync::Mutex::new(view))),
+        device_key: Box::new(|| Err("no key in a test".to_owned())),
+        device_name: "test".to_owned(),
+        build: BuildKind::Production,
+        support: "support@example.test".to_owned(),
+        clock: Box::new(FakeClock(now.clone())),
+        open_url: Box::new(|_| {}),
+    };
+
+    cx.update(|cx| testing::app(Locale::En, cx));
+    testing::settle(&cx.executor());
+
+    let area = cx.update(AccountArea::get);
+    let gate = |cx: &mut gpui::TestAppContext| area.read_with(cx, |area, _| area.gate());
+
+    area.update(cx, |area, cx| {
+        area.hold_account(platform::Account::new(deps), cx)
+    });
+    testing::settle(&cx.executor());
+    assert_eq!(gate(cx), Gate::Open);
+
+    now.store(NOW + TOLERANCE_MS - 1, Ordering::SeqCst);
+    cx.executor().advance_clock(RECHECK);
+    testing::settle(&cx.executor());
+    assert_eq!(
+        gate(cx),
+        Gate::Open,
+        "offline within the seven days, still open"
+    );
+
+    now.store(NOW + TOLERANCE_MS + 1, Ordering::SeqCst);
+    cx.executor().advance_clock(RECHECK);
+    testing::settle(&cx.executor());
+    assert_eq!(
+        gate(cx),
+        Gate::Closed,
+        "past the seven days, closed in the session"
+    );
+}
+
 #[test]
 fn only_a_development_build_whose_right_is_granted_may_skip_the_account() {
     let development = state(BuildKind::Development, None, None);

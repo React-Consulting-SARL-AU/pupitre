@@ -1,11 +1,13 @@
 //! What every screen test starts from: the app's globals and stores on the demo fleet, with no channel at all.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use agent_client::{AgentClient, ClientOptions, Launcher, Purpose, Refusal, Spawned};
 use gpui::{
     App, AppContext, BackgroundExecutor, Focusable, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers,
-    MouseButton, TestAppContext, VisualTestContext, point, px, size,
+    MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
+    px, size,
 };
 use platform::{Origins, PlatformAddress};
 
@@ -177,6 +179,27 @@ pub fn draw(cx: &mut VisualTestContext) {
         window.refresh();
         window.draw(cx).clear(cx);
     });
+}
+
+const FRAME: Duration = Duration::from_millis(16);
+
+/// Comfortably past `ui`'s 120 ms wheel glide at 60 Hz.
+const GLIDE_FRAMES: usize = 12;
+
+/// Notches of a mouse wheel over `at`, through the window's own event path, then the frames that run its glide to
+/// rest; positive `notches` scroll down.
+pub fn wheel(at: Point<Pixels>, notches: f32, cx: &mut VisualTestContext) {
+    cx.simulate_event(ScrollEvent {
+        position: at,
+        delta: ScrollDelta::Lines(point(0., -notches)),
+        ..ScrollEvent::default()
+    });
+
+    for _ in 0..GLIDE_FRAMES {
+        cx.executor().advance_clock(FRAME);
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        draw(cx);
+    }
 }
 
 /// Electron's smallest window (`minWidth`), then the widths a reader commonly gives it.

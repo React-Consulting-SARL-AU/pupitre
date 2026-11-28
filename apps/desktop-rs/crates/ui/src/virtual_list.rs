@@ -2,11 +2,12 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, Styled,
+    AnyElement, App, Axis, ElementId, IntoElement, ParentElement, RenderOnce, Styled,
     UniformListScrollHandle, Window, div, uniform_list,
 };
 
 use crate::focus::child_id;
+use crate::glide::wheel_glide;
 use crate::scroll::scrollbar;
 
 type Rows = Rc<dyn Fn(Range<usize>, &mut Window, &mut App) -> Vec<AnyElement>>;
@@ -59,11 +60,29 @@ impl RenderOnce for VirtualList {
             .size_full()
             .child(
                 uniform_list(self.id.clone(), self.count, move |range, window, cx| {
+                    // Each row is laid out alone, sized to its content: a column stretches it to the list's width.
                     rows(range, window, cx)
+                        .into_iter()
+                        .map(|row| {
+                            div()
+                                .w_full()
+                                .flex()
+                                .flex_col()
+                                .child(row)
+                                .into_any_element()
+                        })
+                        .collect()
                 })
                 .track_scroll(&handle)
                 .size_full(),
             )
+            .child(wheel_glide(
+                &self.id,
+                handle.clone(),
+                Axis::Vertical,
+                window,
+                cx,
+            ))
             .child(scrollbar(child_id(&self.id, "bar"), &handle))
     }
 }

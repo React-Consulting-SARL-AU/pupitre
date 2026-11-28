@@ -6,14 +6,15 @@ use std::time::Duration;
 use gpui::{
     AnyElement, App, Axis, ClickEvent, CursorStyle, DispatchPhase, ElementId, EntityId,
     FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Pixels, RenderOnce, ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement,
-    Styled, Task, Window, canvas, div, linear_color_stop, linear_gradient, point,
-    prelude::FluentBuilder, px, relative, svg,
+    Pixels, Point, RenderOnce, ScrollDelta, ScrollEvent, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Task, Window, canvas, div, linear_color_stop,
+    linear_gradient, point, prelude::FluentBuilder, px, relative, svg,
 };
 
 use crate::button::ButtonVariant;
 use crate::clipped::Clipped;
 use crate::focus::{Look, child_id, ring};
+use crate::glide::{Glide, ease_out, glide_of};
 use crate::icon::IconName;
 use crate::icon_button::IconButton;
 use crate::scale::{on, u};
@@ -142,11 +143,6 @@ fn paged(scroll: &ScrollHandle, way: Way, fade: Pixels) -> Pixels {
         .clamp(-scroll.max_offset().x, px(0.))
 }
 
-/// Ease-out: fast from the press, settling on the tab.
-fn eased(progress: f32) -> f32 {
-    1. - (1. - progress).powi(3)
-}
-
 impl Strip {
     /// Glides a page that way, then keeps paging while the arrow stays pressed.
     fn page(self: &Rc<Self>, way: Way, view: EntityId, window: &mut Window, cx: &mut App) {
@@ -172,7 +168,7 @@ impl Strip {
                 for step in 1..=GLIDE_STEPS {
                     cx.background_executor().timer(GLIDE_STEP).await;
 
-                    let x = from + (to - from) * eased(step as f32 / GLIDE_STEPS as f32);
+                    let x = from + (to - from) * ease_out(step as f32 / GLIDE_STEPS as f32);
 
                     strip.scroll.set_offset(point(x, strip.scroll.offset().y));
                     if cx.update(|_, cx| cx.notify(view)).is_err() {
@@ -197,10 +193,8 @@ const GLIDE_STEP: Duration = Duration::from_millis(15);
 const HOLD_DELAY: Duration = Duration::from_millis(350);
 const HOLD_REPEAT: Duration = Duration::from_millis(200);
 
-/// A vertical wheel or swipe over the row moves it sideways while it can, then leaves the rest to the page.
-fn slide(scroll: &ScrollHandle, event: &ScrollEvent, line_height: Pixels) -> bool {
-    let delta = event.delta.pixel_delta(line_height);
-
+/// A vertical swipe over the row moves it sideways while it can, then leaves the rest to the page.
+fn slide(scroll: &ScrollHandle, delta: Point<Pixels>) -> bool {
     if delta.y.abs() <= delta.x.abs() {
         return false;
     }
@@ -302,17 +296,30 @@ fn arrow(
         )
 }
 
-/// Hears every scroll over the row before the tabs or the page do, so any vertical wheel moves it sideways.
-fn wheel_catcher(strip: Rc<Strip>, view: EntityId) -> impl IntoElement {
+/// Hears every scroll over the row before the tabs or the page do: a wheel's notches glide it sideways, a swipe
+/// moves it directly.
+fn wheel_catcher(
+    strip: Rc<Strip>,
+    wheel: Rc<Glide>,
+    gliding: bool,
+    view: EntityId,
+) -> impl IntoElement {
     canvas(
-        |_, _, _| {},
+        move |_, window, _| {
+            if gliding {
+                window.request_animation_frame();
+            }
+        },
         move |bounds, _, window, _| {
-            let strip = strip.clone();
-
             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                if phase == DispatchPhase::Capture
-                    && bounds.contains(&event.position)
-                    && slide(&strip.scroll, event, window.line_height())
+                if phase != DispatchPhase::Capture || !bounds.contains(&event.position) {
+                    return;
+                }
+
+                wheel.wheel(event, Axis::Horizontal, &strip.scroll, window, cx);
+
+                if let ScrollDelta::Pixels(delta) = event.delta
+                    && slide(&strip.scroll, delta)
                 {
                     cx.notify(view);
                     cx.stop_propagation();
@@ -368,6 +375,8 @@ impl RenderOnce for TabBar {
             strip.scroll.scroll_to_item(index);
         }
 
+        let wheel = glide_of(&self.id, window, cx);
+        let gliding = wheel.advance(&strip.scroll, cx);
         let offset = strip.scroll.offset().x;
         let room = strip.scroll.max_offset().x;
         let view = window.current_view();
@@ -413,7 +422,7 @@ impl RenderOnce for TabBar {
                     .track_scroll(&strip.scroll)
                     .children(tabs),
             )
-            .child(wheel_catcher(strip.clone(), view))
+            .child(wheel_catcher(strip.clone(), wheel, gliding, view))
             .when(offset < px(-0.5), |row| {
                 row.child(fade(backdrop, true).child(arrow(
                     &self.id,

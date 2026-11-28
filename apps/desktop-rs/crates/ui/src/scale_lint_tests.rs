@@ -1,9 +1,10 @@
 use std::fs;
 use std::path::Path;
 
-/// Files that write pixels on purpose: the zoom itself, the focus ring's fixed width, and the two themes gpui
-/// takes in pixels (shadows, the scrollbar), which are set again at each zoom.
-const PIXEL_FILES: [&str; 4] = ["scale.rs", "focus.rs", "theme.rs", "scroll.rs"];
+/// Files that write pixels on purpose: the zoom itself, the focus ring's fixed width, the two themes gpui
+/// takes in pixels (shadows, the scrollbar), which are set again at each zoom, and a wheel notch, which Chromium
+/// does not zoom either.
+const PIXEL_FILES: [&str; 5] = ["scale.rs", "focus.rs", "theme.rs", "scroll.rs", "glide.rs"];
 
 /// Literals that must not follow the zoom: nothing, hairlines, and the tolerances of layout arithmetic.
 const PIXEL_LITERALS: [&str; 5] = ["0.", "1.", "0.5", "-0.5", "0.01"];

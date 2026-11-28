@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnyElement, App, CursorStyle, ElementId, Entity, FocusHandle, FontWeight,
+    Anchor, AnyElement, App, Axis, CursorStyle, ElementId, Entity, FocusHandle, FontWeight,
     InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement,
     Pixels, Point, RenderOnce, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
     Window, anchored, deferred, div, prelude::FluentBuilder, px, svg,
@@ -9,6 +9,7 @@ use gpui::{
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::focus::child_id;
+use crate::glide::wheel_glide;
 use crate::icon::IconName;
 use crate::icon_button::IconButton;
 use crate::label::Label;
@@ -282,7 +283,6 @@ impl RenderOnce for Menu {
             highlight,
             scroll,
             max_height,
-            rem: window.rem_size(),
             pick: self.on_pick,
             focus: focus.clone(),
         };
@@ -294,7 +294,7 @@ impl RenderOnce for Menu {
             .when_some(self.on_open_change, |popover, change| {
                 popover.on_open_change(move |open, window, cx| change(open, window, cx))
             })
-            .content(move |close, _, cx| lines.render(close, cx))
+            .content(move |close, window, cx| lines.render(close, window, cx))
     }
 }
 
@@ -306,15 +306,14 @@ struct Lines {
     highlight: Entity<Highlight>,
     scroll: ScrollHandle,
     max_height: Pixels,
-    /// The window's rem at its zoom, for the heights measured against `max_height`.
-    rem: Pixels,
     pick: Option<Pick>,
     focus: FocusHandle,
 }
 
 impl Lines {
-    fn render(self, close: Close, cx: &App) -> gpui::Div {
+    fn render(self, close: Close, window: &mut Window, cx: &mut App) -> gpui::Div {
         let colors = cx.theme().colors;
+        let rem = window.rem_size();
         let Self {
             id,
             heading,
@@ -322,10 +321,10 @@ impl Lines {
             highlight,
             scroll,
             max_height,
-            rem,
             pick,
             focus,
         } = self;
+        let glide = wheel_glide(&id, scroll.clone(), Axis::Vertical, window, cx);
         let steering = Steering {
             values: items.iter().map(|item| item.value.clone()).collect(),
             pickable: items.iter().map(MenuItem::pickable).collect(),
@@ -438,6 +437,7 @@ impl Lines {
                             .track_scroll(&scroll)
                             .children(lines),
                     )
+                    .child(glide)
                     .child(scrollbar(child_id(&id, "bar"), &scroll)),
             )
     }
@@ -524,7 +524,6 @@ impl RenderOnce for ContextMenu {
             .clone();
         let (highlight, scroll) = menu_state(&self.id, window, cx);
         let max_height = room(window);
-        let rem = window.rem_size();
         let margin = on(WINDOW_MARGIN, window);
         let pointed =
             window.use_keyed_state(child_id(&self.id, "pointed"), cx, |_, _| Pointed::default());
@@ -544,11 +543,10 @@ impl RenderOnce for ContextMenu {
                 highlight,
                 scroll,
                 max_height,
-                rem,
                 pick: self.on_pick,
                 focus,
             }
-            .render(close.clone(), cx);
+            .render(close.clone(), window, cx);
 
             deferred(
                 anchored()
