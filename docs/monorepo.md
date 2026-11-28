@@ -249,7 +249,7 @@ Since 3.0.0 the app is `apps/desktop-rs` ([decision 0023](./decisions/0023-deskt
 | macOS certificate | Apple Developer | `Developer ID Application: <Moroccan company> (<Team ID>)` |
 | Notarization key | App Store Connect | API key, *Developer* role, file `AuthKey_<KeyID>.p8` |
 | Workflow runners | GitHub Actions | standard hosted runners, free for a public repository: Ubuntu 24.04 x64 and arm64, Ubuntu 22.04 x64 for the app's Linux build, macOS 15 on Apple Silicon, Windows Server 2025 |
-| AppImage tool | repository variable `APPIMAGETOOL_SHA256` | the SHA-256 of AppImageKit 13's `appimagetool-x86_64.AppImage`, which the Linux job checks before running it |
+| AppImage tool | repository variable `APPIMAGETOOL_SHA256` | the SHA-256 of AppImageKit 13's `obsolete-appimagetool-x86_64.AppImage`, which the Linux job checks before running it |
 | Windows signing | Azure Trusted Signing | account `ppt-signing`, certificate profile `ppt-app` — see [`tasks/windows-signing.md`](./tasks/windows-signing.md) |
 
 Each artifact goes up with a `.sig` file beside it: the Ed25519 signature of the release key, the same as the agent's, over `pupitre-app\n<version>\n<system>\n<architecture>\n<sha256>\n`. Installers are also recorded in the `AppRelease` table, with the file's sum and size. On macOS and Windows, it is the system's signature that protects the installation; on Linux, this one is the only one, and it is verified by hand.
