@@ -10,6 +10,8 @@ paths = [
   '''(^|/)__tests__/''',
   '''_test\.go$''',
   '''\.test\.ts$''',
+  '''^apps/(agent|desktop)-rs/crates/[^/]+/(src/)?([^/]+/)*tests/''',
+  '''^apps/agent-rs/crates/[^/]+/vectors/''',
 ]
 regexes = [
   '''placeholder''',
