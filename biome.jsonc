@@ -15,7 +15,8 @@
       "!**/out",
       "!apps/web/src/routeTree.gen.ts",
       "!packages/db/src/generated",
-      "!apps/agent/internal/contract/schema.json"
+      "!apps/agent/internal/contract/schema.json",
+      "!apps/desktop-rs/contract/app.json"
     ]
   },
   "javascript": {

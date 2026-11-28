@@ -80,6 +80,15 @@ export async function get(
   writeFileSync(file, Buffer.from(await object.arrayBuffer()))
 }
 
+// A dry run holds nothing and says so: it answers as if every object were there.
+export async function has(bucket: Bucket, key: string): Promise<boolean> {
+  if (bucket.dryRun || !bucket.client) {
+    return true
+  }
+
+  return await bucket.client.exists(key)
+}
+
 export const keys = {
   agent: (version: string, file: string) => `agent/${version}/${file}`,
   appDeclarations: (version: string) => `app/${version}/publications.json`,

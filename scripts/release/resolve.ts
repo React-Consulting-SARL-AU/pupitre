@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { appVersion } from "./check"
+import { APP_MANIFEST, appVersion } from "./check"
 import { argumentOf, say, VARIABLES } from "./cli"
 
 export const RELEASE_BRANCH = "staging"
@@ -139,7 +139,7 @@ export function resolve(
 
   if (!VERSION_RE.test(version)) {
     throw new Error(
-      `apps/desktop/package.json declares "${version}", which is not a version.`
+      `${APP_MANIFEST} declares "${version}", which is not a version.`
     )
   }
 

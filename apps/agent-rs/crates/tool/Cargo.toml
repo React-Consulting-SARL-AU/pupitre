@@ -1,0 +1,33 @@
+[package]
+name = "pupitre-tool"
+description = "The tool modules of the catalogue: the vendors' CLIs and their tokens, and the project environment the secret managers fill"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "tool"
+
+[dependencies]
+base64 = "0.22"
+contract.workspace = true
+gocompat.workspace = true
+i18n.workspace = true
+login.workspace = true
+modules.workspace = true
+protocol.workspace = true
+regex.workspace = true
+registry.workspace = true
+runtime.workspace = true
+serde.workspace = true
+sys.workspace = true
+
+[dev-dependencies]
+modtest.workspace = true
+serde_json.workspace = true
+time.workspace = true
+
+[lints]
+workspace = true

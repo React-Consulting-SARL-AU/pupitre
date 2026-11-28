@@ -283,15 +283,15 @@ Squash is forbidden because it rewrites commits: a version's tagged commit would
 | Field | Where it comes from | Without it |
 | --- | --- | --- |
 | `PUPITRE_PUBLISH_TOKEN` | the same value as in step 3, word for word | the version builds and is not declared |
-| `PUPITRE_RELEASE_PRIVATE_KEY` | `cd apps/agent && go run ./tools/release keygen`, once | nothing builds |
+| `PUPITRE_RELEASE_PRIVATE_KEY` | `bun --cwd=apps/agent-rs run release:keygen`, once — the existing pair was made by the Go tool before 3.0.0, in the same format, and stays | nothing builds |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | the second R2 token from step 3, *Object Read & Write* on the two buckets | nothing goes up to the buckets |
 | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | the Developer ID certificate exported from the keychain as `.p12`, `base64 -i certificate.p12 \| pbcopy`, and its password | a `stable` release stops on macOS |
 | `APPLE_API_KEY_CONTENT` | `base64 -i AuthKey_<id>.p8 \| pbcopy` | same |
 | `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | the *Keys* page of App Store Connect | same |
 
-The first three lines are enough for a `beta` build. The others sign and notarize the macOS app: the runner imports the certificate into a throwaway keychain for the duration of the build. Windows requires Azure Trusted Signing — four `AZURE_SIGNING_*` variables and three `AZURE_*` secrets, [`tasks/windows-signing.md`](./tasks/windows-signing.md): without them, a `stable` release stops on the Windows runner.
+The first three lines are enough for a `beta` build. The others sign and notarize the macOS app: the runner imports the certificate into a throwaway keychain for the duration of the build. Windows requires Azure Trusted Signing — three `AZURE_SIGNING_*` variables and three `AZURE_*` secrets, [`tasks/windows-signing.md`](./tasks/windows-signing.md): without them, a `stable` release stops on the Windows runner unless `release.yml` lets it ship unsigned. The Linux build also needs one repository **variable**, not a secret: `APPIMAGETOOL_SHA256`, the SHA-256 of AppImageKit 13's `appimagetool-x86_64.AppImage`, which the runner downloads and checks before running it (`gh variable set APPIMAGETOOL_SHA256 --body <sha256>`, from a file you downloaded and hashed yourself).
 
-**The publication key deserves a sentence.** A single key pair signs everything Pupitre publishes, forever. Its private half is in this note and nowhere else; its public half is already written in the app's code. The two go together: an app that knows one public key and an agent signed with another refuse every update, with no useful message. Do not regenerate it.
+**The publication key deserves a sentence.** A single key pair signs everything Pupitre publishes, forever. Its private half is in this note and nowhere else; its public half is `AGENT_RELEASE_PUBLIC_KEY` in `packages/shared/src/releases`, which the release builds into the app and the agent, and `agent build` refuses a private key whose public half is not that one. The two go together: an app that knows one public key and an agent signed with another refuse every update, with no useful message. Do not regenerate it.
 
 **Rotating the publication token cuts nothing**, in this order: set the new one on the Worker as `PUPITRE_PUBLISH_TOKEN` and the old one as `PUPITRE_PUBLISH_TOKEN_PREVIOUS`, change the note's field, then remove the old one. The platform accepts both in the meantime.
 
@@ -314,7 +314,7 @@ Going back is promoting the previous version: `gh workflow run promote.yml -f ve
 curl -s https://app.pupitre.studio/api/v1/health                      # {"ok":true}
 curl -sI https://pupitre.studio | head -1                             # 200
 curl -s "https://app.pupitre.studio/api/v1/releases/app/latest" | head -c 200
-curl -sI https://dl.pupitre.studio/app/0.1.0/latest.yml | head -1     # 200
+curl -s https://dl.pupitre.studio/app/stable/release.json | head -c 200   # the version the installed apps update to
 ```
 
 Then, by hand: open the `.dmg` on a Mac that has never seen the certificate, with no warning; install on Windows without SmartScreen blocking; and have the app install the agent on a test server.

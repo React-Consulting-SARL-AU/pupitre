@@ -1,0 +1,70 @@
+[package]
+name = "pupitre-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "pupitre"
+path = "src/main.rs"
+
+[dependencies]
+gpui.workspace = true
+gpui_platform.workspace = true
+gpui-base.workspace = true
+ui.workspace = true
+contract.workspace = true
+agent-client.workspace = true
+data = { path = "../data", package = "pupitre-data" }
+terminal = { path = "../terminal", package = "pupitre-terminal" }
+system = { path = "../system", package = "pupitre-system" }
+local-mcp = { path = "../local-mcp", package = "pupitre-local-mcp" }
+integration = { path = "../integration", package = "pupitre-integration" }
+updater = { path = "../updater", package = "pupitre-updater" }
+platform = { path = "../platform", package = "pupitre-platform" }
+serde.workspace = true
+serde_json.workspace = true
+futures.workspace = true
+thiserror.workspace = true
+log.workspace = true
+env_logger.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+getrandom = "0.3"
+unicode-normalization = "0.1"
+base64 = "0.22"
+sha2 = "0.10"
+regex = "1"
+tree-sitter = "0.25"
+tree-sitter-bash = "0.25"
+tree-sitter-containerfile = "0.9"
+tree-sitter-css = "0.25"
+tree-sitter-go = "0.25"
+tree-sitter-html = "0.23"
+tree-sitter-java = "0.23"
+tree-sitter-javascript = "0.25"
+tree-sitter-json = "0.24"
+tree-sitter-kotlin-ng = "1.1"
+tree-sitter-md = "0.5"
+tree-sitter-php = "0.25"
+tree-sitter-python = "0.25"
+tree-sitter-rust = "0.24"
+tree-sitter-sequel = "0.3"
+tree-sitter-toml-ng = "0.7"
+tree-sitter-typescript = "0.23"
+tree-sitter-yaml = "0.7"
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["test-support"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+async-io.workspace = true
+tempfile.workspace = true
+
+# The screenshots draw with the headless Metal renderer: Linux and Windows build the tests without them.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_apple = { package = "gpui-pre-apple", version = "=0.3.14" }
+
+[lints]
+workspace = true

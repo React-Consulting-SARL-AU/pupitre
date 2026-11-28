@@ -1,3 +1,5 @@
+import { AGENT_RELEASE_PUBLIC_KEY } from "../../packages/shared/src/releases"
+
 export const VARIABLES = {
   version: "PUPITRE_RELEASE_VERSION",
   channel: "PUPITRE_RELEASE_CHANNEL",
@@ -7,7 +9,13 @@ export const VARIABLES = {
   agentBucket: "PUPITRE_R2_BUCKET",
   publishToken: "PUPITRE_PUBLISH_TOKEN",
   privateKey: "PUPITRE_RELEASE_PRIVATE_KEY",
+  publicKey: "PUPITRE_RELEASE_PUBLIC_KEY",
 } as const
+
+// The key every installed app and agent trusts; overridden only to dry-run the chain with a throwaway pair.
+export function releasePublicKey(env: NodeJS.ProcessEnv): string {
+  return env[VARIABLES.publicKey] || AGENT_RELEASE_PUBLIC_KEY
+}
 
 export function argumentOf(
   argv: readonly string[],

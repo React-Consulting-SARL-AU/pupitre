@@ -1,0 +1,21 @@
+[package]
+name = "pupitre-sudo"
+description = "dev's sudoers rule (decision 0015): the exact lines sudo runs without a password, written through visudo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "sudo"
+
+[dependencies]
+contract.workspace = true
+sys.workspace = true
+
+[dev-dependencies]
+sys = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

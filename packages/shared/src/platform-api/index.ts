@@ -2,6 +2,9 @@ import { z } from "zod"
 
 export const PLATFORM_API_PATH = "/api/v1"
 
+// The OAuth client the desktop app signs in as, through the device flow.
+export const DESKTOP_CLIENT_ID = "pupitre-desktop"
+
 // The platform's vocabulary, not the agent's own, which `hello` speaks.
 const SERVER_LICENSES = ["valid", "grace", "suspended"] as const
 

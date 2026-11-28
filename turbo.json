@@ -51,6 +51,13 @@
       "cache": false,
       "dependsOn": ["^build"]
     },
+    // Cargo keeps its own cache under target/; turbo would only copy gigabytes of it.
+    "@pupitre/agent-rs#build": {
+      "cache": false
+    },
+    "@pupitre/desktop-rs#build": {
+      "cache": false
+    },
     "@pupitre/db#build": {
       "outputs": ["src/generated/**"]
     },

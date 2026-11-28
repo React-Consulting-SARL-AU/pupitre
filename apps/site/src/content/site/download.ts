@@ -17,6 +17,7 @@ export interface DownloadContent {
     detecting: string
   }
   account: { title: string; body: string; cta: string }
+  upgrade: { title: string; body: string }
   os: Record<OperatingSystem, { name: string; note: string }>
   arch: Record<string, string>
   assets: {

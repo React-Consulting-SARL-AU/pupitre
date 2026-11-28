@@ -1,0 +1,22 @@
+{
+  "keys": [
+    {
+      "id": "k7qm2xvb4n1d",
+      "name": "Studio MacBook",
+      "projects": null,
+      "created_at": "2026-10-02T08:14:00Z"
+    },
+    {
+      "id": "p3rt9wza6c2e",
+      "name": "iPhone simulator",
+      "projects": ["flyleaf-api"],
+      "created_at": "2026-11-12T16:40:00Z"
+    },
+    {
+      "id": "c8lx4nhe0q7r",
+      "name": "Client review",
+      "projects": ["intranet", "vite-starter"],
+      "created_at": "2026-11-24T10:05:00Z"
+    }
+  ]
+}

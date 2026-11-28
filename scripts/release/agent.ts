@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { arch as hostArch, platform as hostPlatform } from "node:os"
 import path from "node:path"
 import { PROTOCOL_VERSION } from "../../packages/shared/src/agent-protocol/envelope"
-import { hasFlag, say, variable } from "./cli"
+import { hasFlag, releasePublicKey, say, variable } from "./cli"
 import {
   type AgentPublication,
   declareAgent,
@@ -15,7 +15,7 @@ import { run } from "./shell"
 // The platform holds the hashes of a version's first declaration, so a version already in the bucket is reused, never rebuilt.
 const ROOT = path.resolve(import.meta.dir, "../..")
 
-export const AGENT_DIR = path.join(ROOT, "apps/agent")
+export const AGENT_DIR = path.join(ROOT, "apps/agent-rs")
 
 export const AGENT_DIST = path.join(AGENT_DIR, "dist/release")
 
@@ -109,6 +109,15 @@ export function helloFrom(version: string): string {
   })
 }
 
+// Signed by a key the apps do not carry, a release would install nowhere and say nothing useful.
+export function refuseForeignKey(derived: string, trusted: string): void {
+  if (derived !== trusted) {
+    throw new Error(
+      `the release private key's public half is ${derived}, the apps trust ${trusted}: nothing it signs would install.`
+    )
+  }
+}
+
 async function alreadyBuilt(version: string, vault: Bucket): Promise<boolean> {
   if (!vault.client) {
     return false
@@ -141,6 +150,16 @@ export async function buildAgent(
     return
   }
 
+  const derived = run(["bun", "run", "--silent", "release:public-key"], {
+    capture: true,
+    cwd: AGENT_DIR,
+    dryRun,
+  }).trim()
+
+  if (!dryRun) {
+    refuseForeignKey(derived, releasePublicKey(env))
+  }
+
   run(["bun", "run", "release"], { cwd: AGENT_DIR, dryRun })
 
   if (dryRun) {
@@ -157,12 +176,7 @@ export async function buildAgent(
 }
 
 export function smokeAgent(env: NodeJS.ProcessEnv): void {
-  const publicKey = run(["go", "run", "./tools/release", "public-key"], {
-    capture: true,
-    cwd: AGENT_DIR,
-  }).trim()
-
-  smoke(variable(env, "version"), publicKey)
+  smoke(variable(env, "version"), releasePublicKey(env))
 }
 
 export function readAgentPublications(file: string): AgentPublication[] {

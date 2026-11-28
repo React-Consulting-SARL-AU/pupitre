@@ -1,0 +1,22 @@
+:root {
+  --gap: 12px;
+  --radius: 6px;
+}
+
+/* One order per line */
+.orders li {
+  display: flex;
+  gap: var(--gap);
+  padding: 8px 0;
+  border-bottom: 1px solid #e5e5e5;
+}
+
+.orders li[data-paid="false"] {
+  opacity: 0.6;
+}
+
+@media (max-width: 640px) {
+  .orders {
+    padding: 0 16px;
+  }
+}

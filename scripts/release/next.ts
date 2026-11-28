@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { appVersion } from "./check"
+import { APP_MANIFEST, appVersion, WORKSPACE_VERSION_RE } from "./check"
 import { argumentOf, say } from "./cli"
 import {
   bump,
@@ -10,12 +10,11 @@ import {
   originTags,
   pendingVersion,
 } from "./resolve"
+import { run } from "./shell"
 
 const ROOT = path.resolve(import.meta.dir, "../..")
 
-const MANIFEST = path.join(ROOT, "apps/desktop/package.json")
-
-const VERSION_LINE_RE = /^(\s*"version":\s*")[^"]*(")/m
+const MANIFEST = path.join(ROOT, APP_MANIFEST)
 
 export function partOf(argv: readonly string[]): "major" | "minor" | "patch" {
   if (argv.includes("--major")) {
@@ -81,11 +80,26 @@ export function nextVersion(
 export function writeAppVersion(version: string, manifest = MANIFEST): void {
   const source = readFileSync(manifest, "utf8")
 
-  if (!VERSION_LINE_RE.test(source)) {
+  if (!WORKSPACE_VERSION_RE.test(source)) {
     throw new Error(`${manifest} has no "version" line.`)
   }
 
-  writeFileSync(manifest, source.replace(VERSION_LINE_RE, `$1${version}$2`))
+  writeFileSync(
+    manifest,
+    source.replace(WORKSPACE_VERSION_RE, `$1${version}$3`)
+  )
+}
+
+// The lockfile names each crate of the workspace with its version: `--locked` builds refuse a stale one.
+function lockAppVersion(): void {
+  run([
+    "cargo",
+    "update",
+    "--workspace",
+    "--offline",
+    "--manifest-path",
+    MANIFEST,
+  ])
 }
 
 export function nextCommand(argv: readonly string[]): void {
@@ -95,9 +109,10 @@ export function nextCommand(argv: readonly string[]): void {
   const version = nextVersion(argv, last, appVersion(), pending)
 
   writeAppVersion(version)
+  lockAppVersion()
   say(
     pending
-      ? `v${pending} is tagged here and not on origin: resuming it (apps/desktop/package.json)`
-      : `${last ?? "no tag yet"} -> ${version} (apps/desktop/package.json)`
+      ? `v${pending} is tagged here and not on origin: resuming it (${APP_MANIFEST})`
+      : `${last ?? "no tag yet"} -> ${version} (${APP_MANIFEST})`
   )
 }

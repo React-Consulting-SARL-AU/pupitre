@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pupitre
+Exec=pupitre %U
+Icon=pupitre
+Terminal=false
+Categories=Development;
+MimeType=x-scheme-handler/@URL_SCHEME@;
+StartupWMClass=pupitre

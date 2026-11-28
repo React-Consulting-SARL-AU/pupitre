@@ -1,0 +1,36 @@
+[package]
+name = "pupitre-core-modules"
+description = "The mandatory core modules of the catalogue: system, hardening and backup settings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "core_modules"
+
+[dependencies]
+contract.workspace = true
+devcli.workspace = true
+gocompat.workspace = true
+i18n.workspace = true
+keys.workspace = true
+getrandom = "0.4"
+modules.workspace = true
+platform.workspace = true
+protocol.workspace = true
+regex.workspace = true
+runtime.workspace = true
+s3 = { path = "../s3", package = "pupitre-s3" }
+serde.workspace = true
+sudo.workspace = true
+sys.workspace = true
+
+[dev-dependencies]
+modtest.workspace = true
+s3 = { path = "../s3", package = "pupitre-s3", features = ["fake"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

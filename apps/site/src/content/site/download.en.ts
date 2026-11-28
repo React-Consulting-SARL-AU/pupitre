@@ -17,6 +17,10 @@ export const downloadEn: DownloadContent = {
     body: "Pupitre signs in to a Pupitre account. Create it first: an email address is enough, and no card is asked for.",
     cta: "Create an account",
   },
+  upgrade: {
+    title: "Coming from Pupitre 2",
+    body: "Pupitre 2 does not update itself to Pupitre 3: download it below and install it as the first time. At its first launch, Pupitre 3 offers to take over your keys, your servers and your settings from Pupitre 2, and copies nothing without your yes. The app then offers to update each server’s agent, as for any version.",
+  },
   os: {
     macos: {
       name: "macOS",

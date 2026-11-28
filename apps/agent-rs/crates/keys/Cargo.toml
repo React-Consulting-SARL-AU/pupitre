@@ -1,0 +1,33 @@
+[package]
+name = "pupitre-keys"
+description = "The marked authorized_keys block, the signers of decision 0014 and their SSHSIG approvals, keys reset"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "keys"
+
+[dependencies]
+base64 = "0.22"
+contract.workspace = true
+ed25519-compact = { version = "2.6", default-features = false }
+gocompat.workspace = true
+p256 = { version = "0.13", default-features = false, features = ["ecdsa"] }
+p384 = { version = "0.13", default-features = false, features = ["ecdsa"] }
+p521 = { version = "0.13", default-features = false, features = ["ecdsa"] }
+regex.workspace = true
+serde.workspace = true
+sha2 = "0.10"
+sys.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+golden.workspace = true
+sys = { workspace = true, features = ["fake"] }
+tempfile = "3"
+
+[lints]
+workspace = true

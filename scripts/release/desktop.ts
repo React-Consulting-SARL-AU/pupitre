@@ -1,32 +1,18 @@
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs"
-import { tmpdir } from "node:os"
+import { copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs"
 import path from "node:path"
-import {
-  artefactOf,
-  installerOf,
-  isFeed,
-} from "../../apps/desktop/scripts/release-artefacts"
-import { AGENT_DIST, ARCHES } from "./agent"
-import { hasFlag, say, variable } from "./cli"
-import { type Bucket, bucket, get, keys } from "./r2"
+import { artefactOf } from "../../packages/shared/src/releases/artefacts"
+import { hasFlag, releasePublicKey, say, variable } from "./cli"
 import { run } from "./shell"
 
 // One system per host: notarization and Trusted Signing cannot cross-build.
 const ROOT = path.resolve(import.meta.dir, "../..")
 
-const DESKTOP_DIR = path.join(ROOT, "apps/desktop")
+const DESKTOP_DIR = path.join(ROOT, "apps/desktop-rs")
 
-const DESKTOP_DIST = path.join(DESKTOP_DIR, "dist")
+const PACKAGE_DIR = path.join(DESKTOP_DIR, "target/package")
 
 // The release workflow hands this folder to the publish job as a run artifact.
-const STAGE_DIR = path.join(DESKTOP_DIST, "stage")
+export const STAGE_DIR = path.join(DESKTOP_DIR, "target/stage")
 
 const SYSTEMS = {
   darwin: "macos",
@@ -35,12 +21,6 @@ const SYSTEMS = {
 } as const
 
 export type System = (typeof SYSTEMS)[keyof typeof SYSTEMS]
-
-const FEED_OF: Record<System, string> = {
-  linux: "latest-linux.yml",
-  macos: "latest-mac.yml",
-  windows: "latest.yml",
-}
 
 export function systemOfHost(platform: string): System {
   const system = SYSTEMS[platform as keyof typeof SYSTEMS]
@@ -56,15 +36,7 @@ export function publishable(
   system: System,
   files: readonly string[]
 ): string[] {
-  const ofSystem = (file: string) => artefactOf(file)?.os === system
-
-  return files
-    .filter(
-      (file) =>
-        ofSystem(installerOf(file)) ||
-        (isFeed(file) && file === FEED_OF[system])
-    )
-    .sort()
+  return files.filter((file) => artefactOf(file)?.os === system).sort()
 }
 
 const STABLE_CHANNEL = "stable"
@@ -81,7 +53,6 @@ const WINDOWS_SIGNING = [
   "AZURE_SIGNING_ENDPOINT",
   "AZURE_SIGNING_ACCOUNT",
   "AZURE_SIGNING_PROFILE",
-  "AZURE_SIGNING_PUBLISHER",
   "AZURE_TENANT_ID",
   "AZURE_CLIENT_ID",
   "AZURE_CLIENT_SECRET",
@@ -100,202 +71,87 @@ export function windowsSigningRequired(
   return signingRequired(channel) && env.PUPITRE_ALLOW_UNSIGNED_WINDOWS !== "1"
 }
 
-function refuseUnsigned(
-  env: NodeJS.ProcessEnv,
-  names: readonly string[],
-  system: string
-): void {
-  const missing = names.filter((name) => !env[name])
-
-  if (missing.length > 0) {
-    throw new Error(
-      `the stable channel ships a signed ${system} app: ${missing.join(", ")} not set.`
-    )
-  }
-}
-
-// electron-builder silently skips signing without an identity; stable must fail instead.
-export function enforcedSigning(system: System, required: boolean): string[] {
-  if (!required || system === "linux") {
-    return []
-  }
-
-  return [`-c.${system === "macos" ? "mac" : "win"}.forceCodeSigning=true`]
-}
-
-export function macSigning(
-  env: NodeJS.ProcessEnv,
-  keyFile: (content: string) => string,
-  required: boolean
-): NodeJS.ProcessEnv {
-  if (required) {
-    refuseUnsigned(env, MAC_SIGNING, "macOS")
-  }
-
-  const keyContent = env.APPLE_API_KEY_CONTENT
-  const keyId = env.APPLE_API_KEY_ID
-  const issuer = env.APPLE_API_ISSUER
-  const certificate = env.APPLE_CERTIFICATE
-  const password = env.APPLE_CERTIFICATE_PASSWORD
-
-  if (keyContent && keyId && issuer) {
-    return {
-      APPLE_API_ISSUER: issuer,
-      APPLE_API_KEY: keyFile(keyContent),
-      APPLE_API_KEY_ID: keyId,
-      // Notarization stays silent for minutes otherwise.
-      DEBUG: "electron-notarize*",
-      ...(certificate && password
-        ? { CSC_KEY_PASSWORD: password, CSC_LINK: certificate }
-        : {}),
-    }
-  }
-
-  say(
-    "Apple notarization is not configured: the macOS build is neither signed nor notarized."
-  )
-
-  return { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
-}
-
-export function windowsSigning(
-  env: NodeJS.ProcessEnv,
-  required: boolean
+// The packaging scripts sign only when handed the names: a stable build must stop before, not ship unsigned.
+export function missingSigning(
+  system: System,
+  channel: string,
+  env: NodeJS.ProcessEnv
 ): string[] {
-  if (required) {
-    refuseUnsigned(env, WINDOWS_SIGNING, "Windows")
-  }
+  const names = {
+    linux: [],
+    macos: signingRequired(channel) ? MAC_SIGNING : [],
+    windows: windowsSigningRequired(channel, env) ? WINDOWS_SIGNING : [],
+  }[system]
 
-  const endpoint = env.AZURE_SIGNING_ENDPOINT
-  const account = env.AZURE_SIGNING_ACCOUNT
-  const profile = env.AZURE_SIGNING_PROFILE
-  // Trusted Signing does not report the subject name the updater checks signers against.
-  const publisher = env.AZURE_SIGNING_PUBLISHER
-
-  if (endpoint && account && profile) {
-    return [
-      `-c.win.azureSignOptions.endpoint=${endpoint}`,
-      `-c.win.azureSignOptions.codeSigningAccountName=${account}`,
-      `-c.win.azureSignOptions.certificateProfileName=${profile}`,
-      ...(publisher
-        ? [`-c.win.azureSignOptions.publisherName=${publisher}`]
-        : []),
-    ]
-  }
-
-  say("Azure Trusted Signing is not configured: the Windows build is unsigned.")
-
-  return []
+  return names.filter((name) => !env[name])
 }
 
-async function fetchAgent(version: string, vault: Bucket): Promise<void> {
-  mkdirSync(AGENT_DIST, { recursive: true })
+const PACKAGERS: Record<System, string[]> = {
+  linux: ["bash", "packaging/linux/package.sh"],
+  macos: ["bash", "packaging/macos/package.sh"],
+  windows: ["pwsh", "-NoProfile", "-File", "packaging/windows/package.ps1"],
+}
 
-  for (const file of [
-    ...ARCHES.map((arch) => `pupitred-linux-${arch}`),
-    "release.json",
-  ]) {
-    await get(vault, keys.agent(version, file), path.join(AGENT_DIST, file))
+// What the app is built with: where it updates from, on which channel, and the key it trusts.
+export function buildSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return {
+    PUPITRE_DOWNLOADS_URL: variable(env, "downloadsUrl"),
+    PUPITRE_PACKAGE_DIR: PACKAGE_DIR,
+    PUPITRE_RELEASE_PUBLIC_KEY: releasePublicKey(env),
+    PUPITRE_RELEASE_VERSION: variable(env, "version"),
+    PUPITRE_UPDATE_CHANNEL: variable(env, "channel"),
   }
 }
 
 function build(system: System, env: NodeJS.ProcessEnv, dryRun: boolean): void {
   const channel = variable(env, "channel")
-  const required = signingRequired(channel)
-  const shared: NodeJS.ProcessEnv = {
-    MAIN_VITE_UPDATE_CHANNEL: channel,
-    PUPITRE_AGENT_DIST: "../agent/dist/release",
-    PUPITRE_DOWNLOADS_URL: variable(env, "downloadsUrl"),
+  const missing = missingSigning(system, channel, env)
+
+  if (missing.length > 0) {
+    throw new Error(
+      `the ${channel} channel ships a signed ${system} app: ${missing.join(", ")} not set.`
+    )
   }
 
-  run(["node", "node_modules/electron/install.js"], {
+  if (system === "windows" && !windowsSigningRequired(channel, env)) {
+    say(
+      "PUPITRE_ALLOW_UNSIGNED_WINDOWS is set: this Windows build may ship without Authenticode."
+    )
+  }
+
+  rmSync(PACKAGE_DIR, { force: true, recursive: true })
+  run(PACKAGERS[system], {
     cwd: DESKTOP_DIR,
     dryRun,
+    env: buildSettings(env),
   })
-
-  if (system === "macos") {
-    const temp = mkdtempSync(path.join(tmpdir(), "pupitre-notarize-"))
-
-    try {
-      const signing = macSigning(
-        env,
-        (content) => {
-          const file = path.join(temp, "apple-api-key.p8")
-
-          writeFileSync(file, Buffer.from(content, "base64"), { mode: 0o600 })
-
-          return file
-        },
-        required
-      )
-
-      run(["bun", "run", "build:mac", ...enforcedSigning(system, required)], {
-        cwd: DESKTOP_DIR,
-        dryRun,
-        env: { ...shared, ...signing },
-      })
-    } finally {
-      rmSync(temp, { force: true, recursive: true })
-    }
-
-    return
-  }
-
-  if (system === "windows") {
-    const windowsRequired = windowsSigningRequired(channel, env)
-
-    if (required && !windowsRequired) {
-      say(
-        "PUPITRE_ALLOW_UNSIGNED_WINDOWS is set: this stable Windows build may ship without Authenticode."
-      )
-    }
-
-    run(
-      [
-        "bun",
-        "run",
-        "build:win",
-        ...windowsSigning(env, windowsRequired),
-        ...enforcedSigning(system, windowsRequired),
-      ],
-      { cwd: DESKTOP_DIR, dryRun, env: shared }
-    )
-
-    return
-  }
-
-  run(["bun", "run", "build:linux"], { cwd: DESKTOP_DIR, dryRun, env: shared })
 }
 
 function stage(system: System, dryRun: boolean): void {
-  const files = publishable(system, dryRun ? [] : readdirSync(DESKTOP_DIST))
+  const files = publishable(system, dryRun ? [] : readdirSync(PACKAGE_DIR))
 
   if (files.length === 0 && !dryRun) {
     throw new Error(
-      `${DESKTOP_DIST} holds nothing publishable: the build produced no installer.`
+      `${PACKAGE_DIR} holds nothing publishable: the build produced no installer.`
     )
   }
 
   mkdirSync(STAGE_DIR, { recursive: true })
 
   for (const file of files) {
-    copyFileSync(path.join(DESKTOP_DIST, file), path.join(STAGE_DIR, file))
+    copyFileSync(path.join(PACKAGE_DIR, file), path.join(STAGE_DIR, file))
   }
 
   say(`${system}: ${files.length} files staged in ${STAGE_DIR}`)
 }
 
-export async function desktopCommand(
+export function desktopCommand(
   argv: readonly string[],
   env: NodeJS.ProcessEnv = process.env
-): Promise<void> {
+): void {
   const dryRun = hasFlag(argv, "dry-run")
-  const version = variable(env, "version")
-  const vault = bucket(variable(env, "agentBucket"), env, dryRun)
-
   const system = systemOfHost(process.platform)
 
-  await fetchAgent(version, vault)
   build(system, env, dryRun)
   stage(system, dryRun)
 }

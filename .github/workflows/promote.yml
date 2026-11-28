@@ -11,6 +11,11 @@ on:
         type: choice
         options: [stable, beta]
         default: stable
+      only:
+        description: Ce qui est promu — l'agent seul ramène Go 2.7 sous l'app Rust
+        type: choice
+        options: [both, agent, app]
+        default: both
 
 concurrency:
   group: promote
@@ -34,21 +39,18 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Read the release settings
         run: grep -Ev '^\s*(#|$)|op://' scripts/release/release.env.tpl >> "$GITHUB_ENV"
 
       - name: Promote
-        run: bun scripts/release/index.ts promote "--version=$VERSION" "--channel=$CHANNEL"
+        run: bun scripts/release/index.ts promote "--version=$VERSION" "--channel=$CHANNEL" "--only=$ONLY"
         env:
           VERSION: ${{ inputs.version }}
           CHANNEL: ${{ inputs.channel }}
+          ONLY: ${{ inputs.only }}
           PUPITRE_PUBLISH_TOKEN: ${{ secrets.PUPITRE_PUBLISH_TOKEN }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

@@ -1,0 +1,31 @@
+[package]
+name = "pupitre-platform"
+description = "The platform's HTTPS client and the server token"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "platform"
+
+[dependencies]
+contract.workspace = true
+gocompat.workspace = true
+i18n.workspace = true
+keys.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-graviola = "0.4"
+rustls-native-certs = "0.8"
+serde.workspace = true
+sys.workspace = true
+time.workspace = true
+ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "gzip"] }
+
+[dev-dependencies]
+golden.workspace = true
+sys = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

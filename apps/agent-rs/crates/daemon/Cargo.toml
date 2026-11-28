@@ -1,0 +1,36 @@
+[package]
+name = "pupitre-daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "daemon"
+
+[dependencies]
+contract.workspace = true
+gocompat.workspace = true
+i18n.workspace = true
+keys.workspace = true
+libc.workspace = true
+license.workspace = true
+modules.workspace = true
+platform.workspace = true
+protocol.workspace = true
+serde.workspace = true
+state.workspace = true
+sys.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+base64 = "0.22"
+ed25519-compact = { version = "2.6", default-features = false }
+serde_json.workspace = true
+sha2 = "0.10"
+sys = { workspace = true, features = ["fake"] }
+tempfile = "3"
+
+[lints]
+workspace = true

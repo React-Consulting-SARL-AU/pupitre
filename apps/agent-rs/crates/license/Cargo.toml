@@ -1,0 +1,28 @@
+[package]
+name = "pupitre-license"
+description = "Licence, cache, restricted mode"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+name = "license"
+
+[features]
+dev = []
+
+[dependencies]
+contract.workspace = true
+gocompat.workspace = true
+platform.workspace = true
+serde.workspace = true
+sys.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+sys = { workspace = true, features = ["fake"] }
+
+[lints]
+workspace = true

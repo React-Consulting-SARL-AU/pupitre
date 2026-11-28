@@ -2,16 +2,20 @@ import { createHash, createPrivateKey, type KeyObject, sign } from "node:crypto"
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import {
-  type Artefact,
-  absoluteFeed,
-  artefactOf,
-  FEEDS,
-  feedKey,
-  isCompanion,
-  objectKey,
+  APP_UPDATE_MANIFEST,
+  type AppUpdateBuild,
+  type AppUpdateManifest,
+  AppUpdateManifestSchema,
+  DESKTOP_SYSTEMS,
   signedAppMessage,
-  signedArtefactOf,
-} from "../../apps/desktop/scripts/release-artefacts"
+} from "../../packages/shared/src/releases"
+import {
+  type AppArtefact,
+  artefactOf,
+  channelKey,
+  downloadUrl,
+  objectKey,
+} from "../../packages/shared/src/releases/artefacts"
 import { NOTES_LOCALE, readEntry } from "../release-notes"
 import { hasFlag, say, VARIABLES, variable } from "./cli"
 import { type AppPublication, declareApp, platformFromEnv } from "./platform"
@@ -20,7 +24,7 @@ import { type Bucket, bucket, keys, put } from "./r2"
 // Runner only: the release key lives in the runner's secrets, never on a workstation.
 const ROOT = path.resolve(import.meta.dir, "../..")
 
-const WORK_DIR = path.join(ROOT, "apps/desktop/dist/publish")
+const WORK_DIR = path.join(ROOT, "apps/desktop-rs/target/publish")
 
 const ED25519_PKCS8_PREFIX = "302e020100300506032b657004220420"
 
@@ -51,9 +55,11 @@ export function signArtefact(
   arch: string,
   sha256: string
 ): string {
-  return sign(null, signedAppMessage(version, os, arch, sha256), key).toString(
-    "base64"
-  )
+  return sign(
+    null,
+    Buffer.from(signedAppMessage(version, os, arch, sha256)),
+    key
+  ).toString("base64")
 }
 
 interface Publish {
@@ -65,16 +71,22 @@ interface Publish {
   bucket: Bucket
 }
 
-// Each system's feed travels with its installers: a missing one is a build job that handed nothing over.
+// Each system must leave what its installed apps update from: a missing one is a build job that handed nothing over.
 export function requireEverySystem(
   files: readonly string[],
   version: string
 ): void {
-  const missing = FEEDS.filter((feed) => !files.includes(feed))
+  const updated = new Set(
+    files
+      .map(artefactOf)
+      .filter((artefact) => artefact?.update)
+      .map((artefact) => artefact?.os)
+  )
+  const missing = DESKTOP_SYSTEMS.filter((system) => !updated.has(system))
 
   if (missing.length > 0) {
     throw new Error(
-      `${missing.join(", ")} missing from ${WORK_DIR}: a system left no app for ${version}.`
+      `${missing.join(", ")} left no update in ${WORK_DIR}: a system left no app for ${version}.`
     )
   }
 }
@@ -93,18 +105,18 @@ function stagedFiles(version: string, dryRun: boolean): string[] {
   return files
 }
 
-interface Signed {
+export interface Signed {
+  artefact: AppArtefact
   bytes: number
   sha256: string
   signature: string
 }
 
 async function publishSigned(
-  file: string,
-  artefact: Artefact,
+  artefact: AppArtefact,
   settings: Publish
 ): Promise<Signed> {
-  const local = path.join(WORK_DIR, file)
+  const local = path.join(WORK_DIR, artefact.file)
   const content = readFileSync(local)
   const sha256 = createHash("sha256").update(content).digest("hex")
   const signature = settings.key
@@ -118,55 +130,81 @@ async function publishSigned(
     : ""
 
   writeFileSync(`${local}.sig`, `${signature}\n`)
-  await put(settings.bucket, objectKey(settings.version, file), local)
+  await put(settings.bucket, objectKey(settings.version, artefact.file), local)
   await put(
     settings.bucket,
-    objectKey(settings.version, `${file}.sig`),
+    objectKey(settings.version, `${artefact.file}.sig`),
     `${local}.sig`
   )
 
-  return { bytes: content.byteLength, sha256, signature }
+  return { artefact, bytes: content.byteLength, sha256, signature }
 }
 
-async function publishInstaller(
-  file: string,
-  settings: Publish
-): Promise<AppPublication | null> {
-  const artefact = artefactOf(file)
-
-  if (!artefact) {
-    return null
-  }
-
-  const { bytes, sha256, signature } = await publishSigned(
-    file,
-    artefact,
-    settings
-  )
-
+function publicationOf(signed: Signed, settings: Publish): AppPublication {
   return {
-    arch: artefact.arch,
-    bytes,
+    arch: signed.artefact.arch,
+    bytes: signed.bytes,
     channel: settings.channel,
-    format: artefact.format,
+    format: signed.artefact.format,
     notes: settings.notes,
-    os: artefact.os,
-    r2_key: objectKey(settings.version, file),
-    sha256,
-    signature,
+    os: signed.artefact.os,
+    r2_key: objectKey(settings.version, signed.artefact.file),
+    sha256: signed.sha256,
+    signature: signed.signature,
     version: settings.version,
   }
 }
 
-async function publishFeed(file: string, settings: Publish): Promise<void> {
-  const local = path.join(WORK_DIR, file)
+export function updateManifest(
+  version: string,
+  notes: string,
+  base: string,
+  signed: readonly Signed[]
+): AppUpdateManifest {
+  const builds: AppUpdateBuild[] = signed
+    .filter((one) => one.artefact.update)
+    .map((one) => ({
+      arch: one.artefact.arch,
+      bytes: one.bytes,
+      format: one.artefact.format as AppUpdateBuild["format"],
+      os: one.artefact.os,
+      sha256: one.sha256,
+      signature: one.signature,
+      url: downloadUrl(base, version, one.artefact.file),
+    }))
 
-  writeFileSync(
-    local,
-    absoluteFeed(readFileSync(local, "utf8"), settings.base, settings.version)
+  return AppUpdateManifestSchema.parse({ builds, notes, version })
+}
+
+// The version's folder first, the channel's last: an app reads the channel, and must find every file it names.
+async function publishManifest(
+  signed: readonly Signed[],
+  settings: Publish,
+  dryRun: boolean
+): Promise<void> {
+  const local = path.join(WORK_DIR, APP_UPDATE_MANIFEST)
+
+  if (!dryRun) {
+    const manifest = updateManifest(
+      settings.version,
+      settings.notes,
+      settings.base,
+      signed
+    )
+
+    writeFileSync(local, `${JSON.stringify(manifest, null, 2)}\n`)
+  }
+
+  await put(
+    settings.bucket,
+    objectKey(settings.version, APP_UPDATE_MANIFEST),
+    local
   )
-  await put(settings.bucket, objectKey(settings.version, file), local)
-  await put(settings.bucket, feedKey(settings.channel, file), local)
+  await put(
+    settings.bucket,
+    channelKey(settings.channel, APP_UPDATE_MANIFEST),
+    local
+  )
 }
 
 export async function publishApp(
@@ -187,39 +225,25 @@ export async function publishApp(
     version,
   }
   const platform = platformFromEnv(variable(env, "platform"), env, dryRun)
-  const files = stagedFiles(version, dryRun)
+  const artefacts = stagedFiles(version, dryRun)
+    .map(artefactOf)
+    .filter((artefact) => artefact !== null)
 
-  const publications: AppPublication[] = []
+  const signed: Signed[] = []
 
-  for (const file of files) {
-    const publication = await publishInstaller(file, settings)
-
-    if (publication) {
-      publications.push(publication)
-    }
+  for (const artefact of artefacts) {
+    signed.push(await publishSigned(artefact, settings))
   }
 
-  for (const file of files.filter(isCompanion)) {
-    const signed = signedArtefactOf(file)
-
-    if (signed) {
-      await publishSigned(file, signed, settings)
-    } else {
-      await put(
-        settings.bucket,
-        objectKey(version, file),
-        path.join(WORK_DIR, file)
-      )
-    }
-  }
-
-  for (const file of files.filter((one) => FEEDS.includes(one))) {
-    await publishFeed(file, settings)
-  }
+  const publications = signed
+    .filter((one) => one.artefact.installer)
+    .map((one) => publicationOf(one, settings))
 
   for (const publication of publications) {
     await declareApp(platform, publication)
   }
+
+  await publishManifest(signed, settings, dryRun)
 
   const declarations = path.join(WORK_DIR, "publications.json")
 
@@ -227,7 +251,7 @@ export async function publishApp(
   await put(vault, keys.appDeclarations(version), declarations)
 
   say(
-    `app ${version}: ${publications.length} installers published in ${settings.channel} to ${platform.url}`
+    `app ${version}: ${publications.length} installers declared, ${signed.length - publications.length} update archives beside them, ${settings.channel} feed written to ${settings.base}`
   )
 }
 

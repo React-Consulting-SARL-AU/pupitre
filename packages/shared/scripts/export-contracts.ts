@@ -1,12 +1,23 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { renderContractSchema } from "../src/contracts"
+import { renderAppContract } from "../src/contracts/app"
 import { PUPITRE_ORIGINS } from "../src/legal"
 import { PLATFORM_API_PATH } from "../src/platform-api"
 
 const AGENT_CONTRACT = path.resolve(
   import.meta.dir,
   "../../../apps/agent/internal/contract"
+)
+
+const APP_CONTRACT = path.resolve(
+  import.meta.dir,
+  "../../../apps/desktop-rs/contract"
+)
+
+const MANIFEST_FIXTURES = path.resolve(
+  import.meta.dir,
+  "../src/releases/manifest.fixtures.json"
 )
 
 const FIXTURES = path.resolve(
@@ -60,6 +71,14 @@ function artefacts(): Artefact[] {
     {
       content: platformFixtures(),
       output: path.join(AGENT_CONTRACT, "platform.fixtures.json"),
+    },
+    {
+      content: renderAppContract(),
+      output: path.join(APP_CONTRACT, "app.json"),
+    },
+    {
+      content: readFileSync(MANIFEST_FIXTURES, "utf8"),
+      output: path.join(APP_CONTRACT, "release-manifest.fixtures.json"),
     },
   ]
 }

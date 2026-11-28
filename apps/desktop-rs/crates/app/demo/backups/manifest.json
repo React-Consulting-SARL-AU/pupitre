@@ -1,0 +1,181 @@
+{
+  "id": "core.backup",
+  "category": "core",
+  "name": "Sauvegardes",
+  "summary": "Configuration, secrets, bases, projets et sessions du compte dev, chiffrés sur le serveur pour une clé que vous seul ouvrez, dans votre bucket S3.",
+  "requires": ["core.system"],
+  "conflicts": [],
+  "resources": { "ram_mb": 64, "disk_mb": 0 },
+  "arch": ["amd64", "arm64"],
+  "fields": [
+    {
+      "key": "endpoint",
+      "kind": "text",
+      "label": "Endpoint S3",
+      "format": "url",
+      "pattern": "^https://[^\\s/?#]+(/[^\\s?#]*)?$",
+      "required": true,
+      "managed": true
+    },
+    {
+      "key": "region",
+      "kind": "text",
+      "label": "Région",
+      "pattern": "^[a-z0-9-]{1,64}$",
+      "required": true,
+      "default": "auto",
+      "max_length": 64,
+      "managed": true
+    },
+    {
+      "key": "bucket",
+      "kind": "text",
+      "label": "Bucket",
+      "pattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
+      "required": true,
+      "min_length": 3,
+      "max_length": 63,
+      "managed": true
+    },
+    {
+      "key": "prefix",
+      "kind": "text",
+      "label": "Préfixe",
+      "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+      "required": true,
+      "default": "pupitre",
+      "max_length": 200,
+      "managed": true
+    },
+    {
+      "key": "path_style",
+      "kind": "boolean",
+      "label": "Adressage path-style",
+      "required": false,
+      "default": true,
+      "managed": true
+    },
+    {
+      "key": "access_key_id",
+      "kind": "text",
+      "label": "Clé d'accès",
+      "required": true,
+      "managed": true
+    },
+    {
+      "key": "secret_access_key",
+      "kind": "secret",
+      "label": "Clé secrète",
+      "required": true,
+      "managed": true
+    },
+    {
+      "key": "recipient",
+      "kind": "text",
+      "label": "Clé publique de chiffrement",
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "required": true,
+      "managed": true
+    },
+    {
+      "key": "kdf_salt",
+      "kind": "text",
+      "label": "Sel de la passphrase",
+      "pattern": "^[A-Za-z0-9+/]{22}==$",
+      "required": true,
+      "managed": true
+    },
+    {
+      "key": "interval_hours",
+      "kind": "number",
+      "label": "Intervalle, en heures",
+      "help": "0 : aucune sauvegarde planifiée, seulement à la demande.",
+      "pattern": "^[0-9]+$",
+      "required": true,
+      "default": 24,
+      "max": 720
+    },
+    {
+      "key": "hour",
+      "kind": "number",
+      "label": "Heure de départ",
+      "help": "Heure du serveur où part une sauvegarde d'un jour ou plus.",
+      "pattern": "^[0-9]+$",
+      "required": true,
+      "default": 3,
+      "max": 23
+    },
+    {
+      "key": "keep",
+      "kind": "number",
+      "label": "Sauvegardes planifiées gardées",
+      "help": "Les plus anciennes au-delà sont effacées ; une sauvegarde manuelle ne l'est jamais.",
+      "required": true,
+      "default": 14,
+      "min": 1,
+      "max": 365
+    },
+    {
+      "key": "databases",
+      "kind": "boolean",
+      "label": "Bases de données",
+      "required": false,
+      "default": true
+    },
+    {
+      "key": "home",
+      "kind": "boolean",
+      "label": "Clés et sessions du compte dev",
+      "help": "Clés SSH, identité git, sessions de gh et des agents de code : rien n'est à reconnecter après une restauration.",
+      "required": false,
+      "default": true
+    },
+    {
+      "key": "projects",
+      "kind": "boolean",
+      "label": "Projets",
+      "required": false,
+      "default": true
+    },
+    {
+      "key": "projects_env_only",
+      "kind": "boolean",
+      "label": "Seulement leurs fichiers d'environnement",
+      "help": "Le code revient alors par un clone : les modifications non commitées et les commits non pushés ne reviennent pas. Un projet sans dépôt est toujours sauvegardé en entier.",
+      "required": false,
+      "default": false
+    },
+    {
+      "key": "extra_paths",
+      "kind": "list",
+      "label": "Dossiers en plus",
+      "help": "Chemins relatifs à /home/dev.",
+      "required": false,
+      "items": "text",
+      "pattern": "^([A-Za-z0-9_~@+-]|\\.[A-Za-z0-9_~@+-])[A-Za-z0-9._~@+-]*(/([A-Za-z0-9_~@+-]|\\.[A-Za-z0-9_~@+-])[A-Za-z0-9._~@+-]*)*/?$",
+      "max": 32
+    },
+    {
+      "key": "exclude_projects",
+      "kind": "list",
+      "label": "Projets laissés hors des sauvegardes",
+      "help": "Tous les autres partent, ceux ajoutés plus tard compris.",
+      "required": false,
+      "items": "text",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    {
+      "key": "exclude_databases",
+      "kind": "list",
+      "label": "Bases laissées hors des sauvegardes",
+      "help": "moteur:nom, ou redis:* pour le snapshot Redis. Toutes les autres partent, celles créées plus tard comprises.",
+      "required": false,
+      "items": "text",
+      "pattern": "^((postgres|mysql|mongodb):[A-Za-z0-9_-]{1,64}|redis:\\*)$"
+    }
+  ],
+  "connection": "backup",
+  "runs": false,
+  "mandatory": false,
+  "since": "0.8.0"
+}

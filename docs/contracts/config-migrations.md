@@ -9,7 +9,7 @@ An update reinstalls nothing. The agent binary is replaced, the app updates itse
 | Side | Files | Registry | Backups |
 | --- | --- | --- | --- |
 | Agent, on the VPS | `/etc/pupitre/install.json`, `/etc/pupitre/env`, `/etc/pupitre/projects.local.json`, any other file of `/etc/pupitre` that a migration names, and the licence cache `/var/lib/pupitre/license.json` (`PUPITRE_LICENSE_PATH`) with its predecessor `entitlement.json` | `/etc/pupitre/migrations.json` | `/var/lib/pupitre/config-backups/<timestamp>-r<revision>/`, the last five batches |
-| App, on the laptop | `servers.json`, `account.json`, `transfers.json`, `forwards.json`, `preferences.json`, `connections/<provider>.json`, `access/<server>.json` in the data folder | the `version` field of the file itself | `<file>.r<revision>`, beside it; `<file>.corrupt` for a file that cannot be read |
+| App, on the laptop | `servers.json`, `account.json`, `transfers.json`, `forwards.json`, `preferences.json`, `connections/<provider>.json`, `access/<server>.json` in the data folder; since 3.0.0 also `memory.json` | the `version` field of the file itself | `<file>.r<revision>`, beside it; `<file>.corrupt` for a file that cannot be read |
 
 What the registry does **not** own:
 
@@ -152,6 +152,19 @@ A new machine is **stamped at the current revision without anything running** �
 | No. | Slug | What changes |
 | --- | --- | --- |
 | 1 | `account-id-name` | Cloudflare named its account `accountId` and `accountName` before there was a second connection; every connection names it `id` and `name`. Both keys are renamed when present, without overwriting an `id` or a `name` already there; a record without an account is not touched. The code now reads only `id` and `name`. |
+
+## The Rust app's files, since 3.0.0
+
+The Rust app keeps its own folder, `<app data>/dev.pupitre.app` ([the desktop app](../desktop.md#from-300-the-rust-app)), and the same registries: `apps/desktop-rs/crates/data/src/migrations.rs` carries each Electron registry entry under the same number and slug, so a file the import copies at revision *n* is read by the same steps an Electron app would have run. A change of shape from 3.0.0 on is one more entry there, never in `apps/desktop`, which no longer ships.
+
+| File | Registry | Baseline | Note |
+| --- | --- | --- | --- |
+| `servers.json`, `account.json`, `transfers.json`, `forwards.json`, `preferences.json`, `connections/<provider>.json`, `access/<server>.json` | the Electron ones, ported | the Electron revisions | `access/<server>.json` names keychain items instead of holding sealed keys; `<provider>.token` and `sudo/<id>.password` no longer exist, their values are keychain items |
+| `memory.json` | `MEMORY_MIGRATIONS`, empty | 1 | new: what the window remembers between runs, which Electron kept in the renderer's `localStorage` — the navigation, the onboarding's progress, the folded sidebar, the theme, the language. Its keys keep the names Electron gave them (`pupitre.navigation.v1` …): each screen owns its own |
+| `imported-from-electron.json` | none | — | a marker, `{ from, at }` after an import or `{ declined: true, at }`; never migrated, only read to know whether to offer the import at launch |
+| `update-pending.json` | none | — | the version being tried after an update and the one to go back to; written and removed by the updater around one launch |
+
+**The import is a copy, not a migration.** It reads the Electron folder as it stands — files at whatever revision the last 2.x left, LevelDB for `localStorage`, secrets unsealed with the key Electron's `safeStorage` kept in the system keychain — and writes the Rust folder. The copied files then go through the registry like any file found at an older revision. The Electron folder is never written, so a user who goes back to 2.x finds it as they left it.
 
 ## The agent's registry
 
