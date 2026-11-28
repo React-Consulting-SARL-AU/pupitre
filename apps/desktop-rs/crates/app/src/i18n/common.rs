@@ -7,6 +7,8 @@ pub struct Common {
     pub copy: &'static str,
     pub copied: &'static str,
     pub field_required: &'static str,
+    pub tabs_previous: &'static str,
+    pub tabs_next: &'static str,
 }
 
 pub(super) const EN: Common = Common {
@@ -18,6 +20,8 @@ pub(super) const EN: Common = Common {
     copy: "Copy — {label}",
     copied: "Copied",
     field_required: "Required field",
+    tabs_previous: "Previous tabs",
+    tabs_next: "Next tabs",
 };
 
 pub(super) const FR: Common = Common {
@@ -29,4 +33,6 @@ pub(super) const FR: Common = Common {
     copy: "Copier — {label}",
     copied: "Copié",
     field_required: "Champ obligatoire",
+    tabs_previous: "Onglets précédents",
+    tabs_next: "Onglets suivants",
 };

@@ -352,8 +352,16 @@ pub fn destination(
                     .child(
                         FactList::new()
                             .columns(2)
-                            .child(Fact::new(words.field_bucket, server.bucket.clone()))
-                            .child(Fact::new(words.field_endpoint, server.endpoint.clone()))
+                            .child(Fact::token(
+                                "backup-destination-bucket",
+                                words.field_bucket,
+                                server.bucket.clone(),
+                            ))
+                            .child(Fact::token(
+                                "backup-destination-endpoint",
+                                words.field_endpoint,
+                                server.endpoint.clone(),
+                            ))
                             .child(Fact::new(
                                 words.field_access_key_id,
                                 server.access_key_id.clone(),

@@ -4,7 +4,7 @@ use gpui::{
     Styled, Window, div, px,
 };
 use ui::{
-    ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, ConfirmDialog,
+    ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, Clipped, ConfirmDialog,
     IconButton, IconName, Panel, ScrollArea, Section, TypeExt,
 };
 
@@ -20,6 +20,11 @@ use crate::views::project::env::env_panel;
 use crate::views::project::git_state::git_state;
 use crate::views::project::process_row::process_row;
 use crate::views::project::store::{ProjectPage, Unguarding, turning};
+
+pub(crate) const ADDRESS_ROW: &str = "address-row";
+pub(crate) const ADDRESS_NAME: &str = "address-name";
+/// The label and enough of the hostname to read it; below this the row's gestures wrap under it.
+pub(crate) const ADDRESS_MIN: f32 = 300.;
 
 pub fn overview(
     page: &ProjectPage,
@@ -217,26 +222,26 @@ fn address_row(
 
         div()
             .id(id("address-link"))
+            .flex()
             .flex_1()
             .min_w_0()
-            .truncate()
             .font_data()
             .text_control()
             .text_color(colors.ink)
             .cursor_pointer()
             .hover(|style| style.underline())
             .on_click(move |_, _, cx| open_address(&url, cx))
-            .child(shown.clone())
+            .child(Clipped::new(id("address-text"), shown.clone()))
             .into_any_element()
     } else {
         div()
+            .flex()
             .flex_1()
             .min_w_0()
-            .truncate()
             .font_data()
             .text_control()
             .text_color(colors.ink_3)
-            .child(shown.clone())
+            .child(Clipped::new(id("address-text"), shown.clone()))
             .into_any_element()
     };
 
@@ -329,8 +334,12 @@ fn address_row(
         })
     });
 
-    div()
+    let named = div()
+        .debug_selector(|| ADDRESS_NAME.into())
         .flex()
+        .flex_1()
+        .flex_basis(px(ADDRESS_MIN))
+        .min_w_0()
         .items_center()
         .gap_2()
         .child(
@@ -343,9 +352,25 @@ fn address_row(
                 .text_color(colors.ink_4)
                 .child(line.label.to_uppercase()),
         )
-        .child(address)
+        .child(address);
+
+    let gestures = div()
+        .flex()
+        .flex_none()
+        .ml_auto()
+        .items_center()
+        .gap_2()
         .children(open)
         .child(copy)
         .children(gate)
-        .children(reach)
+        .children(reach);
+
+    div()
+        .debug_selector(|| ADDRESS_ROW.into())
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_2()
+        .child(named)
+        .child(gestures)
 }

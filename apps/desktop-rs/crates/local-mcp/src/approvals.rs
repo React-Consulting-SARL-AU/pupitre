@@ -84,7 +84,7 @@ impl Approvals {
         }
     }
 
-    /// The window closed or the app is going to the background: every request still open is refused.
+    /// At quit every request still open is refused; in the background a request brings a window forward instead.
     pub fn refuse_all(&self) {
         if let Ok(mut queue) = self.queue.lock() {
             for waiting in queue.waiting.drain(..) {

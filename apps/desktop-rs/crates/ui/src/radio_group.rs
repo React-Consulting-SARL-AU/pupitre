@@ -85,8 +85,8 @@ pub struct RadioGroup {
     on_change: Option<Change>,
 }
 
-/// Below this window width the cards stack, as Electron's `sm:` breakpoint does.
-const CARDS_SIDE_BY_SIDE_FROM: f32 = 640.;
+/// The narrowest a card gets beside another; narrower, the group wraps it under, whatever the window's width.
+const CARD_MIN: f32 = 240.;
 
 impl RadioGroup {
     pub fn new(
@@ -191,7 +191,7 @@ impl RenderOnce for RadioGroup {
 
         let shape = self.shape;
         let disabled = self.disabled;
-        let stacked = window.viewport_size().width < px(CARDS_SIDE_BY_SIDE_FROM);
+        let share = 0.9 / count.max(1) as f32;
 
         let lines = self.options.into_iter().enumerate().map(|(index, option)| {
             let checked = chosen == Some(index);
@@ -293,7 +293,10 @@ impl RenderOnce for RadioGroup {
                     .flex_col()
                     .items_start()
                     .gap_2()
-                    .when(!stacked, |card| card.flex_1().min_w_0())
+                    // A share a little under 1/n leaves room for the gaps, so n cards fit a row while each keeps its minimum.
+                    .flex_grow(1.)
+                    .flex_basis(relative(share))
+                    .min_w(px(CARD_MIN))
                     .rounded(px(RADIUS_MD))
                     .border_1()
                     .p_4()
@@ -356,8 +359,7 @@ impl RenderOnce for RadioGroup {
                     .border_1()
                     .border_color(colors.line)
                     .p(px(2.)),
-                Shape::Cards if stacked => group.flex_col().gap_4(),
-                Shape::Cards => group.items_stretch().gap_4(),
+                Shape::Cards => group.flex_wrap().items_stretch().gap_4(),
             })
             .when_some(arrows, |group, change| {
                 group.on_key_down(move |event, window, cx| {

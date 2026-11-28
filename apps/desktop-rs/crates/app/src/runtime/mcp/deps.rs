@@ -24,6 +24,7 @@ use platform::Account;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
+use crate::background::bring_back;
 use crate::fleet::SharedServers;
 use crate::i18n::{Locale, fill, spoken};
 use crate::runtime::mcp::bridge::Bridge;
@@ -42,6 +43,17 @@ const LISTEN_TIMEOUT: Duration = Duration::from_secs(8);
 const LISTEN_RETRY: Duration = Duration::from_millis(150);
 /// How long a request may take to reach the queue before the window is redrawn anyway.
 const QUEUED: Duration = Duration::from_secs(1);
+
+/// A window in front to show the allow dialog in, brought back from the tray when none is open.
+pub(crate) fn window_for_approval(cx: &mut gpui::App) -> bool {
+    if cx.windows().is_empty() {
+        bring_back(cx);
+    } else {
+        cx.activate(true);
+    }
+
+    !cx.windows().is_empty()
+}
 
 pub struct AppDeps {
     pub bridge: Bridge,
@@ -434,22 +446,12 @@ impl McpDeps for AppDeps {
         false
     }
 
-    /// No window to ask in is a refusal: a change never runs behind the owner's back.
+    /// As Electron does, the dialog is shown even from the tray: a window comes back to ask in. Only a window that
+    /// cannot be opened is a refusal, so a change never runs behind the owner's back.
     fn confirm(&self, request: &ApprovalRequest) -> bool {
         let shown = self
             .on_app(QUICK, |cx| {
-                async move {
-                    cx.update(|cx| {
-                        let shown = !cx.windows().is_empty();
-
-                        if shown {
-                            cx.activate(true);
-                        }
-
-                        shown
-                    })
-                }
-                .boxed_local()
+                async move { cx.update(window_for_approval) }.boxed_local()
             })
             .unwrap_or(false);
 

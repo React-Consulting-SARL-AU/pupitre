@@ -150,6 +150,10 @@ impl Services {
 | the keyboard sheet | `views::shell::open_shortcuts(cx)` (Help menu, ⌘/) | lists only what the app binds |
 | a project's tabs by keyboard | ⌘⌥1–9, ⌘⌥←/→ (`views::project::shortcuts`) | caught by the shell whatever holds focus; `Tab::hint` names them |
 | a link a screen opens | `views::access::store::open_link(link, cx)` | an `https://` address goes through the gate's key (`open_address`), anything else opens as it is |
+| a window back from the tray | `background::bring_back(cx)` (dock, tray Open, an MCP approval) | `background::needs(cx)` is what the last-window decision reads; every decision is logged |
+| a crash report | `runtime::crash::note_gesture(..)`; reports in `<own>/logs/crash.log`, else `$TMPDIR/pupitre-logs` | installed for every run in `main` |
+| a trial identity | `PUPITRE_BUNDLE_ID=dev.pupitre.app.trial`: `Runtime::is_trial(cx)`, `boot::app_title(cx)`, `runtime::secrets::secrets_service(own)` | folder, keychain service, lock and socket follow the bundle id; the agents switch previews, keeps `mcp-entries-before.json` and restores |
+| a database's own client | `ServicesStore::shell` → `Terminals::open_reserved(title, command, cx)` | the command is one line, quoted, run under its own tmux session |
 
 ## Checks, packaging, release
 

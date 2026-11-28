@@ -1,8 +1,9 @@
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, px};
 use ui::tokens::RADIUS_MD;
 use ui::{
-    ActiveTheme, Button, ButtonVariant, Field, FoldingRow, FoldingSection, Hint, IconButton,
-    IconName, Inset, Panel, Section, ServiceLogo, StatusDot, StatusShape, Steps, Tone,
+    ActiveTheme, Button, ButtonVariant, Clipped, Fact, FactList, Field, FoldingRow, FoldingSection,
+    Hint, IconButton, IconName, Inset, Panel, Section, ServiceLogo, StatusDot, StatusShape, Steps,
+    Tone,
 };
 
 use super::{Gallery, row, slot};
@@ -49,83 +50,122 @@ impl Gallery {
             .open(true)
             .child(div().child("The connection's card: its token, the account, Disconnect."));
 
-        let panel =
-            Panel::new()
-                .inset(Inset::Lg)
-                .gap_4()
-                .child(
-                    row("folding", cx).child(
-                        slot().child(
-                            FoldingSection::new("gallery-folding", "Advanced")
-                                .aside(div().child("port, user, key"))
-                                .open(true)
-                                .child(div().child(
+        let panel = Panel::new()
+            .inset(Inset::Lg)
+            .gap_4()
+            .child(
+                row("folding", cx).child(
+                    slot().child(
+                        FoldingSection::new("gallery-folding", "Advanced")
+                            .aside(div().child("port, user, key"))
+                            .open(true)
+                            .child(
+                                div().child(
                                     "Port 22 · user dev · key ~/.pupitre/atelier/id_ed25519",
-                                )),
-                        ),
-                    ),
-                )
-                .child(
-                    row("folding row", cx).child(
-                        slot().child(
-                            Panel::new().list().child(connection).child(
-                                FoldingRow::new("gallery-infisical", "Infisical")
-                                    .detail(div().child("Not connected")),
+                                ),
                             ),
+                    ),
+                ),
+            )
+            .child(
+                row("folding row", cx).child(
+                    slot().child(
+                        Panel::new().list().child(connection).child(
+                            FoldingRow::new("gallery-infisical", "Infisical")
+                                .detail(div().child("Not connected")),
                         ),
                     ),
-                )
-                .child(
-                    row("spoken label", cx).child(
-                        Button::new("gallery-delete-backup", "Delete")
-                            .variant(ButtonVariant::Danger)
-                            .accessible("Delete the backup of 12 May"),
+                ),
+            )
+            .child(
+                row("spoken label", cx).child(
+                    Button::new("gallery-delete-backup", "Delete")
+                        .variant(ButtonVariant::Danger)
+                        .accessible("Delete the backup of 12 May"),
+                ),
+            )
+            .child(editors)
+            .child(
+                row("hinted field", cx).child(
+                    slot()
+                        .flex()
+                        .items_start()
+                        .gap_4()
+                        .child(Field::new("Host", well(200.)))
+                        .child(Field::new("Port", well(120.)).hint(Hint::new(
+                            "gallery-port-hint",
+                            "About the port",
+                            "Where the dev server listens.",
+                        ))),
+                ),
+            )
+            .child(
+                row("rail", cx).child(
+                    div().w(px(240.)).child(
+                        Steps::rail("gallery-rail", "Onboarding")
+                            .step("Server")
+                            .step("Inspection")
+                            .step("Hardening")
+                            .step("Done")
+                            .current(1)
+                            .under_current(div().child("Reading the machine")),
                     ),
-                )
-                .child(editors)
-                .child(
-                    row("hinted field", cx).child(
-                        slot()
-                            .flex()
-                            .items_start()
-                            .gap_4()
-                            .child(Field::new("Host", well(200.)))
-                            .child(Field::new("Port", well(120.)).hint(Hint::new(
-                                "gallery-port-hint",
-                                "About the port",
-                                "Where the dev server listens.",
-                            ))),
+                ),
+            )
+            .child(
+                row("numbered", cx).child(
+                    slot().child(
+                        Steps::numbered("gallery-numbered", "Backup setup")
+                            .step("Bucket")
+                            .step("Passphrase")
+                            .step("Frequency")
+                            .step("Content")
+                            .current(2)
+                            .on_go(|_, _, _| {}),
                     ),
-                )
-                .child(
-                    row("rail", cx).child(
-                        div().w(px(240.)).child(
-                            Steps::rail("gallery-rail", "Onboarding")
-                                .step("Server")
-                                .step("Inspection")
-                                .step("Hardening")
-                                .step("Done")
-                                .current(1)
-                                .under_current(div().child("Reading the machine")),
-                        ),
+                ),
+            )
+            .child(
+                row("narrow card", cx).child(
+                    Panel::new().inset(Inset::Lg).w(px(330.)).child(
+                        FactList::new()
+                            .columns(3)
+                            .child(Fact::new("Configuration", "Durcie"))
+                            .child(Fact::token(
+                                "gallery-address",
+                                "Adresse",
+                                "dev@203.0.113.10:22",
+                            ))
+                            .child(Fact::new("Dernière vérification", "il y a 3 minutes")),
                     ),
-                )
-                .child(
-                    row("numbered", cx).child(
-                        slot().child(
-                            Steps::numbered("gallery-numbered", "Backup setup")
-                                .step("Bucket")
-                                .step("Passphrase")
-                                .step("Frequency")
-                                .step("Content")
-                                .current(2)
-                                .on_go(|_, _, _| {}),
-                        ),
+                ),
+            )
+            .child(
+                row("fitted figure", cx)
+                    .gap_4()
+                    .child(
+                        div()
+                            .w(px(180.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(
+                                Clipped::new("gallery-figure-wide", "6,0 Go / 16 Go").fit(20., 15.),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w(px(110.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(
+                                Clipped::new("gallery-figure-short", "6,0 Go / 16 Go")
+                                    .fit(20., 15.),
+                            ),
                     ),
-                );
+            );
 
-        Section::new("FoldingSection · FoldingRow · Steps · logo IconButton · Field hint")
-            .child(panel)
-            .into_any_element()
+        Section::new(
+            "FoldingSection · FoldingRow · Steps · logo IconButton · Field hint · FactList",
+        )
+        .child(panel)
+        .into_any_element()
     }
 }

@@ -1,3 +1,4 @@
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::time::Duration;
 
 const RETRY_FIRST: Duration = Duration::from_secs(2);
@@ -111,6 +112,26 @@ pub fn next_retry(failures: u32, lived: Duration) -> (u32, Duration) {
     let doubled = RETRY_FIRST.saturating_mul(1 << failures.saturating_sub(1).min(16));
 
     (failures, doubled.min(RETRY_MAX))
+}
+
+const LOOPBACK: Ipv4Addr = Ipv4Addr::LOCALHOST;
+
+/// `ssh -L` binds the loopback only, so a port is free when the loopback takes it.
+pub fn port_bindable(port: u16) -> bool {
+    TcpListener::bind((LOOPBACK, port)).is_ok()
+}
+
+/// A port the system hands out now, released at once for `ssh` to take.
+pub fn borrowed_port() -> Option<u16> {
+    TcpListener::bind((LOOPBACK, 0))
+        .and_then(|listener| listener.local_addr())
+        .map(|address| address.port())
+        .ok()
+}
+
+/// `ssh -L` listens only after it authenticated: a browser sent there too early gets its own error page.
+pub fn port_listening(port: u16, timeout: Duration) -> bool {
+    TcpStream::connect_timeout(&SocketAddr::from((LOOPBACK, port)), timeout).is_ok()
 }
 
 #[cfg(test)]
@@ -245,5 +266,30 @@ mod tests {
             next_retry(9, Duration::from_secs(30)),
             (0, Duration::from_secs(2))
         );
+    }
+
+    #[test]
+    fn a_taken_port_is_not_bindable_until_released() {
+        let held = TcpListener::bind((LOOPBACK, 0)).expect("bind");
+        let port = held.local_addr().expect("address").port();
+
+        assert!(!port_bindable(port));
+
+        drop(held);
+
+        assert!(port_bindable(port));
+        assert!(borrowed_port().is_some_and(|port| port > 0));
+    }
+
+    #[test]
+    fn a_listener_answers_and_a_closed_port_does_not() {
+        let held = TcpListener::bind((LOOPBACK, 0)).expect("bind");
+        let port = held.local_addr().expect("address").port();
+
+        assert!(port_listening(port, Duration::from_secs(1)));
+
+        drop(held);
+
+        assert!(!port_listening(port, Duration::from_millis(200)));
     }
 }

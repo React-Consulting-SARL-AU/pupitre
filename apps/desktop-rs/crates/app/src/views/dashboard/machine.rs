@@ -13,6 +13,8 @@ use crate::views::dashboard::store::{CLEAN, DashboardStore};
 const BUSY_LOAD: f64 = 1.;
 const LOW_RAM_MB: u64 = 1024;
 const LOW_DISK_SHARE: f64 = 0.9;
+/// Below this a tile's figure would be cut: the four tiles fold to two a row instead.
+const STAT_MIN: f32 = 200.;
 
 /// What the figures of a machine say, as the dashboard reads them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -154,14 +156,22 @@ pub fn machine(
         locale.plural(words.machine_projects_declared, project_count),
     );
 
+    let tile = |stat: Stat| {
+        div()
+            .flex_1()
+            .flex_basis(px(STAT_MIN))
+            .min_w_0()
+            .child(stat)
+    };
+
     div()
-        .grid()
-        .grid_cols(4)
+        .flex()
+        .flex_wrap()
         .gap(px(SPACE_GUTTER))
-        .child(memory_stat)
-        .child(load_stat)
-        .child(disk_stat)
-        .child(projects_stat)
+        .child(tile(memory_stat))
+        .child(tile(load_stat))
+        .child(tile(disk_stat))
+        .child(tile(projects_stat))
         .into_any_element()
 }
 

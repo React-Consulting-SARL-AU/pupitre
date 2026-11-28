@@ -135,7 +135,9 @@ impl Render for BackupsPage {
                 .position(|tab| *tab == self.tab)
                 .unwrap_or(0);
             let bar = Tab::ALL.into_iter().fold(
-                TabBar::new("backup-tabs", words.tabs).selected(current),
+                TabBar::new("backup-tabs", words.tabs)
+                    .selected(current)
+                    .arrow_labels(strings.common.tabs_previous, strings.common.tabs_next),
                 |bar, tab| {
                     let page = page.clone();
 

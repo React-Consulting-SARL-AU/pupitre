@@ -19,7 +19,7 @@ pub use approvals::{Approvals, CONFIRM_TIMEOUT, Pending};
 pub use changes::{ChangeLine, ModuleConfig, Say, detail_text};
 pub use clients::{
     CliRun, Client, ClientDeps, ClientState, McpEntry, Plan, app_entry, binary_dirs,
-    first_executable, machine_entry, plan, sync_clients,
+    first_executable, held_entries, machine_entry, plan, sync_client, sync_clients,
 };
 pub use names::{
     APP_MCP_NAME, APP_MCP_SOCKET, SERVER_MCP_COMMAND, is_pupitre_mcp_name, machine_mcp_name,

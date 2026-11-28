@@ -18,7 +18,7 @@ use crate::panel::{ListRow, Panel, ROW_GESTURES, ROW_WORDS};
 use crate::section::{SECTION_ACTIONS, SECTION_HEAD, Section};
 use crate::select::{SHOWN, Select};
 use crate::table::{Column, TABLE, Table, Width};
-use crate::tabs::{TAB_STRIP, Tab, TabBar};
+use crate::tabs::{PANE, TAB_STRIP, Tab, TabBar, TabbedPane};
 use crate::testing::{WIDTHS, assert_apart, assert_inside, at_width, drawn, press, rooted};
 use crate::toast::{TOAST, Toast, toast_layer};
 
@@ -168,7 +168,47 @@ fn facts_stack_without_overlapping(cx: &mut TestAppContext) {
                 .into_any_element()
         },
         cx,
-        |cx, width| all_inside_and_apart(&["fact-row-0", "fact-row-1"], cx, width),
+        |cx, width| all_inside_and_apart(&["fact-0", "fact-1", "fact-2", "fact-3"], cx, width),
+    );
+}
+
+#[gpui::test]
+fn facts_on_a_narrow_card_wrap_by_the_card_not_by_the_window(cx: &mut TestAppContext) {
+    at_every_width(
+        |_, _| {
+            div()
+                .debug_selector(|| "server-card".into())
+                .w(px(330.))
+                .child(
+                    FactList::new()
+                        .columns(3)
+                        .child(Fact::new("Configuration", "Durcie"))
+                        .child(Fact::token("address", "Adresse", "dev@203.0.113.10:22"))
+                        .child(Fact::new("Dernière vérification", "il y a 3 minutes")),
+                )
+                .into_any_element()
+        },
+        cx,
+        |cx, width| {
+            let card = drawn("server-card", cx);
+
+            for fact in ["fact-0", "fact-1", "fact-2"] {
+                let bounds = drawn(fact, cx);
+
+                assert_inside(card, bounds, &format!("{fact} at {width}"));
+                assert!(
+                    bounds.size.width >= px(159.5),
+                    "{fact} keeps room for its caption at {width}: {bounds:?}"
+                );
+            }
+
+            let address = drawn("fact-1", cx);
+
+            assert!(
+                address.size.height < px(48.),
+                "the address stays on one line at {width}: {address:?}"
+            );
+        },
     );
 }
 
@@ -416,6 +456,57 @@ fn a_plain_column_header_sits_centred_in_the_step_column(cx: &mut TestAppContext
             assert_inside(page, header, &format!("header at {width}"));
             assert!(header.size.width <= px(STEP_COLUMN + 0.5), "at {width}");
             assert!((left - right).abs() < px(1.), "centred at {width}");
+        },
+    );
+}
+
+#[gpui::test]
+fn the_settings_column_gives_way_so_the_page_keeps_its_room(cx: &mut TestAppContext) {
+    at_every_width(
+        |_, _| {
+            let mut tabs = TabBar::new("settings", "Sections").vertical().selected(0);
+
+            for (index, page) in [
+                "Serveurs",
+                "Compte",
+                "Connexions",
+                "Apparence",
+                "Terminal",
+                "Agents d'intelligence artificielle",
+                "Notifications et démarrage",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                tabs = tabs.child(
+                    Tab::new(
+                        ElementId::NamedInteger("section".into(), index as u64),
+                        page,
+                    )
+                    .vertical()
+                    .selected(index == 0),
+                );
+            }
+
+            TabbedPane::new(tabs)
+                .child(
+                    div()
+                        .debug_selector(|| "settings-content".into())
+                        .h(px(80.)),
+                )
+                .into_any_element()
+        },
+        cx,
+        |cx, width| {
+            let page = drawn(PAGE, cx);
+            let pane = drawn(PANE, cx);
+
+            assert_inside(page, pane, &format!("pane at {width}"));
+            // The page here is the whole window less its 32 px gutters; at 620 px a little more than 380 px stays.
+            assert!(
+                pane.size.width >= (page.size.width - px(64.)) * 0.6,
+                "the content keeps most of the row at {width}: {pane:?}"
+            );
         },
     );
 }

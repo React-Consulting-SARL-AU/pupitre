@@ -1,3 +1,5 @@
+use crate::tray::TrayLine;
+
 /// Asks for a windowless start; the login item passes it on Windows, where no system call tells a login launch apart.
 pub const BACKGROUND_ARGUMENT: &str = "--background";
 
@@ -82,9 +84,133 @@ pub fn tray_entries(agents_listening: bool, forwards: &[TrayForward]) -> Vec<Tra
     entries
 }
 
+const OPEN_ID: &str = "open";
+const QUIT_ID: &str = "quit";
+
+/// The tray's words in the reader's language (Electron's `trayOpen`, `trayAgents`, `trayForward`, `trayForwardDown`, `quit`).
+pub trait TrayWords {
+    fn open(&self) -> String;
+
+    fn quit(&self) -> String;
+
+    fn agents_listening(&self) -> String;
+
+    fn forward(&self, label: &str, port: u16, server: &str, down: bool) -> String;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrayAction {
+    Open,
+    Quit,
+}
+
+/// Only Open and Quit can be clicked: the held lines say what the background keeps alive.
+pub fn tray_lines(entries: &[TrayEntry], words: &dyn TrayWords) -> Vec<TrayLine> {
+    let item = |id: &str, label: String, enabled: bool| TrayLine::Item {
+        id: id.to_owned(),
+        label,
+        enabled,
+    };
+
+    entries
+        .iter()
+        .map(|entry| match entry {
+            TrayEntry::Open => item(OPEN_ID, words.open(), true),
+            TrayEntry::Quit => item(QUIT_ID, words.quit(), true),
+            TrayEntry::Separator => TrayLine::Separator,
+            TrayEntry::AgentsListening => item("agents", words.agents_listening(), false),
+            TrayEntry::Forward {
+                id,
+                label,
+                port,
+                server,
+                down,
+            } => item(
+                &format!("forward-{id}"),
+                words.forward(label, *port, server, *down),
+                false,
+            ),
+        })
+        .collect()
+}
+
+pub fn tray_action(clicked: &str) -> Option<TrayAction> {
+    match clicked {
+        OPEN_ID => Some(TrayAction::Open),
+        QUIT_ID => Some(TrayAction::Quit),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Words;
+
+    impl TrayWords for Words {
+        fn open(&self) -> String {
+            "Open Pupitre".into()
+        }
+
+        fn quit(&self) -> String {
+            "Quit".into()
+        }
+
+        fn agents_listening(&self) -> String {
+            "AI agents connected".into()
+        }
+
+        fn forward(&self, label: &str, port: u16, server: &str, down: bool) -> String {
+            format!(
+                "{label} → localhost:{port} ({server}){}",
+                if down { ", reconnecting" } else { "" }
+            )
+        }
+    }
+
+    #[test]
+    fn tray_lines_word_every_entry_and_only_open_and_quit_click() {
+        let forward = TrayForward {
+            id: "f1".into(),
+            label: "shop/web".into(),
+            local_port: 3000,
+            server: "mclovin".into(),
+            reconnecting: true,
+        };
+        let lines = tray_lines(&tray_entries(true, &[forward]), &Words);
+
+        assert_eq!(
+            lines,
+            [
+                TrayLine::Item {
+                    id: "open".into(),
+                    label: "Open Pupitre".into(),
+                    enabled: true
+                },
+                TrayLine::Separator,
+                TrayLine::Item {
+                    id: "agents".into(),
+                    label: "AI agents connected".into(),
+                    enabled: false
+                },
+                TrayLine::Item {
+                    id: "forward-f1".into(),
+                    label: "shop/web → localhost:3000 (mclovin), reconnecting".into(),
+                    enabled: false
+                },
+                TrayLine::Separator,
+                TrayLine::Item {
+                    id: "quit".into(),
+                    label: "Quit".into(),
+                    enabled: true
+                },
+            ]
+        );
+        assert_eq!(tray_action("open"), Some(TrayAction::Open));
+        assert_eq!(tray_action("quit"), Some(TrayAction::Quit));
+        assert_eq!(tray_action("forward-f1"), None);
+    }
 
     fn launch(platform: Platform, argv: &[String], opened_at_login: bool) -> BackgroundLaunch<'_> {
         BackgroundLaunch {

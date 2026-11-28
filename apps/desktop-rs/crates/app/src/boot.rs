@@ -240,6 +240,7 @@ pub fn start(plan: Plan, cx: &mut App) {
 
     cx.on_app_quit(move |cx| {
         if cx.has_global::<Runtime>() {
+            crate::runtime::mcp::shutdown(cx);
             Runtime::get(cx).client.close_all();
         }
 
@@ -454,6 +455,14 @@ fn remembered_bounds(cx: &App) -> Bounds<gpui::Pixels> {
     }
 }
 
+/// "Pupitre", or "Pupitre (essai)" for a trial identity, so it is never taken for the installed app beside it.
+pub fn app_title(cx: &App) -> &'static str {
+    let words = &crate::i18n::t(cx).menu;
+    let trial = cx.has_global::<Runtime>() && Runtime::is_trial(cx);
+
+    if trial { words.app_trial } else { words.app }
+}
+
 pub fn open_window<V: Render + 'static>(
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
@@ -461,7 +470,7 @@ pub fn open_window<V: Render + 'static>(
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(remembered_bounds(cx))),
         titlebar: Some(TitlebarOptions {
-            title: Some("Pupitre".into()),
+            title: Some(app_title(cx).into()),
             appears_transparent: true,
             traffic_light_position: Some(point(px(16.), px(14.))),
         }),

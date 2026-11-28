@@ -56,6 +56,24 @@ fn installed(env: impl Fn(&str) -> Option<String>) -> (Installed, Option<PathBuf
     }
 }
 
+/// The bundle a login item launches; held only by a run on our own folder from an installed bundle.
+struct LoginItemApp(String);
+
+impl Global for LoginItemApp {}
+
+/// The preference is the truth: the system's login item is only made to follow it, with `--background`.
+pub fn follow_startup(enabled: bool, cx: &mut App) {
+    let Some(app_path) = cx.try_global::<LoginItemApp>().map(|held| held.0.clone()) else {
+        log::info!("launch at login {enabled}: no installed bundle, the system is left as is");
+        return;
+    };
+
+    match system::set_startup(&system::SystemLoginItem { app_path }, enabled) {
+        Ok(state) => log::info!("launch at login set to {}", state.enabled),
+        Err(error) => log::warn!("launch at login not set: {error}"),
+    }
+}
+
 /// Single instance, then the rollback check: `None` when this process must end now.
 pub fn claim(
     folder: &Path,
@@ -432,6 +450,10 @@ pub fn start(started: Started, arrivals: Arrivals, reopen: fn(&mut App), cx: &mu
         installed,
         app_path,
     } = started;
+
+    if let Some(path) = app_path.as_ref() {
+        cx.set_global(LoginItemApp(path.display().to_string()));
+    }
 
     if let Err(error) = install_menus(cx, &menu_template(platform()), &Words, on_command) {
         log::error!("the menus were not installed: {error}");

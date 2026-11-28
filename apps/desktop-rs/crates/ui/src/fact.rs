@@ -1,14 +1,16 @@
 use gpui::{
-    AnyElement, App, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    SharedString, Styled, Window, div, prelude::FluentBuilder, px, relative,
 };
 
+use crate::clipped::Clipped;
 use crate::label::Label;
 use crate::theme::ActiveTheme;
 use crate::typography::TypeExt;
 
-/// Below this window width a fact list stacks its facts, as Electron's `sm:` breakpoint does.
-const SIDE_BY_SIDE_FROM: f32 = 640.;
+/// The narrowest a fact gets beside another: narrower, the list wraps it under, whatever the window's width,
+/// so a caption is never cut inside a word.
+const FACT_MIN: f32 = 160.;
 
 /// A datum and its caption: the value in `font-data`, because it is something a person copies or compares;
 /// a long value wraps rather than runs past its column.
@@ -28,6 +30,16 @@ impl Fact {
             detail: None,
             prose: false,
         }
+    }
+
+    /// A value that is one token, as an address, a host, a path or a version: on one line, cut with its whole
+    /// text in a bubble rather than broken inside.
+    pub fn token(
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        value: impl Into<SharedString>,
+    ) -> Self {
+        Self::new(label, Clipped::new(id, value))
     }
 
     /// A second, quieter reading under the value.
@@ -114,39 +126,37 @@ impl ParentElement for FactList {
 }
 
 impl RenderOnce for FactList {
-    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
-        let narrow = window.viewport_size().width < px(SIDE_BY_SIDE_FROM);
-        let columns = if narrow { 1 } else { self.columns.max(1) };
-        let mut rows: Vec<Vec<AnyElement>> = Vec::new();
-
-        for (fact, wide) in self.facts {
-            let full = rows.last().is_none_or(|row| row.len() >= columns);
-
-            if wide {
-                rows.push(vec![fact]);
-                rows.push(Vec::new());
-            } else if full {
-                rows.push(vec![fact]);
-            } else if let Some(row) = rows.last_mut() {
-                row.push(fact);
-            }
-        }
-
-        let rows = rows
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        // A share a little under 1/n leaves room for the gaps: n facts fit a row while each keeps its minimum,
+        // and the list's own width, not the window's, decides when they wrap.
+        let share = 0.9 / self.columns.max(1) as f32;
+        let facts = self
+            .facts
             .into_iter()
-            .filter(|row| !row.is_empty())
             .enumerate()
-            .map(|(index, row)| {
+            .map(|(index, (fact, wide))| {
                 div()
-                    .debug_selector(move || format!("fact-row-{index}"))
-                    .flex()
-                    .gap(px(24.))
-                    .children(
-                        row.into_iter()
-                            .map(|fact| div().flex_1().min_w_0().child(fact)),
-                    )
+                    .debug_selector(move || format!("{FACT}-{index}"))
+                    .min_w_0()
+                    .map(|cell| {
+                        if wide {
+                            cell.w_full()
+                        } else {
+                            cell.flex_grow(1.)
+                                .flex_basis(relative(share))
+                                .min_w(px(FACT_MIN))
+                        }
+                    })
+                    .child(fact)
             });
 
-        div().flex().flex_col().gap_4().children(rows)
+        div()
+            .flex()
+            .flex_wrap()
+            .gap_x(px(24.))
+            .gap_y_4()
+            .children(facts)
     }
 }
+
+pub(crate) const FACT: &str = "fact";

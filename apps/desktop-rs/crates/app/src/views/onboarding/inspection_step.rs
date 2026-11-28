@@ -204,7 +204,11 @@ fn verdict(probe: &ProbeResult, cx: &App) -> Panel {
                         words.summary_distribution,
                         format!("{} {}", probe.os, probe.version).trim().to_owned(),
                     ))
-                    .child(Fact::new(words.summary_architecture, probe.arch.clone()))
+                    .child(Fact::token(
+                        "inspection-architecture",
+                        words.summary_architecture,
+                        probe.arch.clone(),
+                    ))
                     .child(Fact::new(
                         words.summary_memory,
                         memory(reading, Some(probe.ram_mb)),

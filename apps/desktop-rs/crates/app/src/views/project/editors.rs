@@ -26,6 +26,8 @@ pub struct RemoteEditor {
     pub id: EditorId,
     pub name: &'static str,
     pub module: &'static str,
+    /// Cursor's mark is its agent module's logo, not the server module's.
+    pub logo: &'static str,
     /// Gateway refuses a link that names neither the backend folder nor one to download.
     pub backend: bool,
 }
@@ -36,24 +38,28 @@ pub const REMOTE_EDITORS: [RemoteEditor; 4] = [
         id: EditorId::Jetbrains,
         name: "JetBrains Gateway",
         module: "editor.jetbrains",
+        logo: "editor.jetbrains",
         backend: true,
     },
     RemoteEditor {
         id: EditorId::Vscode,
         name: "VS Code",
         module: "editor.vscode",
+        logo: "editor.vscode",
         backend: false,
     },
     RemoteEditor {
         id: EditorId::Cursor,
         name: "Cursor",
         module: "editor.vscode",
+        logo: "ai.cursor",
         backend: false,
     },
     RemoteEditor {
         id: EditorId::Zed,
         name: "Zed",
         module: "editor.zed",
+        logo: "editor.zed",
         backend: false,
     },
 ];
@@ -170,7 +176,7 @@ pub fn editors(
 
         IconButton::logo(
             ElementId::Name(format!("editor-{}", editor.name).into()),
-            editor.module,
+            editor.logo,
             IconName::FolderCode,
             label,
         )
@@ -246,6 +252,16 @@ mod tests {
             key_path: None,
             grant: None,
         }
+    }
+
+    #[test]
+    fn cursor_carries_its_own_mark_beside_vs_code_on_the_same_server_module() {
+        let vscode = editor_by_id(EditorId::Vscode);
+        let cursor = editor_by_id(EditorId::Cursor);
+
+        assert_eq!(cursor.module, vscode.module);
+        assert_eq!(cursor.logo, "ai.cursor");
+        assert_ne!(cursor.logo, vscode.logo);
     }
 
     #[test]

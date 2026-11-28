@@ -5445,6 +5445,7 @@ dependencies = [
  "tempfile",
  "tray-icon",
  "url",
+ "zbus 5.19.0",
 ]
 
 [[package]]
@@ -5453,6 +5454,7 @@ version = "2.7.0"
 dependencies = [
  "alacritty_terminal",
  "futures",
+ "gpui-base",
  "gpui-pre",
  "gpui-pre-apple",
  "gpui-pre-platform",

@@ -497,9 +497,21 @@ impl Render for Setup {
                         .child(
                             FactList::new()
                                 .columns(3)
-                                .child(Fact::new(words.field_bucket, held.bucket))
-                                .child(Fact::new(words.field_endpoint, held.endpoint))
-                                .child(Fact::new(words.field_prefix, held.prefix)),
+                                .child(Fact::token(
+                                    "backup-setup-bucket",
+                                    words.field_bucket,
+                                    held.bucket,
+                                ))
+                                .child(Fact::token(
+                                    "backup-setup-endpoint",
+                                    words.field_endpoint,
+                                    held.endpoint,
+                                ))
+                                .child(Fact::token(
+                                    "backup-setup-prefix",
+                                    words.field_prefix,
+                                    held.prefix,
+                                )),
                         )
                         .child(
                             div().child(

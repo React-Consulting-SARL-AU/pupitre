@@ -1,8 +1,12 @@
 use gpui::{
-    AnyElement, App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
-    prelude::FluentBuilder, px, relative, svg,
+    AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
+    Window, div, prelude::FluentBuilder, px, relative, svg,
 };
-use ui::{ActiveTheme, IconName, Label, Panel, TypeExt};
+use ui::{ActiveTheme, Clipped, IconName, Label, Panel, TypeExt};
+
+/// The figure's size while it fits, and the size it shrinks to before it is cut.
+const VALUE_LARGE: f32 = 20.;
+const VALUE_SMALL: f32 = 15.;
 
 /// Electron's `DashboardStat`: a figure, its detail, its gauge, and what to do when it alerts.
 #[derive(IntoElement)]
@@ -50,6 +54,7 @@ impl RenderOnce for Stat {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = cx.theme().colors;
         let alert = self.alert;
+        let value_id = ElementId::Name(format!("stat-{}", self.title).into());
 
         let gauge = self.share.map(|share| {
             let filled = (share * 100.).clamp(2., 100.);
@@ -88,10 +93,11 @@ impl RenderOnce for Stat {
             .child(
                 div()
                     .mt(px(6.))
-                    .text_size(px(20.))
+                    .flex()
+                    .min_w_0()
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(colors.ink)
-                    .child(self.value),
+                    .child(Clipped::new(value_id, self.value).fit(VALUE_LARGE, VALUE_SMALL)),
             )
             .child(
                 div()

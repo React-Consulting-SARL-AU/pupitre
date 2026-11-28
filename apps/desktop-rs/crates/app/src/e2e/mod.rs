@@ -1,6 +1,7 @@
 //! The app's real stores and client stack against a throwaway server: `PUPITRE_E2E=1`, `HOME` inside
 //! `PUPITRE_E2E_ROOT`, the platform at `PUPITRE_PLATFORM_URL` (local only), the rig's port in `PUPITRE_E2E_PORT`.
 
+mod background;
 mod story;
 mod working;
 
@@ -25,6 +26,7 @@ pub struct Trial {
     pub port: u32,
     pub container: String,
     pub password: String,
+    pub home: PathBuf,
 }
 
 fn required(name: &str) -> String {
@@ -43,9 +45,13 @@ impl Trial {
         let platform = required("PUPITRE_PLATFORM_URL");
         let agent_platform = required("PUPITRE_AGENT_PLATFORM_URL");
 
+        let canonical =
+            |path: &PathBuf| std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+
+        // HOME may be a short link to the scratch home: a Unix socket path holds 103 bytes at most.
         assert!(
-            home.starts_with(&root),
-            "HOME must be inside the trial root"
+            canonical(&home).starts_with(canonical(&root)),
+            "HOME must resolve inside the trial root"
         );
         assert!(
             is_local(&platform),
@@ -57,6 +63,7 @@ impl Trial {
         );
 
         Some(Self {
+            home,
             folder: root.join("data"),
             root,
             platform,
@@ -116,7 +123,7 @@ pub fn boot(trial: &Trial, cx: &mut App) {
 
     let plan = Plan::for_harness(
         trial.folder.clone(),
-        PathBuf::from(required("HOME")),
+        trial.home.clone(),
         PathBuf::from("ssh"),
         Secrets::for_tests(),
         trial.address(),

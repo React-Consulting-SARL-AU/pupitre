@@ -6,7 +6,10 @@ use crate::stores::load::Load;
 use crate::stores::navigation::View;
 use crate::testing::{self, shell_window};
 use crate::views::forwards::store::Forwards;
-use crate::views::services::store::{Control, database_of_dump, engine_of, exposure_of};
+use crate::views::services::store::{
+    Control, database_of_dump, database_shell, engine_of, exposure_of,
+};
+use crate::views::terminals::{Row, Terminals};
 use contract::schema::{TunnelStatusResult, TunnelSyncResultProvider, TunnelSyncResultState};
 
 #[gpui::test]
@@ -181,6 +184,46 @@ fn a_dump_feeds_the_database_its_name_carries_as_the_agent_reads_it() {
     assert!(engine_of("db.postgres").is_some());
     assert!(engine_of("db.redis").is_none());
     assert!(engine_of("ai.claude").is_none());
+}
+
+#[test]
+fn a_database_shell_runs_the_agents_one_line_quoted_and_refuses_a_second_line() {
+    let command = database_shell("db-postgres-1", "psql -U it's")
+        .unwrap_or_else(|| panic!("one line is a shell"));
+
+    assert_eq!(command.session, "db-postgres-1");
+    assert_eq!(
+        command.tmux,
+        "new-session -A -s db-postgres-1 'psql -U it'\\''s'"
+    );
+    assert!(database_shell("db-postgres-1", "psql\nrm -rf /").is_none());
+    assert!(database_shell("db-postgres-1", "").is_none());
+}
+
+#[gpui::test]
+fn a_reserved_shell_opens_a_server_tab_on_its_session(cx: &mut TestAppContext) {
+    let window = shell_window(Locale::En, cx);
+
+    window.update(|_, cx| {
+        let command = database_shell("db-postgres-1", "psql")
+            .unwrap_or_else(|| panic!("one line is a shell"));
+
+        Terminals::get(cx).update(cx, |terminals, cx| {
+            terminals.open_reserved("PostgreSQL".to_owned(), command, cx);
+        });
+    });
+    testing::settle(&window.executor());
+
+    window.update(|_, cx| {
+        let terminals = Terminals::get(cx);
+        let held = terminals.read(cx);
+        let group = held.group(None, Row::Shell);
+
+        assert_eq!(group.len(), 1);
+        assert_eq!(group[0].title, "PostgreSQL");
+        assert_eq!(group[0].session.as_deref(), Some("db-postgres-1"));
+        assert_eq!(Navigation::get(cx).read(cx).view(), View::Terminals);
+    });
 }
 
 #[gpui::test]

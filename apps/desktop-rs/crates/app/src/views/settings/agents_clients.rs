@@ -16,13 +16,77 @@ use serde_json::{Value, json};
 
 use crate::fleet::{Origin, Server};
 
-const SOCKET_PATH_LIMIT: usize = 103;
+pub const SOCKET_PATH_LIMIT: usize = 103;
 const CLI_TIMEOUT: Duration = Duration::from_secs(30);
 const CLI_POLL: Duration = Duration::from_millis(50);
 
+const RUNTIME_ROOT: &str = "/tmp";
+
+/// Why this computer cannot serve its agents, so the settings page can say what to do about it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unsupported {
+    System,
+    Netcat,
+    /// The shortest place the socket could go, still over the limit.
+    SocketPath(String),
+}
+
+/// `/tmp/pupitre-<uid>`: short whatever the home, and the user's own once `private_socket_dir` has checked it.
+fn runtime_dir(home: &Path) -> Option<PathBuf> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+
+        let uid = std::fs::metadata(home).ok()?.uid();
+
+        Some(Path::new(RUNTIME_ROOT).join(format!("pupitre-{uid}")))
+    }
+
+    #[cfg(not(unix))]
+    {
+        let _ = home;
+        None
+    }
+}
+
+/// The per-user folder under `/tmp` is made `0700`, and one someone else made or linked is refused, so no other
+/// account can reach the socket.
+#[cfg(unix)]
+pub fn private_socket_dir(socket: &Path, home: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+
+    let (Some(dir), Some(wanted)) = (socket.parent(), runtime_dir(home)) else {
+        return Ok(());
+    };
+
+    if dir != wanted {
+        return Ok(());
+    }
+
+    if !dir.exists() {
+        std::fs::DirBuilder::new().mode(0o700).create(dir)?;
+    }
+
+    let held = std::fs::symlink_metadata(dir)?;
+    let owner = std::fs::metadata(home)?.uid();
+
+    if !held.is_dir() || held.uid() != owner || held.permissions().mode() & 0o077 != 0 {
+        return Err(std::io::Error::other(format!(
+            "{} is not this user's private folder",
+            dir.display()
+        )));
+    }
+
+    Ok(())
+}
+
 /// What the AI agents section needs besides `ClientDeps`: whether this system can serve, and what to declare.
 pub trait Clients: ClientDeps + Send + Sync {
-    fn supported(&self) -> bool;
+    fn unsupported(&self) -> Option<Unsupported>;
+
+    fn supported(&self) -> bool {
+        self.unsupported().is_none()
+    }
 
     /// `names`: the SSH name each server answers to, by id.
     fn entries(&self, servers: &[Server], names: &HashMap<String, String>) -> Vec<McpEntry>;
@@ -95,14 +159,22 @@ impl SystemClients {
         first_executable(name, &self.dirs(), |path| executable(Path::new(path)))
     }
 
-    /// The shorter of the link and the data folder: either can exceed what a socket path may hold.
-    fn socket(&self) -> Option<String> {
+    /// The link, then the data folder, then a short per-user folder: a long home makes the first two exceed what a
+    /// socket path may hold.
+    fn socket_candidates(&self) -> Vec<String> {
         let paths = app_ssh_paths(&self.folder, &self.home);
 
         [paths.link, paths.root]
             .into_iter()
             .filter(|dir| dir.exists())
+            .chain(runtime_dir(&self.home))
             .map(|dir| dir.join(APP_MCP_SOCKET).display().to_string())
+            .collect()
+    }
+
+    fn socket(&self) -> Option<String> {
+        self.socket_candidates()
+            .into_iter()
             .find(|path| path.len() <= SOCKET_PATH_LIMIT)
     }
 
@@ -210,8 +282,26 @@ impl ClientDeps for SystemClients {
 }
 
 impl Clients for SystemClients {
-    fn supported(&self) -> bool {
-        cfg!(unix) && self.binary("nc").is_some() && self.socket().is_some()
+    fn unsupported(&self) -> Option<Unsupported> {
+        if !cfg!(unix) {
+            return Some(Unsupported::System);
+        }
+
+        if self.binary("nc").is_none() {
+            return Some(Unsupported::Netcat);
+        }
+
+        if self.socket().is_none() {
+            let shortest = self
+                .socket_candidates()
+                .into_iter()
+                .min_by_key(String::len)
+                .unwrap_or_default();
+
+            return Some(Unsupported::SocketPath(shortest));
+        }
+
+        None
     }
 
     fn entries(&self, servers: &[Server], names: &HashMap<String, String>) -> Vec<McpEntry> {
@@ -358,8 +448,8 @@ impl ClientDeps for RunClients {
 }
 
 impl Clients for RunClients {
-    fn supported(&self) -> bool {
-        cfg!(unix)
+    fn unsupported(&self) -> Option<Unsupported> {
+        (!cfg!(unix)).then_some(Unsupported::System)
     }
 
     fn entries(&self, servers: &[Server], names: &HashMap<String, String>) -> Vec<McpEntry> {

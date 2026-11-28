@@ -73,6 +73,8 @@ pub struct Options {
     pub unit: String,
     pub log_path: String,
     pub platform: platform::Client,
+    /// The platform the enrolment wrote, read as the daemon reads it; empty is `/etc/pupitre/platform.url`.
+    pub base_url_path: String,
     /// Empty takes the key embedded at build time.
     pub public_key: Vec<u8>,
     pub migrator: Option<Arc<dyn Migrator>>,
@@ -94,6 +96,7 @@ impl Options {
             unit: String::new(),
             log_path: String::new(),
             platform: platform::Client::default(),
+            base_url_path: String::new(),
             public_key: Vec::new(),
             migrator: None,
             upgrade_lock: String::new(),
@@ -226,7 +229,9 @@ impl Upgrader {
 
         let _unlock = hold(&self.options.upgrade_lock, upgrade_busy)?;
 
-        let client = platform::Client { token, ..self.options.platform.clone() };
+        // Go reads only PUPITRE_PLATFORM_URL here, so a server enrolled elsewhere upgraded against the default origin.
+        let located = platform::located(self.options.sys.as_ref(), self.options.platform.clone(), &self.options.base_url_path);
+        let client = platform::Client { token, ..located };
         let background = Channel::background();
 
         let state = client.state(&background);

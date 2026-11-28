@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use gpui::{
     App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, canvas, div, px,
+    Styled, Window, canvas, div, prelude::FluentBuilder, px,
 };
 
 use crate::focus::child_id;
@@ -15,6 +15,7 @@ use crate::tooltip::PointerBubble;
 pub struct Clipped {
     id: ElementId,
     text: SharedString,
+    sizes: Option<(f32, f32)>,
 }
 
 impl Clipped {
@@ -22,14 +23,35 @@ impl Clipped {
         Self {
             id: id.into(),
             text: text.into(),
+            sizes: None,
         }
+    }
+
+    /// A figure that stays on one line: at `large` while it fits, at `small` when the room is short,
+    /// cut with its bubble only past that, as a stat tile's "6,0 Go / 16 Go".
+    pub fn fit(mut self, large: f32, small: f32) -> Self {
+        self.sizes = Some((large, small));
+        self
     }
 }
 
-/// Whether `text` needs more room than `width` in the text style the window is laying out.
-fn overflows(text: &SharedString, width: gpui::Pixels, window: &Window) -> bool {
+/// How a line meets its room: whole at its size, whole at the smaller size, or cut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fit {
+    Whole,
+    Smaller,
+    Cut,
+}
+
+/// Whether `text` needs more room than `width` at `size`, in the text style the window is laying out.
+fn overflows_at(
+    text: &SharedString,
+    size: Option<gpui::Pixels>,
+    width: gpui::Pixels,
+    window: &Window,
+) -> bool {
     let style = window.text_style();
-    let size = style.font_size.to_pixels(window.rem_size());
+    let size = size.unwrap_or_else(|| style.font_size.to_pixels(window.rem_size()));
     let line =
         window
             .text_system()
@@ -38,30 +60,49 @@ fn overflows(text: &SharedString, width: gpui::Pixels, window: &Window) -> bool 
     line.width > width + px(0.5)
 }
 
+fn fit(
+    text: &SharedString,
+    sizes: Option<(f32, f32)>,
+    width: gpui::Pixels,
+    window: &Window,
+) -> Fit {
+    match sizes {
+        None if overflows_at(text, None, width, window) => Fit::Cut,
+        None => Fit::Whole,
+        Some((large, _)) if !overflows_at(text, Some(px(large)), width, window) => Fit::Whole,
+        Some((_, small)) if !overflows_at(text, Some(px(small)), width, window) => Fit::Smaller,
+        Some(_) => Fit::Cut,
+    }
+}
+
 impl RenderOnce for Clipped {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let cut: Rc<Cell<bool>> = window
+        let held: Rc<Cell<Fit>> = window
             .use_keyed_state(child_id(&self.id, "cut"), cx, |_, _| {
-                Rc::new(Cell::new(false))
+                Rc::new(Cell::new(Fit::Whole))
             })
             .read(cx)
             .clone();
-        let was_cut = cut.get();
-        let probe = (cut, self.text.clone());
+        let was = held.get();
+        let sizes = self.sizes;
+        let probe = (held, self.text.clone());
 
         let line = div()
             .id(self.id.clone())
             .relative()
             .min_w_0()
             .truncate()
+            .when_some(sizes, |line, (large, small)| {
+                line.text_size(px(if was == Fit::Whole { large } else { small }))
+            })
             .child(self.text.clone())
             .child(
                 canvas(
                     move |bounds, window, _| {
-                        let (cut, text) = &probe;
-                        let now = overflows(text, bounds.size.width, window);
+                        let (held, text) = &probe;
+                        let now = fit(text, sizes, bounds.size.width, window);
 
-                        if cut.replace(now) != now {
+                        if held.replace(now) != now {
                             window.refresh();
                         }
                     },
@@ -73,7 +114,7 @@ impl RenderOnce for Clipped {
                 .size_full(),
             );
 
-        if was_cut {
+        if was == Fit::Cut {
             PointerBubble::new(&self.id, self.text, window, cx).on(line)
         } else {
             line
@@ -130,5 +171,39 @@ mod tests {
     #[gpui::test]
     fn a_line_that_fits_needs_no_bubble(cx: &mut TestAppContext) {
         assert!(!hovered(900., cx));
+    }
+
+    struct Tile {
+        width: f32,
+    }
+
+    impl Render for Tile {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(self.width)).child(
+                div()
+                    .debug_selector(|| "figure".into())
+                    .child(Clipped::new("memory", "6,0 Go / 16 Go").fit(20., 15.)),
+            )
+        }
+    }
+
+    fn figure_height(width: f32, cx: &mut TestAppContext) -> gpui::Pixels {
+        let (_, cx) = rooted(cx, move |_, _| Tile { width });
+
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.debug_bounds("figure").unwrap_or_default().size.height
+    }
+
+    #[gpui::test]
+    fn a_figure_shrinks_before_it_wraps_or_cuts(cx: &mut TestAppContext) {
+        let roomy = figure_height(400., &mut cx.clone());
+        let short = figure_height(120., cx);
+
+        assert!(
+            short < roomy,
+            "in short room the figure is set smaller: {short:?} < {roomy:?}"
+        );
+        assert!(short < px(26.), "and stays on one line");
     }
 }

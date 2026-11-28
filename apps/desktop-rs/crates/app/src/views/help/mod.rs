@@ -129,8 +129,16 @@ fn claude(target: &Target, installed: bool, cx: &App) -> AnyElement {
                     div().mt_4().child(
                         FactList::new()
                             .child(Fact::new(words.claude_field_name, server.name.clone()).prose())
-                            .child(Fact::new(words.claude_field_host, target.host.clone()))
-                            .child(Fact::new(words.claude_field_port, server.port.to_string())),
+                            .child(Fact::token(
+                                "help-claude-host",
+                                words.claude_field_host,
+                                target.host.clone(),
+                            ))
+                            .child(Fact::token(
+                                "help-claude-port",
+                                words.claude_field_port,
+                                server.port.to_string(),
+                            )),
                     ),
                 ),
         )

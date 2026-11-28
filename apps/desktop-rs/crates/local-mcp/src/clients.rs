@@ -387,6 +387,40 @@ pub fn sync_clients(wanted: Option<&[McpEntry]>, deps: &dyn ClientDeps) -> Vec<C
     ]
 }
 
+fn claude_desktop_held(deps: &dyn ClientDeps) -> Option<Held> {
+    let path = deps.claude_desktop_config()?;
+    let document = parsed(deps.read_file(&path))?;
+
+    Some(held_from(document.get("mcpServers")))
+}
+
+/// What each client holds among its `pupitre*` entries, in full, so a later `sync_client` can put it back;
+/// `None` for a client that is absent or unreadable.
+pub fn held_entries(deps: &dyn ClientDeps) -> Vec<(Client, Option<Vec<McpEntry>>)> {
+    let entries = |held: Option<Held>| held.map(|held| held.into_values().collect());
+
+    vec![
+        (
+            Client::ClaudeCode,
+            entries(deps.claude_cli().and_then(|_| claude_code_held(deps))),
+        ),
+        (Client::ClaudeDesktop, entries(claude_desktop_held(deps))),
+        (
+            Client::Codex,
+            entries(deps.codex_cli().and_then(|cli| codex_held(&cli, deps))),
+        ),
+    ]
+}
+
+/// One client given exactly `wanted` among its `pupitre*` entries, as `sync_clients` does for each.
+pub fn sync_client(client: Client, wanted: &[McpEntry], deps: &dyn ClientDeps) -> ClientState {
+    match client {
+        Client::ClaudeCode => claude_code(Some(wanted), deps),
+        Client::ClaudeDesktop => claude_desktop(Some(wanted), deps),
+        Client::Codex => codex(Some(wanted), deps),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
@@ -581,6 +615,155 @@ mod tests {
             states[0].problem.as_deref(),
             Some("pupitre: add exited Some(1)")
         );
+    }
+
+    fn held_by(fake: &Fake, client: Client) -> Option<Vec<McpEntry>> {
+        held_entries(fake)
+            .into_iter()
+            .find(|(id, _)| *id == client)
+            .and_then(|(_, entries)| entries)
+    }
+
+    #[test]
+    fn held_entries_reads_every_client_in_full_and_none_when_absent_or_unreadable() {
+        let fake = Fake {
+            claude: true,
+            desktop: true,
+            codex: true,
+            codex_listing: "oops".to_owned(),
+            ..Fake::default()
+        };
+        fake.write_file(
+            "claude.json",
+            r#"{"mcpServers":{"pupitre":{"command":"/usr/bin/nc","args":["-U","/s"]},"other":{"command":"x"}}}"#,
+        );
+        fake.write_file("desktop.json", "{ not json");
+
+        assert_eq!(
+            held_entries(&fake),
+            [
+                (
+                    Client::ClaudeCode,
+                    Some(vec![entry("pupitre", "/usr/bin/nc")])
+                ),
+                (Client::ClaudeDesktop, None),
+                (Client::Codex, None),
+            ]
+        );
+        assert_eq!(
+            held_entries(&Fake::default())
+                .into_iter()
+                .map(|(_, entries)| entries)
+                .collect::<Vec<_>>(),
+            [None, None, None]
+        );
+    }
+
+    #[test]
+    fn read_replace_restore_gives_back_claude_desktops_original_bytes() {
+        let fake = Fake {
+            desktop: true,
+            ..Fake::default()
+        };
+        let original = "{\n  \"theme\": \"dark\",\n  \"mcpServers\": {\n    \"playwright\": {\n      \"command\": \"npx\"\n    },\n    \"pupitre\": {\n      \"args\": [\n        \"-U\",\n        \"/old.sock\"\n      ],\n      \"command\": \"/usr/bin/nc\"\n    },\n    \"pupitre-mclovin\": {\n      \"args\": [\n        \"mclovin\"\n      ],\n      \"command\": \"/usr/bin/ssh\"\n    }\n  },\n  \"zoom\": 1\n}\n";
+        fake.write_file("desktop.json", original);
+
+        let backup = held_by(&fake, Client::ClaudeDesktop).expect("readable");
+
+        sync_client(Client::ClaudeDesktop, &[entry("pupitre", "/new/nc")], &fake);
+        assert_ne!(fake.read_file("desktop.json").as_deref(), Some(original));
+
+        let restored = sync_client(Client::ClaudeDesktop, &backup, &fake);
+
+        assert_eq!(fake.read_file("desktop.json").as_deref(), Some(original));
+        assert_eq!(restored.declared, ["pupitre", "pupitre-mclovin"]);
+    }
+
+    #[test]
+    fn a_restore_through_claude_codes_cli_lays_back_what_was_held() {
+        let fake = Fake {
+            claude: true,
+            ..Fake::default()
+        };
+        fake.write_file(
+            "claude.json",
+            r#"{"mcpServers":{"pupitre":{"command":"/old","args":["-U","/s"]}}}"#,
+        );
+
+        let backup = held_by(&fake, Client::ClaudeCode).expect("readable");
+
+        sync_client(Client::ClaudeCode, &[entry("pupitre", "/new")], &fake);
+        fake.write_file(
+            "claude.json",
+            r#"{"mcpServers":{"pupitre":{"command":"/new","args":["-U","/s"]}}}"#,
+        );
+        fake.runs.borrow_mut().clear();
+
+        sync_client(Client::ClaudeCode, &backup, &fake);
+
+        assert_eq!(
+            fake.runs
+                .borrow()
+                .iter()
+                .map(|run| run.join(" "))
+                .collect::<Vec<_>>(),
+            [
+                "/tmp/fake/claude mcp remove --scope user pupitre",
+                "/tmp/fake/claude mcp add --scope user pupitre -- /old -U /s",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_restore_through_codexs_cli_removes_what_was_not_held() {
+        let mut fake = Fake {
+            codex: true,
+            codex_listing: "[]".to_owned(),
+            ..Fake::default()
+        };
+
+        let backup = held_by(&fake, Client::Codex).expect("readable");
+
+        sync_client(Client::Codex, &[entry("pupitre", "/new")], &fake);
+        fake.codex_listing =
+            r#"[{"name":"pupitre","transport":{"command":"/new","args":["-U","/s"]}}]"#.to_owned();
+        fake.runs.borrow_mut().clear();
+
+        let restored = sync_client(Client::Codex, &backup, &fake);
+
+        assert!(backup.is_empty());
+        assert!(
+            fake.runs
+                .borrow()
+                .iter()
+                .any(|run| run.join(" ") == "/tmp/fake/codex mcp remove pupitre")
+        );
+        assert!(
+            !fake
+                .runs
+                .borrow()
+                .iter()
+                .any(|run| run.get(2).is_some_and(|verb| verb == "add"))
+        );
+        assert_eq!(restored.id, Client::Codex);
+    }
+
+    #[test]
+    fn sync_client_does_what_sync_clients_does_for_that_client() {
+        let one = Fake {
+            desktop: true,
+            ..Fake::default()
+        };
+        let all = Fake {
+            desktop: true,
+            ..Fake::default()
+        };
+
+        let alone = sync_client(Client::ClaudeDesktop, &[entry("pupitre", "nc")], &one);
+        let together = sync_clients(Some(&[entry("pupitre", "nc")]), &all);
+
+        assert_eq!(alone, together[1]);
+        assert_eq!(one.read_file("desktop.json"), all.read_file("desktop.json"));
     }
 
     #[test]

@@ -2,8 +2,8 @@ use std::time::Instant;
 
 use alacritty_terminal::term::TermMode;
 use gpui::{
-    ClipboardItem, Context, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, Window, px,
+    ClipboardItem, Context, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, Window, px,
 };
 
 use crate::commands::{PASTE_END, PASTE_START};
@@ -30,6 +30,21 @@ fn modifiers_of(modifiers: &Modifiers) -> MouseModifiers {
         shift: modifiers.shift,
         alt: modifiers.alt,
         control: modifiers.control,
+    }
+}
+
+/// Shift-Page Up and Page Down page through the history, as in xterm.js; `true` goes back.
+fn history_page(keystroke: &Keystroke) -> Option<bool> {
+    let modifiers = &keystroke.modifiers;
+
+    if !modifiers.shift || modifiers.control || modifiers.alt || modifiers.platform {
+        return None;
+    }
+
+    match keystroke.key.as_str() {
+        "pageup" => Some(true),
+        "pagedown" => Some(false),
+        _ => None,
     }
 }
 
@@ -138,6 +153,23 @@ impl TerminalView {
 
         if self.marked.is_none() && self.completion_key(keystroke, cx) {
             cx.stop_propagation();
+
+            return;
+        }
+
+        if let Some(back) = history_page(keystroke) {
+            let line_height = self.line_height();
+            let page = f32::from(self.screen.size().rows) * line_height;
+
+            self.glide = None;
+            self.scrolling.scroll_by(
+                &mut self.screen,
+                line_height,
+                if back { page } else { -page },
+            );
+            self.show_bar();
+            cx.stop_propagation();
+            cx.notify();
 
             return;
         }

@@ -161,15 +161,28 @@ impl Render for BackupCard {
             .child(
                 FactList::new()
                     .columns(2)
-                    .child(Fact::new(words.field_bucket, view.storage.bucket.clone()))
-                    .child(Fact::new(
+                    .child(Fact::token(
+                        "backup-card-bucket",
+                        words.field_bucket,
+                        view.storage.bucket.clone(),
+                    ))
+                    .child(Fact::token(
+                        "backup-card-endpoint",
                         words.field_endpoint,
                         view.storage.endpoint.clone(),
                     ))
-                    .child(Fact::new(words.field_prefix, view.storage.prefix.clone()))
+                    .child(Fact::token(
+                        "backup-card-prefix",
+                        words.field_prefix,
+                        view.storage.prefix.clone(),
+                    ))
                     .child(
-                        Fact::new(words.connection_fingerprint, fingerprint(&view.recipient))
-                            .detail(words.connection_fingerprint_detail),
+                        Fact::token(
+                            "backup-card-fingerprint",
+                            words.connection_fingerprint,
+                            fingerprint(&view.recipient),
+                        )
+                        .detail(words.connection_fingerprint_detail),
                     ),
             )
             .children(problem)

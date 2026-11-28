@@ -154,6 +154,21 @@ impl<S: Spawner> Supervisor<S> {
         }
     }
 
+    /// For the app's timer, after `tick`: each reconnecting forward whose new `ssh` answers on its port is up again.
+    pub fn confirm_listening(&mut self, answers: &dyn Fn(u16) -> bool) -> bool {
+        let mut changed = false;
+
+        for held in self.held.values_mut() {
+            if held.forward.reconnecting && held.child.is_some() && answers(held.forward.local_port)
+            {
+                held.forward.reconnecting = false;
+                changed = true;
+            }
+        }
+
+        changed
+    }
+
     /// After a sleep a kept forward's `ssh` may hold a dead connection, or wait up to a minute for its next try.
     pub fn revive(&mut self, now: Duration) {
         for held in self.held.values_mut().filter(|held| held.forward.kept) {
@@ -366,6 +381,19 @@ mod tests {
             world.borrow().spawned[1].last().map(String::as_str),
             Some("srv")
         );
+    }
+
+    #[test]
+    fn a_revived_forward_is_up_once_its_port_answers() {
+        let (mut supervisor, _world) = setup(true);
+
+        supervisor.revive(secs(100));
+        supervisor.tick(secs(100), &server);
+
+        assert!(!supervisor.confirm_listening(&|_| false));
+        assert!(supervisor.forwards()[0].reconnecting);
+        assert!(supervisor.confirm_listening(&|port| port == 5432));
+        assert!(!supervisor.forwards()[0].reconnecting);
     }
 
     #[test]

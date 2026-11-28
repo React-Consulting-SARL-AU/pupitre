@@ -101,6 +101,11 @@ impl Runtime {
         Self::get(cx).home.clone()
     }
 
+    /// A trial identity, run beside the installed app and named so on every surface it shows.
+    pub fn is_trial(cx: &App) -> bool {
+        Self::own_folder(cx).is_some_and(|folder| folder::is_trial(&folder))
+    }
+
     pub fn own_folder(cx: &App) -> Option<PathBuf> {
         match &Self::get(cx).source {
             Source::Own(folder) => Some(folder.clone()),

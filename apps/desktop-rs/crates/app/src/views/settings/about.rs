@@ -140,8 +140,11 @@ fn update(cx: &App) -> AnyElement {
 pub fn about(cx: &App) -> impl IntoElement {
     let words = &t(cx).settings;
     let updating = Updates::get(cx).is_some_and(|updates| updates.read(cx).state().updates);
-    let mut facts =
-        FactList::new().child(Fact::new(words.about_version, env!("CARGO_PKG_VERSION")));
+    let mut facts = FactList::new().child(Fact::token(
+        "about-version",
+        words.about_version,
+        env!("CARGO_PKG_VERSION"),
+    ));
 
     if !updating {
         facts = facts.child(Fact::new(words.about_channel, words.about_channel_none));

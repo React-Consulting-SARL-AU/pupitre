@@ -1,5 +1,6 @@
 //! A panic inside a GPUI handler cannot unwind and aborts the process: before that, its message, where it struck
-//! and the reader's last gesture are written to the app's log and to `logs/crash.log`.
+//! and the reader's last gesture are written to the app's log and to `crash.log`, under the own folder's `logs`
+//! or, for any other run, the system's temporary folder.
 
 use std::io::Write as _;
 use std::panic::PanicHookInfo;
@@ -9,6 +10,26 @@ use std::sync::Mutex;
 const CRASH_LOG: &str = "crash.log";
 
 static LAST_GESTURE: Mutex<String> = Mutex::new(String::new());
+static LOGS: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// A run that touches no folder of its own (`--data`, `--demo`) still leaves its report somewhere it can be read.
+pub fn temporary_logs() -> PathBuf {
+    std::env::temp_dir().join("pupitre-logs")
+}
+
+/// Where the next report goes: the own folder's `logs` once the run is known to be one.
+pub fn report_into(logs: PathBuf) {
+    if let Ok(mut held) = LOGS.lock() {
+        *held = Some(logs);
+    }
+}
+
+fn logs() -> PathBuf {
+    LOGS.lock()
+        .ok()
+        .and_then(|held| held.clone())
+        .unwrap_or_else(temporary_logs)
+}
 
 /// A word on what the reader just did, kept for the report should the app abort right after.
 pub fn note_gesture(gesture: impl Into<String>) {
@@ -54,8 +75,8 @@ fn write_report(logs: &Path, report: &str) -> std::io::Result<()> {
     file.write_all(report.as_bytes())
 }
 
-/// Installed first thing in `main`: the default hook still prints after ours.
-pub fn install_crash_report(logs: PathBuf) {
+/// Installed first thing in `main`, for every run: the default hook still prints after ours.
+pub fn install_crash_report() {
     let previous = std::panic::take_hook();
 
     std::panic::set_hook(Box::new(move |info| {
@@ -68,7 +89,7 @@ pub fn install_crash_report(logs: PathBuf) {
 
         log::error!("{report}");
 
-        if let Err(error) = write_report(&logs, &report) {
+        if let Err(error) = write_report(&logs(), &report) {
             log::error!("the crash report was not written: {error}");
         }
 

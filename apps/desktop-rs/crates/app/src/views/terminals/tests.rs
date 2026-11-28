@@ -1,9 +1,12 @@
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{AppContext, TestAppContext, px, size};
+use gpui::{AppContext, Focusable, TestAppContext, px, size};
 use serde_json::Value;
 use terminal::run::TabKind;
 use terminal::tab::Status;
+use terminal::view::TerminalEvent;
 
 use agent_client::{CallError, Refusal};
 
@@ -303,6 +306,127 @@ fn the_keyboard_walks_the_strip_and_renames_the_tab_it_is_on(cx: &mut TestAppCon
     testing::press("f2", window);
 
     assert!(window.update(|_, cx| store.read(cx).renaming(&second).is_some()));
+}
+
+/// `cargo test -p pupitre-desktop --release frame_cost -- --ignored --nocapture`: what one echoed key costs the
+/// whole window, which every notify redraws.
+#[gpui::test]
+#[ignore]
+fn frame_cost_of_an_echo_in_the_app_window(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+
+    let window = testing::shell_window(Locale::En, cx);
+
+    window.simulate_resize(size(px(1440.), px(900.)));
+
+    let store = window.update(|_, cx| Terminals::get(cx));
+    let id = window
+        .update(|_, cx| store.update(cx, |store, cx| store.open(None, TabKind::Shell, None, cx)));
+
+    for _ in 0..20 {
+        window.executor().advance_clock(Duration::from_millis(20));
+        window.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    let view = window.update(|_, cx| {
+        store
+            .read(cx)
+            .tab(&id)
+            .map(|tab| tab.read(cx).view().clone())
+            .expect("a live tab")
+    });
+    let frames = 200;
+    let started = std::time::Instant::now();
+
+    for index in 0..frames {
+        window.update(|window, cx| {
+            view.update(cx, |view, cx| view.feed(&[b'a' + (index % 26) as u8], cx));
+            window.draw(cx).clear(cx);
+        });
+    }
+
+    let per_frame = started.elapsed() / frames;
+
+    println!("one echoed key, whole window redrawn: {per_frame:?} per frame");
+}
+
+#[gpui::test]
+fn in_the_app_window_tab_at_the_first_prompt_reaches_the_shell_and_no_outer_key_wins(
+    cx: &mut TestAppContext,
+) {
+    cx.executor().allow_parking();
+
+    let window = testing::shell_window(Locale::En, cx);
+
+    window.update(|_, cx| {
+        crate::views::shell::bind_keys(cx);
+        terminal::view::bind_keys(cx);
+    });
+
+    let store = window.update(|_, cx| Terminals::get(cx));
+    let id = window
+        .update(|_, cx| store.update(cx, |store, cx| store.open(None, TabKind::Shell, None, cx)));
+
+    for _ in 0..20 {
+        window.executor().advance_clock(Duration::from_millis(20));
+        window.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    let view = window.update(|_, cx| {
+        store
+            .read(cx)
+            .tab(&id)
+            .map(|tab| tab.read(cx).view().clone())
+            .expect("a live tab")
+    });
+    let sent: Rc<RefCell<Vec<Vec<u8>>>> = Rc::default();
+    let seen = sent.clone();
+
+    window.update(|window, cx| {
+        cx.subscribe(&view, move |_, event: &TerminalEvent, _| {
+            if let TerminalEvent::Input(bytes) = event {
+                seen.borrow_mut().push(bytes.clone());
+            }
+        })
+        .detach();
+        window.focus(&view.focus_handle(cx), cx);
+    });
+    window.run_until_parked();
+    window.simulate_keystrokes("tab shift-tab escape ctrl-k alt-left");
+
+    assert_eq!(
+        *sent.borrow(),
+        [
+            b"\t".to_vec(),
+            b"\x1b[Z".to_vec(),
+            b"\x1b".to_vec(),
+            vec![0x0b],
+            b"\x1b[1;3D".to_vec(),
+        ]
+    );
+    assert!(window.update(|window, cx| view.focus_handle(cx).is_focused(window)));
+
+    let stack = window.update(|window, _| window.context_stack());
+    let keymap = window.update(|_, cx| cx.key_bindings());
+    let keymap = keymap.borrow();
+    let outer: Vec<String> = keymap
+        .bindings()
+        .filter(|binding| !gpui::is_no_action(binding.action()))
+        .filter(|binding| {
+            let (won, _) = keymap.bindings_for_input(binding.keystrokes(), &stack);
+
+            won.iter()
+                .any(|winner| winner.action().name() == binding.action().name())
+        })
+        .map(|binding| binding.action().name().to_owned())
+        .collect();
+
+    assert!(
+        outer.is_empty(),
+        "keys an outer layer still takes from the terminal: {outer:?}"
+    );
 }
 
 #[gpui::test]

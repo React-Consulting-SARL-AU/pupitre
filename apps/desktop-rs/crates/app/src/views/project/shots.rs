@@ -12,7 +12,7 @@ use crate::demo;
 use crate::i18n::Locale;
 use crate::screenshots::{both_themes, capture, open, shell_on};
 use crate::stores::load::Load;
-use crate::stores::navigation::{Navigation, ProjectTab, View};
+use crate::stores::navigation::{Navigation, ProjectTab, SettingsSection, View};
 use crate::testing;
 use crate::views::install::managed::{Connected, HeldConnection, Tunnels, provide};
 use crate::views::project::config::Part;
@@ -293,5 +293,48 @@ fn project_shots_harsh() {
 
         cx.update(|cx| page.update(cx, |page, cx| page.set_tab(ProjectTab::Agents, cx)));
         capture(&mut cx, window, &format!("project-harsh-{main}-agents"));
+    }
+}
+
+/// Every other screen on the crowded fleet, its page as narrow as 940 px leaves it beside the widest sidebar.
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn project_shots_harsh_screens() {
+    let mut cx = headless();
+
+    cx.update(|cx| {
+        testing::app(Locale::Fr, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+
+    let window = open(&mut cx, 620. + SIDEBAR, 840., |_, cx| cx.new(Shell::new));
+    let page = cx.update(harsh);
+
+    cx.run_until_parked();
+    cx.update(|cx| harsh_git(&page, cx));
+
+    for view in View::ALL {
+        if view == View::Project {
+            continue;
+        }
+
+        cx.update(|cx| Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(view, cx)));
+        capture(&mut cx, window, &format!("harsh-620-{}", view.slug()));
+    }
+
+    for section in [
+        SettingsSection::Servers,
+        SettingsSection::Connections,
+        SettingsSection::Agents,
+        SettingsSection::Ssh,
+        SettingsSection::About,
+    ] {
+        cx.update(|cx| {
+            Navigation::get(cx).update(cx, |navigation, cx| {
+                navigation.go_to(View::Settings, cx);
+                navigation.set_settings_section(section, cx);
+            })
+        });
+        capture(&mut cx, window, &format!("harsh-620-settings-{section:?}"));
     }
 }

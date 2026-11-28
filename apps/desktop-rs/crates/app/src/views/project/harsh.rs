@@ -88,8 +88,10 @@ mod tests {
     use super::*;
     use crate::i18n::Locale;
     use crate::stores::navigation::ProjectTab;
-    use crate::testing::{WIDTHS, draw, settle, shell_window, widest_sidebar};
+    use crate::stores::navigation::{SettingsSection, View};
+    use crate::testing::{WIDTHS, draw, settle, shell_window, widest_sidebar, width_matrix};
     use crate::views::project::editors::EDITORS;
+    use crate::views::project::overview::{ADDRESS_MIN, ADDRESS_NAME, ADDRESS_ROW};
     use crate::views::project::screen::{BRANCH_PILL, STATE_PILL};
     use crate::views::shell::MAIN_PANEL;
 
@@ -142,6 +144,21 @@ mod tests {
             problems.push(format!("{at}: the actions run past the page"));
         }
 
+        let row = bounds(ADDRESS_ROW);
+        let address = bounds(ADDRESS_NAME);
+        let room = ADDRESS_MIN.min(f32::from(row.size.width));
+
+        if f32::from(address.size.width) + 0.5 < room {
+            problems.push(format!(
+                "{at}: the address keeps only {:.0} px beside its gestures",
+                f32::from(address.size.width)
+            ));
+        }
+
+        if address.right() > row.right() + px(0.5) {
+            problems.push(format!("{at}: the address runs out of its row"));
+        }
+
         problems
     }
 
@@ -168,10 +185,66 @@ mod tests {
         assert!(problems.is_empty(), "{problems:#?}");
     }
 
-    /// `ui::TabBar`'s own selectors, which it keeps private.
-    const TAB_STRIP: &str = "tab-strip";
-    const FADE_LEFT: &str = "tab-fade-left";
-    const FADE_RIGHT: &str = "tab-fade-right";
+    const SECTIONS: [SettingsSection; 10] = [
+        SettingsSection::Servers,
+        SettingsSection::Account,
+        SettingsSection::Connections,
+        SettingsSection::Appearance,
+        SettingsSection::Terminal,
+        SettingsSection::Ssh,
+        SettingsSection::Agents,
+        SettingsSection::Notifications,
+        SettingsSection::Startup,
+        SettingsSection::About,
+    ];
+
+    fn every_screen(cx: &mut VisualTestContext) -> Vec<String> {
+        let mut problems: Vec<String> = View::ALL
+            .into_iter()
+            .filter(|view| *view != View::Settings)
+            .flat_map(|view| width_matrix(view, cx))
+            .collect();
+
+        for section in SECTIONS {
+            cx.update(|_, cx| {
+                Navigation::get(cx).update(cx, |navigation, cx| {
+                    navigation.set_settings_section(section, cx)
+                });
+            });
+            problems.extend(
+                width_matrix(View::Settings, cx)
+                    .into_iter()
+                    .map(|problem| format!("{section:?}: {problem}")),
+            );
+        }
+
+        problems
+    }
+
+    /// The crowded project on the fleet, every screen and settings section, with the sidebar as it opens and
+    /// dragged to its widest.
+    #[gpui::test]
+    fn every_screen_passes_the_width_matrix_on_the_crowded_fleet(cx: &mut TestAppContext) {
+        let window = shell_window(Locale::Fr, cx);
+        let page = window.update(|_, cx| harsh(cx));
+
+        settle(&window.executor());
+        window.update(|_, cx| harsh_git(&page, cx));
+
+        let mut problems = every_screen(window);
+
+        window.simulate_resize(size(px(WIDTHS[0]), px(840.)));
+        widest_sidebar(window);
+        problems.extend(
+            every_screen(window)
+                .into_iter()
+                .map(|problem| format!("widest sidebar: {problem}")),
+        );
+
+        assert!(problems.is_empty(), "{problems:#?}");
+    }
+
+    use ui::{TAB_FADE_LEFT as FADE_LEFT, TAB_FADE_RIGHT as FADE_RIGHT, TAB_STRIP};
 
     fn crowded_at_narrowest(
         cx: &mut TestAppContext,

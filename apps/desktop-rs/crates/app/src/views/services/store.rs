@@ -1,16 +1,20 @@
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use agent_client::{Call, CallError};
 use contract::ServiceState;
 use contract::schema::{
-    DbDumpParams, DbDumpResult, DbImportResult, DbUrlParamsEngine, DbUrlResult, FsListResult,
-    FsListResultEntriesItem, FsRemoveParams, FsRemoveResult, FsStatResultKind, ModuleConfigParams,
-    ServiceRestartResult, ServiceStopResultLogin, TunnelStatusResult, UninstallParams,
-    UninstallResult,
+    DbDumpParams, DbDumpResult, DbImportResult, DbShellResult, DbUrlParamsEngine, DbUrlResult,
+    FsListResult, FsListResultEntriesItem, FsRemoveParams, FsRemoveResult, FsStatResultKind,
+    ModuleConfigParams, ServiceRestartResult, ServiceStopResultLogin, TunnelStatusResult,
+    UninstallParams, UninstallResult,
 };
-use gpui::{App, AppContext, ClipboardItem, Context, Entity, Global};
+use gpui::{
+    App, AppContext, ClipboardItem, Context, Entity, Global, PathPromptOptions, Subscription,
+};
 use serde_json::json;
+use terminal::run::{TabKind, TerminalCommand, completions, work_root};
 
 use crate::i18n::t;
 use crate::runtime::Runtime;
@@ -22,9 +26,14 @@ use crate::stores::snapshot::Snapshot;
 use crate::views::catalog::store::Catalog;
 use crate::views::config::draft::ModuleDraft;
 use crate::views::config::module_config::ModuleConfig;
+use crate::views::files::paths::within;
 use crate::views::forwards::store::{Forwards, Opening, Refused};
 use crate::views::install::managed::BACKUP_MODULE;
 use crate::views::project::dns::{publish, records};
+use crate::views::terminals::Terminals;
+use crate::views::transfers;
+use crate::views::transfers::queue::Transfers;
+use data::transfers::Status;
 
 /// A service's page as the screen holds it: credential labels only, their values never leave the answer.
 #[derive(Clone, Debug, PartialEq)]
@@ -144,6 +153,22 @@ pub fn engine_of(module: &str) -> Option<DbUrlParamsEngine> {
         "mongodb" => Some(DbUrlParamsEngine::Mongodb),
         _ => None,
     }
+}
+
+/// The agent's client command in its own tmux session, quoted for the remote shell; a second line would be a
+/// second command, so it is refused.
+pub fn database_shell(session: &str, command: &str) -> Option<TerminalCommand> {
+    if command.is_empty() || command.contains(['\r', '\n', '\0']) {
+        return None;
+    }
+
+    let quoted = format!("'{}'", command.replace('\'', "'\\''"));
+
+    Some(TerminalCommand {
+        kind: TabKind::Shell,
+        tmux: ["new-session", "-A", "-s", session, &quoted].join(" "),
+        session: session.to_owned(),
+    })
 }
 
 /// As the agent parses it: `db.import` takes the database's name, never the file's.
@@ -585,10 +610,16 @@ impl ServicesStore {
             return;
         };
 
-        self.run_import(server, params, cx);
+        self.run_import("db.import".to_owned(), server, params, cx);
     }
 
-    fn run_import(&mut self, server: String, params: DbDumpParams, cx: &mut Context<Self>) {
+    fn run_import(
+        &mut self,
+        key: String,
+        server: String,
+        params: DbDumpParams,
+        cx: &mut Context<Self>,
+    ) {
         let client = Runtime::client(cx);
         let work = async move {
             client
@@ -598,7 +629,7 @@ impl ServicesStore {
 
         self.database = None;
         self.problem = None;
-        self.gesture("db.import", cx, work, |store, answer, _| match answer {
+        self.gesture(key, cx, work, |store, answer, _| match answer {
             Ok(imported) => {
                 store.database = Some(DatabaseOutcome::Import {
                     imported: imported.imported,
@@ -683,22 +714,27 @@ impl ServicesStore {
         };
 
         self.problem = None;
-        self.gesture("db.shell", cx, work, move |store, answer, cx| match answer {
-            Ok(shell) => match database_shell(&session, &shell.command) {
-                Some(command) => {
-                    Terminals::get(cx).update(cx, |terminals, cx| {
-                        terminals.open_reserved(title, command, cx);
-                    });
-                }
-                None => {
-                    store.problem = Some(CallError::Shape {
-                        cmd: "db.shell".to_owned(),
-                        detail: "the command is not a single line".to_owned(),
-                    });
-                }
+        self.gesture(
+            "db.shell",
+            cx,
+            work,
+            move |store, answer, cx| match answer {
+                Ok(shell) => match database_shell(&session, &shell.command) {
+                    Some(command) => {
+                        Terminals::get(cx).update(cx, |terminals, cx| {
+                            terminals.open_reserved(title, command, cx);
+                        });
+                    }
+                    None => {
+                        store.problem = Some(CallError::Shape {
+                            cmd: "db.shell".to_owned(),
+                            detail: "the command is not a single line".to_owned(),
+                        });
+                    }
+                },
+                Err(error) => store.problem = Some(error),
             },
-            Err(error) => store.problem = Some(error),
-        });
+        );
     }
 
     /// The last export, saved on this computer where the reader says.
@@ -714,9 +750,8 @@ impl ServicesStore {
 
         self.problem = None;
         self.gesture("dump.download", cx, work, move |store, answer, cx| {
-            let relative = answer.map(|named| {
-                work_root(&named.root).and_then(|root| within(&root, &path))
-            });
+            let relative =
+                answer.map(|named| work_root(&named.root).and_then(|root| within(&root, &path)));
 
             match relative {
                 Ok(Some(relative)) => transfers::pick_and_download(server, relative, false, cx),
@@ -754,13 +789,21 @@ impl ServicesStore {
             };
 
             store
-                .update(cx, |store, cx| store.send_dumps(&server, &module, &paths, cx))
+                .update(cx, |store, cx| {
+                    store.send_dumps(&server, &module, &paths, cx)
+                })
                 .ok();
         })
         .detach();
     }
 
-    fn send_dumps(&mut self, server: &str, module: &str, paths: &[PathBuf], cx: &mut Context<Self>) {
+    fn send_dumps(
+        &mut self,
+        server: &str,
+        module: &str,
+        paths: &[PathBuf],
+        cx: &mut Context<Self>,
+    ) {
         let queue = transfers::queue(cx);
         let before: Vec<String> = queue
             .read(cx)
@@ -826,7 +869,12 @@ impl ServicesStore {
                     name: Some(database_of_dump(&waiting.name)),
                 };
 
-                self.run_import(waiting.server, params, cx);
+                self.run_import(
+                    format!("db.import:{}", waiting.transfer),
+                    waiting.server,
+                    params,
+                    cx,
+                );
             }
         }
     }

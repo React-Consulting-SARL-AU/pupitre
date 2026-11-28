@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use data::forwards::{ForwardMemory, KeptForward};
 use gpui::{App, AppContext, Context, Entity, Global, Task};
+use local_mcp::Approvals;
 use system::{ForwardOptions, ForwardRefusal, LocalPorts, Supervisor, local_port_for};
 
 use crate::i18n::{Strings, fill};
@@ -157,6 +158,11 @@ impl Forwards {
 
         cx.set_global(Held(forwards.clone()));
         forwards
+    }
+
+    /// Only when already made: a quit must not open the kept forwards just to close them.
+    pub fn made(cx: &App) -> Option<Entity<Self>> {
+        cx.try_global::<Held>().map(|held| held.0.clone())
     }
 
     pub fn new(
@@ -333,6 +339,18 @@ impl Forwards {
         }
 
         cx.notify();
+    }
+
+    /// On quit: the allow dialogs are refused and every `ssh` ends, the kept ones staying remembered for next start.
+    pub fn shutdown(&mut self, approvals: &Approvals) {
+        integration::shutdown(approvals, &mut self.supervisor);
+        self.ticking = None;
+    }
+
+    /// After the computer wakes: every kept forward is restarted at once instead of waiting out its backoff.
+    pub fn revive(&mut self, cx: &mut Context<Self>) {
+        self.supervisor.revive(self.now(cx));
+        self.tick(cx);
     }
 
     /// One look at every `ssh`: a dropped one goes or comes back, a reopened one shows once it answers.

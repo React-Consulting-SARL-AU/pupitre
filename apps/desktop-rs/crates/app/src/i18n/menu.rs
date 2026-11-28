@@ -1,6 +1,7 @@
 /// The application menu: Electron took these from `src/main/dialogs.ts` and the system's own roles.
 pub struct Menu {
     pub app: &'static str,
+    pub app_trial: &'static str,
     pub file: &'static str,
     pub edit: &'static str,
     pub view: &'static str,
@@ -44,6 +45,7 @@ pub struct Menu {
 
 pub(super) const EN: Menu = Menu {
     app: "Pupitre",
+    app_trial: "Pupitre (trial)",
     file: "File",
     edit: "Edit",
     view: "View",
@@ -87,6 +89,7 @@ pub(super) const EN: Menu = Menu {
 
 pub(super) const FR: Menu = Menu {
     app: "Pupitre",
+    app_trial: "Pupitre (essai)",
     file: "Fichier",
     edit: "Édition",
     view: "Présentation",

@@ -1,7 +1,8 @@
 mod about;
 mod account;
 mod agents;
-mod agents_clients;
+mod agents_backup;
+pub(crate) mod agents_clients;
 mod appearance;
 mod preferences;
 #[cfg(all(test, target_os = "macos"))]

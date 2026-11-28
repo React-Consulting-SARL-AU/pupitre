@@ -267,8 +267,9 @@ impl ProjectPage {
         let shells = terminals.group(Some(&self.name), Row::Shell).len();
         let agents = terminals.group(Some(&self.name), Row::Agent).len();
         let chord = chord_label(cfg!(target_os = "macos"));
-        let mut bar =
-            TabBar::new("project-tabs", strings.project.tabs).backdrop(cx.theme().colors.surface);
+        let mut bar = TabBar::new("project-tabs", strings.project.tabs)
+            .backdrop(cx.theme().colors.surface)
+            .arrow_labels(strings.common.tabs_previous, strings.common.tabs_next);
 
         if let Some(rank) = shown.iter().position(|tab| *tab == current) {
             bar = bar.selected(rank);

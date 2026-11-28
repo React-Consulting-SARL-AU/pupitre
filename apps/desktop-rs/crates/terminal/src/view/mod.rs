@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     App, Bounds, Context, EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Point, Render, Styled, Window, canvas, div, point, px,
-    size,
+    IntoElement, KeyBinding, NoAction, ParentElement, Pixels, Point, Render, Styled, Window,
+    canvas, div, point, px, size,
 };
 use ui::{ActiveTheme, Appearance};
 
@@ -36,6 +36,27 @@ const BAR_WIDTH: f32 = 4.;
 const BAR_WIDE: f32 = 6.;
 const BAR_INSET: f32 = 4.;
 const MAX_CELLS: f32 = 1000.;
+const KEY_CONTEXT: &str = "Terminal";
+/// Keys an outer layer binds that a program reads too: gpui-base's root moves the focus on Tab and copies on
+/// Control-C off macOS, the shell goes back, forward and to its palette. A binding runs before any key handler,
+/// so while a terminal has the keys these are unbound and reach it.
+const PROGRAM_KEYS: [&str; 10] = [
+    "tab",
+    "shift-tab",
+    "ctrl-c",
+    "cmd-c",
+    "cmd-k",
+    "ctrl-k",
+    "cmd-[",
+    "cmd-]",
+    "alt-left",
+    "alt-right",
+];
+
+/// Called once at start, after the layers whose keys it takes back.
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys(PROGRAM_KEYS.map(|key| KeyBinding::new(key, NoAction, Some(KEY_CONTEXT))));
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TerminalEvent {
@@ -361,8 +382,12 @@ impl TerminalView {
                         .blink_rest_until
                         .is_some_and(|until| Instant::now() < until);
 
-                    view.blink_on = resting || !view.blink_on;
-                    cx.notify();
+                    let blink_on = resting || !view.blink_on;
+
+                    if blink_on != view.blink_on {
+                        view.blink_on = blink_on;
+                        cx.notify();
+                    }
 
                     true
                 });
@@ -598,7 +623,8 @@ impl Render for TerminalView {
 
         let look = self.screen.cursor_look();
 
-        self.blink_wanted = self.was_focused && look.is_some_and(|look| look.blinking);
+        self.blink_wanted =
+            self.was_focused && window.is_window_active() && look.is_some_and(|look| look.blinking);
         self.keep_blinking(cx);
 
         if self.bar_until.is_some_and(|until| Instant::now() < until) {
@@ -616,7 +642,7 @@ impl Render for TerminalView {
             .relative()
             .size_full()
             .track_focus(&self.focus)
-            .key_context("Terminal")
+            .key_context(KEY_CONTEXT)
             .on_key_down(cx.listener(Self::key_down))
             .child(
                 canvas(
@@ -653,5 +679,7 @@ impl Render for TerminalView {
     }
 }
 
+#[cfg(test)]
+mod key_tests;
 #[cfg(test)]
 mod tests;

@@ -146,7 +146,8 @@ impl Gallery {
         ];
         let mut long = TabBar::new("gallery-tab-long", "Settings")
             .selected(8)
-            .backdrop(cx.theme().colors.surface);
+            .backdrop(cx.theme().colors.surface)
+            .arrow_labels("Onglets précédents", "Onglets suivants");
 
         for (index, page) in pages.iter().enumerate() {
             long = long.child(Tab::new(id(&["tab-long", page]), *page).selected(index == 8));

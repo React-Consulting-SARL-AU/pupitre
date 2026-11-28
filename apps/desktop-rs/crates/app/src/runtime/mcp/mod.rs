@@ -4,6 +4,9 @@
 mod bridge;
 mod deps;
 
+#[cfg(test)]
+pub(crate) use deps::window_for_approval;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -15,6 +18,9 @@ use crate::runtime::Runtime;
 use crate::runtime::mcp::bridge::Bridge;
 use crate::runtime::mcp::deps::AppDeps;
 use crate::stores::account::AccountArea;
+use crate::views::forwards::store::Forwards;
+#[cfg(unix)]
+use crate::views::settings::agents_clients::private_socket_dir;
 
 /// Held for the run: the socket while it listens, the requests waiting on the owner.
 pub struct McpHost {
@@ -39,6 +45,21 @@ fn host(cx: &mut App) -> &mut McpHost {
     }
 
     cx.global_mut::<McpHost>()
+}
+
+/// On quit only (Electron's `shutdown`): every allow dialog still open is refused, then every forward ends; the
+/// kept ones come back at the next start.
+pub fn shutdown(cx: &mut App) {
+    let approvals = cx
+        .try_global::<McpHost>()
+        .map(|held| held.approvals.clone())
+        .unwrap_or_default();
+
+    approvals.refuse_all();
+
+    if let Some(forwards) = Forwards::made(cx) {
+        forwards.update(cx, |forwards, _| forwards.shutdown(&approvals));
+    }
 }
 
 /// Opens the socket at `path`; a second call while it listens changes nothing.
@@ -71,6 +92,11 @@ pub fn listen(path: PathBuf, cx: &mut App) {
         deps,
         version: env!("CARGO_PKG_VERSION").to_owned(),
     });
+
+    if let Err(error) = private_socket_dir(&path, &Runtime::home(cx)) {
+        log::warn!("mcp listen-refused: {error}");
+        return;
+    }
 
     match local_mcp::McpSocket::listen(path, server) {
         Ok(socket) => {

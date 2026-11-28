@@ -19,7 +19,7 @@ use ui::{
 
 use crate::i18n::{fill, t};
 use crate::memory::remember_all;
-use crate::runtime::secrets::SECRETS_SERVICE;
+use crate::runtime::secrets::secrets_service;
 use crate::stores::pending::{Gestures, Pending};
 use crate::views::band::window_band;
 use crate::views::scaffold::Screen;
@@ -66,7 +66,7 @@ impl ImportScreen {
         let destination = self.destination.clone();
         let work = cx.background_executor().spawn(async move {
             let unsealer = system_unsealer(&plan.source);
-            let mut store = KeyringSecretStore::new(SECRETS_SERVICE);
+            let mut store = KeyringSecretStore::new(secrets_service(&destination));
             let mut sink = StoreSink { store: &mut store };
 
             run(&plan, &destination, &unsealer, &mut sink)

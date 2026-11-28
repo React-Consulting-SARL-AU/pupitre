@@ -1,7 +1,7 @@
 use data::servers::Server;
 use data::ssh_config::Origin;
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, Context, ElementId, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use platform::ServerGrant;
@@ -185,12 +185,17 @@ impl ServersPanel {
 
         let mut facts = FactList::new()
             .columns(3)
-            .child(Fact::new(words.field_address, address))
+            .child(Fact::token(
+                ElementId::Name(format!("server-address-{}", server.id).into()),
+                words.field_address,
+                address,
+            ))
             .child(Fact::new(
                 words.row_config_label,
                 config_label(server, strings),
             ))
-            .child(Fact::new(
+            .child(Fact::token(
+                ElementId::Name(format!("server-host-key-{}", server.id).into()),
                 words.row_host_key_label,
                 server
                     .host_fingerprint

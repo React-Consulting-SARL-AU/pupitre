@@ -5,7 +5,7 @@ use agent_client::{AgentClient, Call};
 use contract::SnapshotResult;
 use gpui::TestAppContext;
 
-use super::{Pump, Trial, boot, read, working};
+use super::{Pump, Trial, background, boot, read, working};
 use crate::runtime::Runtime;
 use crate::runtime::sudo::SudoPasswords;
 use crate::stores::account::AccountArea;
@@ -440,11 +440,15 @@ fn kept_file(trial: &Trial) -> std::path::PathBuf {
 
 /// The Settings › Servers reveal, once, kept for the next run as a person would note it.
 fn keep_for_later(trial: &Trial, id: &str, cx: &mut TestAppContext) {
-    let password = cx.update(|cx| SudoPasswords::get(cx).reveal(id)).unwrap_or_default();
+    let password = cx
+        .update(|cx| SudoPasswords::get(cx).reveal(id))
+        .unwrap_or_default();
     let file = kept_file(trial);
 
     let _ = std::fs::write(&file, format!("{id}\n{password}\n"));
-    let _ = std::process::Command::new("chmod").args(["600", &file.display().to_string()]).status();
+    let _ = std::process::Command::new("chmod")
+        .args(["600", &file.display().to_string()])
+        .status();
 }
 
 #[gpui::test]
@@ -472,12 +476,8 @@ fn a_bare_server_becomes_a_hardened_one(cx: &mut TestAppContext) {
 }
 
 /// A relaunch on the same folder: the keychain of a test is memory, so the password is typed again, as on a new laptop.
-#[gpui::test]
-#[ignore = "drives a throwaway server: PUPITRE_E2E=1, see scripts/e2e.sh"]
-fn b_a_hardened_server_is_used_then_removed(cx: &mut TestAppContext) {
-    let Some(trial) = Trial::from_env() else {
-        return;
-    };
+fn relaunch(cx: &mut TestAppContext) -> Option<(Trial, String, Pump)> {
+    let trial = Trial::from_env()?;
     let kept = read(&kept_file(&trial));
     let mut lines = kept.lines();
     let (Some(id), Some(password)) = (lines.next(), lines.next()) else {
@@ -493,38 +493,69 @@ fn b_a_hardened_server_is_used_then_removed(cx: &mut TestAppContext) {
     let entered = cx.update(|cx| crate::runtime::sudo::enter(&id, password.to_owned(), cx));
     let (entered, took) = awaited_task(cx, &mut pump, "the sudo password", entered);
 
-    trial.note(format!("4. sudo password entered again in {took:?}: {entered:?}"));
+    trial.note(format!(
+        "4. sudo password entered again in {took:?}: {entered:?}"
+    ));
+    assert!(entered.is_ok(), "{entered:?}");
+
+    Some((trial, id, pump))
+}
+
+#[gpui::test]
+#[ignore = "drives a throwaway server: PUPITRE_E2E=1, see scripts/e2e.sh"]
+fn b_a_hardened_server_is_used(cx: &mut TestAppContext) {
+    let Some((trial, id, mut pump)) = relaunch(cx) else {
+        return;
+    };
 
     working::project(&trial, &id, &mut pump, cx);
     working::terminals(&trial, &id, &mut pump, cx);
     working::files(&trial, &id, &mut pump, cx);
     working::forwards(&trial, &id, &mut pump, cx);
     working::backups(&trial, &id, &mut pump, cx);
-    working::agent_update(&trial, &mut pump, cx);
+    working::agent_update(&trial, "2.8.1", &mut pump, cx);
+}
+
+#[gpui::test]
+#[ignore = "drives a throwaway server: PUPITRE_E2E=1, see scripts/e2e.sh"]
+fn b9_backups_alone(cx: &mut TestAppContext) {
+    let Some((trial, id, mut pump)) = relaunch(cx) else {
+        return;
+    };
+
+    working::backups(&trial, &id, &mut pump, cx);
+}
+
+/// Leaves the switch on and the forward kept, for the relaunch after it.
+#[gpui::test]
+#[ignore = "drives a throwaway server: PUPITRE_E2E=1, see scripts/e2e.sh"]
+fn bg1_the_app_runs_without_a_window(cx: &mut TestAppContext) {
+    let Some((trial, id, mut pump)) = relaunch(cx) else {
+        return;
+    };
+
+    background::background(&trial, &id, &mut pump, cx);
+    background::quit(&trial, cx);
+}
+
+#[gpui::test]
+#[ignore = "drives a throwaway server: PUPITRE_E2E=1, see scripts/e2e.sh"]
+fn bg2_a_relaunch_brings_the_background_back(cx: &mut TestAppContext) {
+    let Some((trial, _, mut pump)) = relaunch(cx) else {
+        return;
+    };
+
+    background::after_a_relaunch(&trial, &mut pump, cx);
+    background::let_go(&trial, &mut pump, cx);
 }
 
 #[gpui::test]
 #[ignore = "drives a throwaway server: PUPITRE_E2E=1, see scripts/e2e.sh"]
 fn c_the_server_is_taken_apart(cx: &mut TestAppContext) {
-    let Some(trial) = Trial::from_env() else {
+    let Some((trial, id, mut pump)) = relaunch(cx) else {
         return;
     };
-    let kept = read(&kept_file(&trial));
-    let mut lines = kept.lines();
-    let (Some(id), Some(password)) = (lines.next(), lines.next()) else {
-        panic!("run a_bare_server_becomes_a_hardened_one first");
-    };
-    let id = id.to_owned();
-    let mut pump = Pump::new();
 
-    cx.executor().allow_parking();
-    cx.update(|cx| boot(&trial, cx));
-    signed_in(&trial, &mut pump, cx);
-
-    let entered = cx.update(|cx| crate::runtime::sudo::enter(&id, password.to_owned(), cx));
-
-    let (entered, _) = awaited_task(cx, &mut pump, "the sudo password", entered);
-
-    assert!(entered.is_ok(), "{entered:?}");
+    working::agent_update(&trial, "2.8.5", &mut pump, cx);
     working::removal(&trial, &id, "ai.claude", &mut pump, cx);
 }

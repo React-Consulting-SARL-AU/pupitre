@@ -102,6 +102,7 @@ fn opened(
 
         let focus = view.focus_handle(cx);
 
+        window.activate_window();
         window.focus(&focus, cx);
     });
     cx.run_until_parked();
@@ -313,6 +314,29 @@ fn blinks_a_focused_cursor_and_holds_it_steady_after_a_key(cx: &mut TestAppConte
     cx.run_until_parked();
 
     assert!(view.read_with(cx, |view, _| view.cursor_paint(&[], true).is_some()));
+}
+
+#[gpui::test]
+fn stops_blinking_while_the_window_is_in_the_background(cx: &mut TestAppContext) {
+    let (view, cx, _) = opened(cx, |_| {});
+
+    cx.executor().advance_clock(BLINK);
+    cx.run_until_parked();
+
+    assert!(view.read_with(cx, |view, _| view.blink_running));
+
+    cx.deactivate_window();
+    drawn(cx);
+    cx.executor().advance_clock(BLINK * 3);
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(!view.blink_running, "no timer runs at rest");
+        assert!(
+            view.cursor_paint(&[], true).is_some(),
+            "the cursor shows steadily"
+        );
+    });
 }
 
 #[gpui::test]

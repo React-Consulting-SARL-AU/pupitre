@@ -334,8 +334,8 @@ fn screenshots_gallery_narrow() {
     let mut cx = headless();
 
     for width in [560., 720.] {
-        let window = gallery(&mut cx, width, 14000.);
+        let window = gallery(&mut cx, width, 16000.);
 
-        capture(&mut cx, window, &format!("gallery-{width}-light"));
+        both_themes(&mut cx, window, &format!("gallery-{width}"));
     }
 }

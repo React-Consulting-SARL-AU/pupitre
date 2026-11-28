@@ -36,12 +36,9 @@ fn main() {
     }
 
     env_logger::init();
+    runtime::crash::install_crash_report();
 
     let env = |name: &str| std::env::var(name).ok();
-
-    if let Some(own) = runtime::folder::own_folder(env) {
-        runtime::crash::install_crash_report(own.join("logs"));
-    }
     let args = match args::parse(&arguments, env) {
         Ok(args) => args,
         Err(error) => {
@@ -70,6 +67,10 @@ fn main() {
             std::process::exit(2);
         }
     };
+
+    if let Some(folder) = plan.own_folder() {
+        runtime::crash::report_into(folder.join("logs"));
+    }
 
     let started = match plan.own_folder() {
         Some(folder) => match os::claim(folder, env) {
@@ -100,13 +101,14 @@ fn run(started: Option<Started>, ready: impl FnOnce(&mut App) + 'static) {
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
         views::shell::bind_keys(cx);
+        terminal::view::bind_keys(cx);
 
         ready(cx);
 
         match (started, arrivals) {
             (Some(started), Some(arrivals)) => {
-                os::start(started, arrivals, boot::reopen, cx);
                 background::install(boot::reopen, cx);
+                os::start(started, arrivals, background::bring_back, cx);
             }
             _ => {
                 cx.on_window_closed(|cx, _| {

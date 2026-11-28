@@ -11,11 +11,27 @@ use crate::fleet::{Fleet, Grant, Organization, Origin, Server};
 pub const SERVERS_FILE: &str = "servers.json";
 const DEFAULT_BUNDLE_ID: &str = "dev.pupitre.app";
 
+/// A bundle id ending so (`dev.pupitre.app.trial`) names a trial run beside the installed app.
+const TRIAL_SUFFIX: &str = ".trial";
+
 /// The app's own folder, named by its bundle id so it never shares the Electron app's.
 pub fn own_folder(env: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let name = env("PUPITRE_BUNDLE_ID").unwrap_or_else(|| DEFAULT_BUNDLE_ID.to_owned());
 
     Some(app_data(&env)?.join(name))
+}
+
+/// The bundle id the own folder carries: the keychain service, the lock and the socket all follow it.
+pub fn bundle_id_of(folder: &Path) -> String {
+    folder
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(DEFAULT_BUNDLE_ID)
+        .to_owned()
+}
+
+pub fn is_trial(folder: &Path) -> bool {
+    bundle_id_of(folder).ends_with(TRIAL_SUFFIX)
 }
 
 /// Where each system keeps an app's files: the Electron folders sit beside ours.
@@ -138,6 +154,35 @@ mod tests {
         });
 
         assert!(folder.is_some_and(|folder| folder.ends_with(DEFAULT_BUNDLE_ID)));
+    }
+
+    #[test]
+    fn a_trial_bundle_id_gives_its_own_folder_keychain_service_lock_and_socket() {
+        let trial = own_folder(|name| match name {
+            "PUPITRE_BUNDLE_ID" => Some("dev.pupitre.app.trial".to_owned()),
+            "HOME" => Some("/Users/someone".to_owned()),
+            "APPDATA" | "XDG_CONFIG_HOME" => Some("/data".to_owned()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no folder"));
+        let installed = own_folder(|name| match name {
+            "HOME" => Some("/Users/someone".to_owned()),
+            "APPDATA" | "XDG_CONFIG_HOME" => Some("/data".to_owned()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no folder"));
+
+        assert_ne!(trial, installed);
+        assert!(is_trial(&trial));
+        assert!(!is_trial(&installed));
+        assert_eq!(
+            crate::runtime::secrets::secrets_service(&trial),
+            "dev.pupitre.app.trial"
+        );
+        assert_eq!(
+            crate::runtime::secrets::secrets_service(&installed),
+            DEFAULT_BUNDLE_ID
+        );
     }
 
     #[test]

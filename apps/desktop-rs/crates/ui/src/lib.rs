@@ -58,6 +58,8 @@ mod tooltip;
 mod typography;
 mod virtual_list;
 #[cfg(test)]
+mod wheel_tests;
+#[cfg(test)]
 mod wrapping_tests;
 
 pub use action_bar::{ActionBar, STEP_COLUMN};
@@ -103,7 +105,9 @@ pub use status_dot::{StatusDot, StatusShape, Tone};
 pub use steps::Steps;
 pub use switch::{Switch, SwitchLine};
 pub use table::{Column, Direction, Sort, Table, Width};
-pub use tabs::{Tab, TabBar, TabbedPane};
+pub use tabs::{
+    TAB_ARROW_BACK, TAB_ARROW_ON, TAB_FADE_LEFT, TAB_FADE_RIGHT, TAB_STRIP, Tab, TabBar, TabbedPane,
+};
 pub use text_field::{FieldText, TextField};
 pub use theme::{ActiveTheme, Appearance, Theme};
 pub use toast::{Toast, toast_layer};

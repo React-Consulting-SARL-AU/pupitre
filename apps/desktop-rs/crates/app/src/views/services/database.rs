@@ -99,7 +99,7 @@ fn dump_row(dump: &FsListResultEntriesItem, store: &Entity<ServicesStore>, cx: &
         .into_any_element()
 }
 
-fn outcome(held: &DatabaseOutcome, cx: &App) -> AnyElement {
+fn outcome(held: &DatabaseOutcome, store: &Entity<ServicesStore>, cx: &App) -> AnyElement {
     let words = &t(cx).services;
     let colors = cx.theme().colors;
     let (title, lines) = match held {
@@ -129,10 +129,25 @@ fn outcome(held: &DatabaseOutcome, cx: &App) -> AnyElement {
             .into_any_element()
     };
 
+    let download = matches!(held, DatabaseOutcome::Dump { .. }).then(|| {
+        let downloader = store.clone();
+
+        div().mt_3().child(
+            Button::new("dump-download", words.dump_download)
+                .icon(IconName::HardDriveDownload)
+                .size(ButtonSize::Sm)
+                .loading(store.read(cx).is_busy("dump.download"))
+                .on_click(move |_, _, cx| {
+                    downloader.update(cx, |store, cx| store.download_dump(cx));
+                }),
+        )
+    });
+
     Panel::new()
         .inset(Inset::Sm)
         .child(Label::new(title))
         .child(body)
+        .children(download)
         .into_any_element()
 }
 
@@ -145,12 +160,21 @@ pub fn database(module: &str, store: &Entity<ServicesStore>, cx: &App) -> Vec<An
     let words = &t(cx).services;
     let held = store.read(cx);
     let (dumper, importer, reader) = (store.clone(), store.clone(), store.clone());
+    let (opener, sender) = (store.clone(), store.clone());
 
     let gestures = div()
         .flex()
         .flex_wrap()
         .items_center()
         .gap_2()
+        .child(
+            Button::new("database-shell", words.database_shell)
+                .icon(IconName::SquareTerminal)
+                .size(ButtonSize::Sm)
+                .hint(words.database_shell_hint)
+                .loading(held.is_busy("db.shell"))
+                .on_click(move |_, _, cx| opener.update(cx, |store, cx| store.shell(cx))),
+        )
         .child(
             Button::new("database-dump", words.database_dump)
                 .icon(IconName::Download)
@@ -164,11 +188,30 @@ pub fn database(module: &str, store: &Entity<ServicesStore>, cx: &App) -> Vec<An
                 .size(ButtonSize::Sm)
                 .loading(held.is_busy("db.import"))
                 .on_click(move |_, _, cx| importer.update(cx, |store, cx| store.import(None, cx))),
+        )
+        .child(
+            Button::new("database-import-local", words.dump_import)
+                .icon(IconName::HardDriveUpload)
+                .size(ButtonSize::Sm)
+                .hint(words.dump_import_help)
+                .on_click(move |_, _, cx| {
+                    sender.update(cx, |store, cx| store.import_from_computer(cx));
+                }),
         );
+
+    let importing = (!held.imports.is_empty()).then(|| {
+        let names: Vec<&str> = held.imports.iter().map(|one| one.name.as_str()).collect();
+
+        WaitingLine::new(
+            "dumps-importing",
+            format!("{} · {}", words.dump_importing, names.join(", ")),
+        )
+    });
 
     let engine = Section::new(words.database_title)
         .child(gestures)
-        .children(held.database.as_ref().map(|held| outcome(held, cx)));
+        .children(importing)
+        .children(held.database.as_ref().map(|held| outcome(held, store, cx)));
 
     let listing = match &held.dumps {
         None => None,

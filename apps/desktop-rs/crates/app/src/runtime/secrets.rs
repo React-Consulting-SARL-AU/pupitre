@@ -1,13 +1,18 @@
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use data::secrets::{KeyringSecretStore, MemorySecretStore, SecretStore};
 use data::vault::Vault;
 use gpui::{App, Global};
 
+use crate::runtime::folder::bundle_id_of;
 use crate::runtime::{Runtime, Source};
 
-/// The keychain service this app's own secrets live under.
-pub const SECRETS_SERVICE: &str = "dev.pupitre.app";
+/// The keychain service this app's own secrets live under: the own folder's bundle id, so a trial identity
+/// never reads or writes the installed app's.
+pub fn secrets_service(own: &Path) -> String {
+    bundle_id_of(own)
+}
 
 /// The account token, connection tokens, sudo passwords and access keys, one vault for the whole run.
 #[derive(Clone)]
@@ -19,7 +24,7 @@ impl Secrets {
     /// The own folder keeps secrets in the keychain; the demo and the Electron folder keep them for the run only.
     pub fn for_source(source: &Source) -> Self {
         let store: Box<dyn SecretStore> = match source {
-            Source::Own(_) => Box::new(KeyringSecretStore::new(SECRETS_SERVICE)),
+            Source::Own(own) => Box::new(KeyringSecretStore::new(secrets_service(own))),
             Source::Demo | Source::Electron(_) => Box::new(MemorySecretStore::default()),
         };
 

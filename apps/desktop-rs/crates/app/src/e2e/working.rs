@@ -501,8 +501,16 @@ pub fn files(trial: &Trial, id: &str, pump: &mut Pump, cx: &mut TestAppContext) 
     let fetched = queue.update(cx, |queue, cx| {
         queue.download(id, "upload.bin", back.clone(), cx)
     });
-    let (done, _) = super::story::awaited_task(cx, pump, "the download", fetched);
+    let _ = std::fs::remove_file(&back);
 
+    let (done, queued_in) = super::story::awaited_task(cx, pump, "the download", fetched);
+
+    pump.until(cx, "the downloaded file", 3 * MINUTE, |_| {
+        std::fs::metadata(&back)
+            .is_ok_and(|meta| meta.len() == 5_000_000)
+            .then_some(())
+    });
+    trial.note(format!("7. download queued ({done}) in {queued_in:?}"));
     trial.note(format!(
         "7. download {done} in {:?}, {} bytes, same: {}",
         start.elapsed(),
@@ -618,7 +626,7 @@ fn backup_state(page: &Entity<BackupsPage>, cx: &mut TestAppContext) -> (String,
 pub fn backups(trial: &Trial, id: &str, pump: &mut Pump, cx: &mut TestAppContext) {
     on_server(
         trial,
-        "mkdir -p /home/dev/keep && echo before > /home/dev/keep/marker.txt && chown -R dev /home/dev/keep",
+        "sed -i '/trial-marker/d' /home/dev/.gitconfig && echo '# trial-marker before' >> /home/dev/.gitconfig",
     );
 
     let client = cx.update(|cx| Runtime::client(cx));
@@ -637,11 +645,11 @@ pub fn backups(trial: &Trial, id: &str, pump: &mut Pump, cx: &mut TestAppContext
             endpoint: "https://127.0.0.1:9443".to_owned(),
             region: "auto".to_owned(),
             bucket: "trial-backups".to_owned(),
-            prefix: String::new(),
+            prefix: "pupitre".to_owned(),
             path_style: true,
-            access_key_id: "trialaccesskey".to_owned(),
+            access_key_id: "AKIAPUPITRETEST".to_owned(),
         },
-        secret_access_key: Some("trialsecretkey".to_owned()),
+        secret_access_key: Some("secret-of-the-test-bucket".to_owned()),
         passphrase: Some(PASSPHRASE.to_owned()),
     };
 
@@ -690,7 +698,7 @@ pub fn backups(trial: &Trial, id: &str, pump: &mut Pump, cx: &mut TestAppContext
     });
 
     trial.note(format!("9. console lists {} backup(s)", listed.len()));
-    on_server(trial, "echo after > /home/dev/keep/marker.txt");
+    on_server(trial, "sed -i 's/trial-marker before/trial-marker after/' /home/dev/.gitconfig");
 
     page.update(cx, |page, cx| {
         page.ask_revert(listed.first().cloned(), cx);
@@ -719,7 +727,7 @@ pub fn backups(trial: &Trial, id: &str, pump: &mut Pump, cx: &mut TestAppContext
 
     trial.note(format!(
         "9. marker after the revert: {}",
-        on_server(trial, "cat /home/dev/keep/marker.txt")
+        on_server(trial, "grep trial-marker /home/dev/.gitconfig")
     ));
 }
 
@@ -796,9 +804,9 @@ fn upgrade_to(trial: &Trial, version: &str, pump: &mut Pump, cx: &mut TestAppCon
 }
 
 /// Step 10: a newer signed agent, then one that fails its hello and must roll back.
-pub fn agent_update(trial: &Trial, pump: &mut Pump, cx: &mut TestAppContext) {
-    upgrade_to(trial, "2.8.1", pump, cx);
-    upgrade_to(trial, "2.8.5", pump, cx);
+/// The app keeps the platform's latest release ten minutes, so each offer is read by a run of its own.
+pub fn agent_update(trial: &Trial, version: &str, pump: &mut Pump, cx: &mut TestAppContext) {
+    upgrade_to(trial, version, pump, cx);
     publish(trial, "");
 }
 

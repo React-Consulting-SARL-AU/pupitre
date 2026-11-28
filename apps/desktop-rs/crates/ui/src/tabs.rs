@@ -1,30 +1,40 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use std::time::Duration;
+
 use gpui::{
-    AnyElement, App, Axis, ClickEvent, CursorStyle, ElementId, FocusHandle, FontWeight, Hsla,
-    InteractiveElement, IntoElement, ParentElement, RenderOnce, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, linear_color_stop, linear_gradient,
-    prelude::FluentBuilder, px, svg,
+    AnyElement, App, Axis, ClickEvent, CursorStyle, DispatchPhase, ElementId, EntityId,
+    FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    Pixels, RenderOnce, ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, Task, Window, canvas, div, linear_color_stop, linear_gradient, point,
+    prelude::FluentBuilder, px, relative, svg,
 };
 
+use crate::button::ButtonVariant;
 use crate::clipped::Clipped;
 use crate::focus::{Look, child_id, ring};
 use crate::icon::IconName;
+use crate::icon_button::IconButton;
 use crate::theme::ActiveTheme;
 use crate::tokens::{RADIUS_SM, SPACE_SECTION};
 use crate::tooltip::PointerBubble;
 use crate::typography::TypeExt;
 
-const FADE: f32 = 24.;
+const FADE: f32 = 40.;
+/// Electron's `w-52` column; it gives way to a quarter of its row, down to a floor, so a narrow page keeps its content.
 const VERTICAL_WIDTH: f32 = 208.;
+const VERTICAL_MIN: f32 = 144.;
+const VERTICAL_SHARE: f32 = 0.26;
 const PANE_GAP: f32 = 48.;
 const PANE_WIDTH: f32 = 672.;
 pub(crate) const PANE: &str = "tabbed-pane";
-pub(crate) const TAB_STRIP: &str = "tab-strip";
 const TAB_LINE: &str = "tab-line";
-const FADE_LEFT: &str = "tab-fade-left";
-const FADE_RIGHT: &str = "tab-fade-right";
+
+/// A row's scroller and its edge fades, for screens that test their layout by debug bounds.
+pub const TAB_STRIP: &str = "tab-strip";
+pub const TAB_FADE_LEFT: &str = "tab-fade-left";
+pub const TAB_FADE_RIGHT: &str = "tab-fade-right";
 
 /// A row of pages over a line, or a column of them beside a page; the arrows move between them,
 /// Enter or Space opens one. A row that does not fit scrolls sideways, fading at the edge that hides tabs.
@@ -36,6 +46,8 @@ pub struct TabBar {
     vertical: bool,
     selected: Option<usize>,
     backdrop: Option<Hsla>,
+    previous_label: SharedString,
+    next_label: SharedString,
 }
 
 impl TabBar {
@@ -47,7 +59,20 @@ impl TabBar {
             vertical: false,
             selected: None,
             backdrop: None,
+            previous_label: "Previous tabs".into(),
+            next_label: "Next tabs".into(),
         }
+    }
+
+    /// The bubbles of the arrows a row that does not fit shows at its ends, in the screen's language.
+    pub fn arrow_labels(
+        mut self,
+        previous: impl Into<SharedString>,
+        next: impl Into<SharedString>,
+    ) -> Self {
+        self.previous_label = previous.into();
+        self.next_label = next.into();
+        self
     }
 
     /// A column of pages at the left of their content, as settings are; its tabs are `Tab::vertical`.
@@ -75,11 +100,116 @@ impl ParentElement for TabBar {
     }
 }
 
-/// What a scrolling row remembers: where it scrolls, a focus probe per tab, and what it last brought into view.
+/// What a scrolling row remembers: where it scrolls, a focus probe per tab, what it last brought into view,
+/// and the glide an arrow started, held on while the arrow stays pressed.
 struct Strip {
     scroll: ScrollHandle,
     probes: RefCell<Vec<FocusHandle>>,
     shown: Cell<Option<usize>>,
+    held: Cell<bool>,
+    glide: RefCell<Option<Task<()>>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Way {
+    Back,
+    On,
+}
+
+/// Where a press of an arrow takes the row: the first tab hidden on that side lands fully in view, clear of the arrow.
+fn paged(scroll: &ScrollHandle, way: Way) -> Pixels {
+    let offset = scroll.offset().x;
+    let viewport = scroll.bounds();
+    let edge_left = viewport.left() + px(FADE);
+    let edge_right = viewport.right() - px(FADE);
+    let tabs = (0..).map_while(|index| scroll.bounds_for_item(index));
+    let target = match way {
+        Way::On => tabs
+            .into_iter()
+            .find(|tab| tab.right() + offset > edge_right + px(0.5))
+            .map(|tab| edge_left - tab.left()),
+        Way::Back => tabs
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .find(|tab| tab.left() + offset < edge_left - px(0.5))
+            .map(|tab| edge_right - tab.right()),
+    };
+
+    target
+        .unwrap_or(offset)
+        .clamp(-scroll.max_offset().x, px(0.))
+}
+
+/// Ease-out: fast from the press, settling on the tab.
+fn eased(progress: f32) -> f32 {
+    1. - (1. - progress).powi(3)
+}
+
+impl Strip {
+    /// Glides a page that way, then keeps paging while the arrow stays pressed.
+    fn page(self: &Rc<Self>, way: Way, view: EntityId, window: &mut Window, cx: &mut App) {
+        if cx.reduce_motion() {
+            let target = paged(&self.scroll, way);
+
+            self.scroll
+                .set_offset(point(target, self.scroll.offset().y));
+            cx.notify(view);
+            return;
+        }
+
+        let strip = self.clone();
+        let task = window.spawn(cx, async move |cx| {
+            let mut wait = HOLD_DELAY;
+
+            loop {
+                let from = strip.scroll.offset().x;
+                let to = paged(&strip.scroll, way);
+
+                for step in 1..=GLIDE_STEPS {
+                    cx.background_executor().timer(GLIDE_STEP).await;
+
+                    let x = from + (to - from) * eased(step as f32 / GLIDE_STEPS as f32);
+
+                    strip.scroll.set_offset(point(x, strip.scroll.offset().y));
+                    if cx.update(|_, cx| cx.notify(view)).is_err() {
+                        return;
+                    }
+                }
+
+                cx.background_executor().timer(wait).await;
+                if !strip.held.get() || (to - from).abs() < px(0.5) {
+                    return;
+                }
+                wait = HOLD_REPEAT;
+            }
+        });
+
+        self.glide.replace(Some(task));
+    }
+}
+
+const GLIDE_STEPS: u32 = 12;
+const GLIDE_STEP: Duration = Duration::from_millis(15);
+const HOLD_DELAY: Duration = Duration::from_millis(350);
+const HOLD_REPEAT: Duration = Duration::from_millis(200);
+
+/// A vertical wheel or swipe over the row moves it sideways while it can, then leaves the rest to the page.
+fn slide(scroll: &ScrollHandle, event: &ScrollEvent, line_height: Pixels) -> bool {
+    let delta = event.delta.pixel_delta(line_height);
+
+    if delta.y.abs() <= delta.x.abs() {
+        return false;
+    }
+
+    let offset = scroll.offset();
+    let x = (offset.x + delta.y).clamp(-scroll.max_offset().x, px(0.));
+
+    if (x - offset.x).abs() < px(0.01) {
+        return false;
+    }
+    scroll.set_offset(point(x, offset.y));
+    true
 }
 
 impl Strip {
@@ -106,19 +236,95 @@ fn fade(color: Hsla, at_left: bool) -> gpui::Div {
     let angle = if at_left { 270. } else { 90. };
 
     div()
-        .debug_selector(move || if at_left { FADE_LEFT } else { FADE_RIGHT }.into())
+        .debug_selector(move || {
+            if at_left {
+                TAB_FADE_LEFT
+            } else {
+                TAB_FADE_RIGHT
+            }
+            .into()
+        })
         .absolute()
         .top_0()
         .bottom(px(1.))
         .w(px(FADE))
-        .when(at_left, |fade| fade.left_0())
-        .when(!at_left, |fade| fade.right_0())
+        .when(at_left, |fade| fade.left_0().justify_start())
+        .when(!at_left, |fade| fade.right_0().justify_end())
+        .flex()
+        .items_center()
+        // Solid on the outer half, under the arrow, so the arrow reads on plain ground.
         .bg(linear_gradient(
             angle,
             linear_color_stop(color.opacity(0.), 0.),
-            linear_color_stop(color, 1.),
+            linear_color_stop(color, 0.5),
         ))
 }
+
+/// The arrow at one end of a row that hides tabs there: a press glides a page, a held press keeps paging.
+fn arrow(
+    id: &ElementId,
+    way: Way,
+    label: SharedString,
+    strip: &Rc<Strip>,
+    view: EntityId,
+) -> gpui::Stateful<gpui::Div> {
+    let (part, button, icon, selector) = match way {
+        Way::Back => ("back", "back-button", IconName::ChevronLeft, TAB_ARROW_BACK),
+        Way::On => ("on", "on-button", IconName::ChevronRight, TAB_ARROW_ON),
+    };
+    let (press, release, release_out, keyboard) =
+        (strip.clone(), strip.clone(), strip.clone(), strip.clone());
+
+    div()
+        .id(child_id(id, part))
+        .debug_selector(move || selector.into())
+        .flex_none()
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            press.held.set(true);
+            press.page(way, view, window, cx);
+            cx.stop_propagation();
+        })
+        .on_mouse_up(MouseButton::Left, move |_, _, _| release.held.set(false))
+        .on_mouse_up_out(MouseButton::Left, move |_, _, _| {
+            release_out.held.set(false)
+        })
+        .child(
+            IconButton::new(child_id(id, button), icon, label)
+                .variant(ButtonVariant::Default)
+                .on_click(move |event, window, cx| {
+                    if event.is_keyboard() {
+                        keyboard.page(way, view, window, cx);
+                    }
+                }),
+        )
+}
+
+/// Hears every scroll over the row before the tabs or the page do, so any vertical wheel moves it sideways.
+fn wheel_catcher(strip: Rc<Strip>, view: EntityId) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let strip = strip.clone();
+
+            window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture
+                    && bounds.contains(&event.position)
+                    && slide(&strip.scroll, event, window.line_height())
+                {
+                    cx.notify(view);
+                    cx.stop_propagation();
+                }
+            });
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+pub const TAB_ARROW_BACK: &str = "tab-arrow-back";
+pub const TAB_ARROW_ON: &str = "tab-arrow-on";
 
 impl RenderOnce for TabBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -131,7 +337,9 @@ impl RenderOnce for TabBar {
                 .flex()
                 .flex_col()
                 .flex_none()
-                .w(px(VERTICAL_WIDTH))
+                .w(relative(VERTICAL_SHARE))
+                .min_w(px(VERTICAL_MIN))
+                .max_w(px(VERTICAL_WIDTH))
                 .gap(px(2.))
                 .children(self.tabs)
                 .into_any_element();
@@ -143,6 +351,8 @@ impl RenderOnce for TabBar {
                     scroll: ScrollHandle::new(),
                     probes: RefCell::default(),
                     shown: Cell::new(None),
+                    held: Cell::new(false),
+                    glide: RefCell::default(),
                 })
             })
             .read(cx)
@@ -157,6 +367,7 @@ impl RenderOnce for TabBar {
 
         let offset = strip.scroll.offset().x;
         let room = strip.scroll.max_offset().x;
+        let view = window.current_view();
         let backdrop = self.backdrop.unwrap_or(colors.base);
         let tabs: Vec<AnyElement> = self
             .tabs
@@ -164,6 +375,7 @@ impl RenderOnce for TabBar {
             .enumerate()
             .map(|(index, tab)| {
                 div()
+                    .debug_selector(move || format!("{TAB_STRIP}-tab-{index}"))
                     .flex_none()
                     .track_focus(&strip.probe(index, cx))
                     .child(tab)
@@ -198,13 +410,24 @@ impl RenderOnce for TabBar {
                     .track_scroll(&strip.scroll)
                     .children(tabs),
             )
-            .child(
-                gpui_base::ScrollableMask::vertical_wheel(&strip.scroll)
-                    .id(child_id(&self.id, "wheel")),
-            )
-            .when(offset < px(-0.5), |row| row.child(fade(backdrop, true)))
+            .child(wheel_catcher(strip.clone(), view))
+            .when(offset < px(-0.5), |row| {
+                row.child(fade(backdrop, true).child(arrow(
+                    &self.id,
+                    Way::Back,
+                    self.previous_label,
+                    &strip,
+                    view,
+                )))
+            })
             .when(offset > -room + px(0.5), |row| {
-                row.child(fade(backdrop, false))
+                row.child(fade(backdrop, false).child(arrow(
+                    &self.id,
+                    Way::On,
+                    self.next_label,
+                    &strip,
+                    view,
+                )))
             })
             .into_any_element()
     }
@@ -445,7 +668,7 @@ impl RenderOnce for TabbedPane {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Entity, Render, TestAppContext, VisualTestContext};
+    use gpui::{Context, Entity, Pixels, Render, TestAppContext, VisualTestContext};
 
     use super::*;
     use crate::testing::{press, rooted};
@@ -524,7 +747,11 @@ mod tests {
             .expect("a vertical tab lays its words on a line");
 
         assert_eq!(line.origin.x, px(12.));
-        assert_eq!(line.size.width, px(208. - 24.));
+        assert_eq!(
+            line.size.width,
+            px(VERTICAL_MIN - 24.),
+            "a 480 px row gives the column its floor"
+        );
     }
 
     #[gpui::test]
@@ -551,7 +778,7 @@ mod tests {
         cx.run_until_parked();
 
         let strip = cx.debug_bounds(TAB_STRIP).unwrap_or_default();
-        let fade = cx.debug_bounds(FADE_LEFT);
+        let fade = cx.debug_bounds(TAB_FADE_LEFT);
 
         assert!(strip.size.width <= px(480.5));
         assert!(
@@ -639,12 +866,16 @@ mod tests {
                 .size_full()
                 .child(div().flex_none().w(px(240.)))
                 .child(
+                    // A page that scrolls down under the band, the hardest place for a sideways row to hear a wheel.
                     div()
+                        .id("page")
                         .debug_selector(|| SCREEN.into())
                         .flex()
                         .flex_col()
                         .flex_1()
-                        .child(div().flex_none().pt(px(20.)).child(div().px_8().child(bar))),
+                        .overflow_y_scroll()
+                        .child(div().flex_none().pt(px(20.)).child(div().px_8().child(bar)))
+                        .child(div().flex_none().h(px(2000.))),
                 )
         }
     }
@@ -664,9 +895,179 @@ mod tests {
                 "the strip {strip:?} ends inside the gutter at {width}, screen {screen:?}"
             );
             assert!(
-                cx.debug_bounds(FADE_RIGHT).is_some(),
+                cx.debug_bounds(TAB_FADE_RIGHT).is_some(),
                 "the hidden tabs are signalled at {width}"
             );
         }
+    }
+
+    #[gpui::test]
+    fn a_mouse_wheel_notch_scrolls_the_project_tabs_sideways(cx: &mut TestAppContext) {
+        let (_, cx) = rooted(cx, |_, _| ProjectPage);
+
+        crate::testing::at_width(940., cx);
+
+        let strip = cx.debug_bounds(TAB_STRIP).unwrap_or_default();
+
+        assert!(
+            cx.debug_bounds(TAB_FADE_LEFT).is_none(),
+            "nothing hidden at the start"
+        );
+
+        crate::testing::wheel(strip.center(), 3., cx);
+
+        assert!(
+            cx.debug_bounds(TAB_FADE_LEFT).is_some(),
+            "three notches down move the row left, hiding its first tabs"
+        );
+
+        crate::testing::wheel(strip.center(), 100., cx);
+
+        assert!(
+            cx.debug_bounds(TAB_FADE_RIGHT).is_none(),
+            "enough notches reach the last tab"
+        );
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    enum Spot {
+        Tab,
+        Fade,
+        Line,
+    }
+
+    fn spot(strip: gpui::Bounds<Pixels>, spot: Spot) -> gpui::Point<Pixels> {
+        match spot {
+            Spot::Tab => gpui::point(strip.left() + px(40.), strip.center().y),
+            Spot::Fade => gpui::point(strip.right() - px(8.), strip.top() + px(4.)),
+            Spot::Line => gpui::point(strip.center().x, strip.bottom() - px(1.)),
+        }
+    }
+
+    #[gpui::test]
+    fn vertical_wheels_and_smooth_mice_scroll_the_row_from_anywhere_over_it(
+        cx: &mut TestAppContext,
+    ) {
+        for place in [Spot::Tab, Spot::Fade, Spot::Line] {
+            for precise in [false, true] {
+                let mut test = cx.clone();
+                let (_, cx) = rooted(&mut test, |_, _| ProjectPage);
+
+                crate::testing::at_width(940., cx);
+
+                let strip = cx.debug_bounds(TAB_STRIP).unwrap_or_default();
+                let at = spot(strip, place);
+
+                if precise {
+                    crate::testing::wheel_pixels(at, 24., cx);
+                } else {
+                    crate::testing::wheel(at, 1., cx);
+                }
+
+                assert!(
+                    cx.debug_bounds(TAB_FADE_LEFT).is_some(),
+                    "a vertical {} scroll {place:?} moves the row",
+                    if precise { "pixel" } else { "notch" }
+                );
+            }
+        }
+    }
+
+    const TABS: [&str; 7] = [
+        "tab-strip-tab-0",
+        "tab-strip-tab-1",
+        "tab-strip-tab-2",
+        "tab-strip-tab-3",
+        "tab-strip-tab-4",
+        "tab-strip-tab-5",
+        "tab-strip-tab-6",
+    ];
+
+    fn glide(cx: &mut VisualTestContext) {
+        for _ in 0..6 {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(100));
+            cx.run_until_parked();
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+    }
+
+    #[gpui::test]
+    fn the_arrows_take_no_room_when_every_tab_shows(cx: &mut TestAppContext) {
+        let (_, cx) = rooted(cx, |_, _| ProjectPage);
+
+        crate::testing::at_width(1600., cx);
+
+        assert!(cx.debug_bounds(TAB_ARROW_BACK).is_none());
+        assert!(cx.debug_bounds(TAB_ARROW_ON).is_none());
+    }
+
+    #[gpui::test]
+    fn a_press_on_the_arrow_brings_the_cut_tab_fully_into_view(cx: &mut TestAppContext) {
+        let (_, cx) = rooted(cx, |_, _| ProjectPage);
+
+        crate::testing::at_width(940., cx);
+
+        let strip = cx.debug_bounds(TAB_STRIP).unwrap_or_default();
+        let clear = (strip.left() + px(FADE), strip.right() - px(FADE));
+
+        assert!(
+            cx.debug_bounds(TAB_ARROW_BACK).is_none(),
+            "nothing hidden at the start"
+        );
+
+        let cut = TABS[1..]
+            .iter()
+            .position(|tab| {
+                cx.debug_bounds(tab)
+                    .is_some_and(|bounds| bounds.right() > clear.1 + px(0.5))
+            })
+            .map(|at| TABS[at + 1])
+            .expect("a tab is cut at the right");
+        let arrow = cx.debug_bounds(TAB_ARROW_ON).expect("the arrow shows");
+
+        cx.simulate_click(arrow.center(), gpui::Modifiers::none());
+        glide(cx);
+
+        let shown = cx.debug_bounds(cut).unwrap_or_default();
+
+        assert!(
+            shown.left() >= clear.0 - px(0.5) && shown.right() <= clear.1 + px(0.5),
+            "{cut} {shown:?} sits clear of both arrows {clear:?}"
+        );
+        assert!(
+            cx.debug_bounds(TAB_ARROW_BACK).is_some(),
+            "the way back now shows"
+        );
+    }
+
+    #[gpui::test]
+    fn a_held_arrow_keeps_paging_to_the_end(cx: &mut TestAppContext) {
+        let (_, cx) = rooted(cx, |_, _| ProjectPage);
+
+        crate::testing::at_width(560., cx);
+
+        let arrow = cx.debug_bounds(TAB_ARROW_ON).expect("the arrow shows");
+
+        cx.simulate_mouse_down(
+            arrow.center(),
+            gpui::MouseButton::Left,
+            gpui::Modifiers::none(),
+        );
+        for _ in 0..6 {
+            glide(cx);
+        }
+        cx.simulate_mouse_up(
+            arrow.center(),
+            gpui::MouseButton::Left,
+            gpui::Modifiers::none(),
+        );
+        cx.run_until_parked();
+
+        assert!(
+            cx.debug_bounds(TAB_ARROW_ON).is_none(),
+            "held, it reaches the last tab"
+        );
     }
 }

@@ -31,9 +31,12 @@ pub fn startup(cx: &mut App) -> impl IntoElement {
         SwitchLine::new("settings-startup", words.startup_label, enabled)
             .detail(words.startup_detail)
             .on_change(move |next, _, cx| {
-                store.update(cx, |store, cx| {
+                let written = store.update(cx, |store, cx| {
                     store.set_preferences(|preferences| preferences.launch_at_login = next, cx);
+                    store.preferences().launch_at_login
                 });
+
+                crate::os::follow_startup(written, cx);
             })
             .into_any_element()
     } else {

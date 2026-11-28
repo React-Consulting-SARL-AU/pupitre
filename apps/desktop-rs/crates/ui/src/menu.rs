@@ -3,8 +3,8 @@ use std::rc::Rc;
 use gpui::{
     Anchor, AnyElement, App, CursorStyle, ElementId, Entity, FocusHandle, FontWeight,
     InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement,
-    Pixels, Point, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, anchored,
-    deferred, div, prelude::FluentBuilder, px, svg,
+    Pixels, Point, RenderOnce, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
+    Window, anchored, deferred, div, prelude::FluentBuilder, px, svg,
 };
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
@@ -13,6 +13,7 @@ use crate::icon::IconName;
 use crate::icon_button::IconButton;
 use crate::label::Label;
 use crate::popover::{Popover, floating_card};
+use crate::scroll::scrollbar;
 use crate::theme::ActiveTheme;
 use crate::tokens::RADIUS_SM;
 use crate::typography::TypeExt;
@@ -186,6 +187,7 @@ struct Steering {
     values: Vec<SharedString>,
     pickable: Vec<bool>,
     highlight: Entity<Highlight>,
+    scroll: ScrollHandle,
     pick: Option<Pick>,
     close: Close,
 }
@@ -211,6 +213,9 @@ impl Steering {
             _ => return,
         };
 
+        if let Some(index) = moved {
+            self.scroll.scroll_to_item(index);
+        }
         self.highlight.update(cx, |highlight, cx| {
             highlight.0 = moved;
             cx.notify();
@@ -218,6 +223,29 @@ impl Steering {
         cx.stop_propagation();
     }
 }
+
+/// What an open menu keeps between frames: where its lines scroll, and which line the keyboard is on.
+fn menu_state(
+    id: &ElementId,
+    window: &mut Window,
+    cx: &mut App,
+) -> (Entity<Highlight>, ScrollHandle) {
+    let highlight =
+        window.use_keyed_state(child_id(id, "highlight"), cx, |_, _| Highlight::default());
+    let scroll = window
+        .use_keyed_state(child_id(id, "scroll"), cx, |_, _| ScrollHandle::new())
+        .read(cx)
+        .clone();
+
+    (highlight, scroll)
+}
+
+/// A menu never runs past the window: taller than it, its lines scroll inside the card.
+fn room(window: &Window) -> Pixels {
+    window.viewport_size().height - px(2. * WINDOW_MARGIN)
+}
+
+const WINDOW_MARGIN: f32 = 8.;
 
 impl RenderOnce for Menu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -227,9 +255,8 @@ impl RenderOnce for Menu {
             })
             .read(cx)
             .clone();
-        let highlight = window.use_keyed_state(child_id(&self.id, "highlight"), cx, |_, _| {
-            Highlight::default()
-        });
+        let (highlight, scroll) = menu_state(&self.id, window, cx);
+        let max_height = room(window);
 
         let trigger = match self.trigger {
             MenuTrigger::Icon(icon) => {
@@ -252,6 +279,8 @@ impl RenderOnce for Menu {
             heading: self.heading,
             items: self.items,
             highlight,
+            scroll,
+            max_height,
             pick: self.on_pick,
             focus: focus.clone(),
         };
@@ -273,6 +302,8 @@ struct Lines {
     heading: Option<SharedString>,
     items: Vec<MenuItem>,
     highlight: Entity<Highlight>,
+    scroll: ScrollHandle,
+    max_height: Pixels,
     pick: Option<Pick>,
     focus: FocusHandle,
 }
@@ -285,6 +316,8 @@ impl Lines {
             heading,
             items,
             highlight,
+            scroll,
+            max_height,
             pick,
             focus,
         } = self;
@@ -292,6 +325,7 @@ impl Lines {
             values: items.iter().map(|item| item.value.clone()).collect(),
             pickable: items.iter().map(MenuItem::pickable).collect(),
             highlight: highlight.clone(),
+            scroll: scroll.clone(),
             pick: pick.clone(),
             close: close.clone(),
         };
@@ -304,6 +338,7 @@ impl Lines {
 
             let line = div()
                 .id(ElementId::from((child_id(&id, "item"), item.value.clone())))
+                .debug_selector(move || format!("{MENU}-line-{index}"))
                 .flex()
                 .items_center()
                 .gap_2()
@@ -367,19 +402,44 @@ impl Lines {
                 .child(line)
         });
 
+        let heading =
+            heading.map(|heading| div().px_2().pt(px(6.)).pb_1().child(Label::new(heading)));
+        let heading_room = if heading.is_some() {
+            px(HEADING_ROOM)
+        } else {
+            px(0.)
+        };
+
         div()
             .debug_selector(|| MENU.into())
             .track_focus(&focus)
             .on_key_down(move |event, window, cx| steering.on_key(event, window, cx))
             .min_w(px(176.))
+            .max_h(max_height)
+            .flex()
+            .flex_col()
             .p_1()
             .font_ui()
-            .when_some(heading, |list, heading| {
-                list.child(div().px_2().pt(px(6.)).pb_1().child(Label::new(heading)))
-            })
-            .children(lines)
+            .children(heading)
+            .child(
+                div()
+                    .relative()
+                    .min_h_0()
+                    .child(
+                        div()
+                            .id(child_id(&id, "lines"))
+                            .max_h(max_height - px(8.) - heading_room)
+                            .overflow_y_scroll()
+                            .track_scroll(&scroll)
+                            .children(lines),
+                    )
+                    .child(scrollbar(child_id(&id, "bar"), &scroll)),
+            )
     }
 }
+
+/// The height a heading takes over the lines: its padding and one line of label.
+const HEADING_ROOM: f32 = 28.;
 
 #[derive(Default)]
 struct Pointed {
@@ -457,9 +517,8 @@ impl RenderOnce for ContextMenu {
             })
             .read(cx)
             .clone();
-        let highlight = window.use_keyed_state(child_id(&self.id, "highlight"), cx, |_, _| {
-            Highlight::default()
-        });
+        let (highlight, scroll) = menu_state(&self.id, window, cx);
+        let max_height = room(window);
         let pointed =
             window.use_keyed_state(child_id(&self.id, "pointed"), cx, |_, _| Pointed::default());
         let at = pointed.read(cx).at;
@@ -476,6 +535,8 @@ impl RenderOnce for ContextMenu {
                 heading: None,
                 items: self.items,
                 highlight,
+                scroll,
+                max_height,
                 pick: self.on_pick,
                 focus,
             }
@@ -484,7 +545,7 @@ impl RenderOnce for ContextMenu {
             deferred(
                 anchored()
                     .position(at)
-                    .snap_to_window_with_margin(px(8.))
+                    .snap_to_window_with_margin(px(WINDOW_MARGIN))
                     .child(
                         floating_card(&theme)
                             .id(child_id(&self.id, "card"))
@@ -531,7 +592,7 @@ pub(crate) const MENU: &str = "menu";
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext, point};
+    use gpui::{Bounds, Context, Modifiers, Render, TestAppContext, VisualTestContext, point};
 
     use super::*;
     use crate::testing::{press, rooted};
@@ -712,5 +773,116 @@ mod tests {
         press("escape", cx);
 
         assert!(cx.debug_bounds(MENU).is_none());
+    }
+
+    const TALL: (f32, f32) = (720., 560.);
+
+    struct Servers {
+        under_trigger: bool,
+    }
+
+    impl Render for Servers {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let items = (0..60).map(|index| {
+                MenuItem::new(
+                    SharedString::from(format!("s{index}")),
+                    format!("Server {index}"),
+                )
+            });
+
+            if self.under_trigger {
+                let mut menu =
+                    Menu::new("servers", "Servers", MenuTrigger::Button(IconName::Server));
+
+                for item in items {
+                    menu = menu.item(item);
+                }
+                return div().p_4().child(menu).into_any_element();
+            }
+
+            let mut menu = ContextMenu::new("servers", div().size_full()).fill();
+
+            for item in items {
+                menu = menu.item(item);
+            }
+            div().size_full().child(menu).into_any_element()
+        }
+    }
+
+    fn sixty_lines(under_trigger: bool, cx: &mut TestAppContext) -> &mut VisualTestContext {
+        let (_, cx) = rooted(cx, move |_, _| Servers { under_trigger });
+
+        crate::testing::at_width(TALL.0, cx);
+        cx.simulate_resize(gpui::size(px(TALL.0), px(TALL.1)));
+        cx.run_until_parked();
+
+        if under_trigger {
+            cx.simulate_click(point(px(40.), px(30.)), Modifiers::none());
+        } else {
+            cx.simulate_mouse_down(
+                point(px(TALL.0 - 30.), px(TALL.1 - 30.)),
+                MouseButton::Right,
+                Modifiers::none(),
+            );
+        }
+        cx.run_until_parked();
+        cx
+    }
+
+    fn inside_the_window(cx: &mut VisualTestContext) -> Bounds<Pixels> {
+        let menu = cx.debug_bounds(MENU).expect("the menu opens");
+
+        assert!(
+            menu.top() >= px(0.) && menu.bottom() <= px(TALL.1),
+            "{menu:?} within 560 px"
+        );
+        assert!(
+            menu.left() >= px(0.) && menu.right() <= px(TALL.0),
+            "{menu:?} within the width"
+        );
+        menu
+    }
+
+    #[gpui::test]
+    fn sixty_lines_under_a_trigger_scroll_inside_the_window(cx: &mut TestAppContext) {
+        let cx = sixty_lines(true, cx);
+        let menu = inside_the_window(cx);
+        let first = cx
+            .debug_bounds("menu-line-0")
+            .expect("the first line shows");
+
+        crate::testing::wheel(menu.center(), 5., cx);
+
+        let moved = cx.debug_bounds("menu-line-0").unwrap_or_default();
+
+        assert!(
+            moved.top() < first.top() - px(1.),
+            "five notches scroll the lines"
+        );
+    }
+
+    #[gpui::test]
+    fn sixty_lines_at_the_pointer_keep_the_highlighted_line_in_view(cx: &mut TestAppContext) {
+        let cx = sixty_lines(false, cx);
+        let menu = inside_the_window(cx);
+
+        press("end", cx);
+
+        let last = cx
+            .debug_bounds("menu-line-59")
+            .expect("the last line is laid out");
+
+        assert!(
+            last.top() >= menu.top() && last.bottom() <= menu.bottom() + px(0.5),
+            "End brings the last line into view: {last:?} in {menu:?}"
+        );
+
+        press("home", cx);
+
+        let first = cx
+            .debug_bounds("menu-line-0")
+            .expect("the first line is laid out");
+
+        assert!(first.top() >= menu.top(), "Home brings the first line back");
     }
 }

@@ -21,6 +21,7 @@ use crate::shortcuts::Shortcut;
 use crate::view::{TerminalEvent, TerminalView};
 
 const START_SIZE: Size = Size { cols: 80, rows: 24 };
+const DRAIN_AT_ONCE: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Status {
@@ -246,8 +247,23 @@ impl TerminalTab {
         cx: &mut Context<Self>,
     ) -> Task<()> {
         cx.spawn(async move |tab, cx| {
-            while let Some(event) = events.next().await {
-                if tab.update(cx, |tab, cx| tab.received(event, cx)).is_err() {
+            while let Some(first) = events.next().await {
+                let mut waiting = vec![first];
+
+                // A flood queues hundreds of chunks between two wakeups of the app thread: they go in one update.
+                while waiting.len() < DRAIN_AT_ONCE
+                    && let Ok(Some(event)) = events.try_next()
+                {
+                    waiting.push(event);
+                }
+
+                let received = tab.update(cx, |tab, cx| {
+                    for event in waiting {
+                        tab.received(event, cx);
+                    }
+                });
+
+                if received.is_err() {
                     break;
                 }
             }

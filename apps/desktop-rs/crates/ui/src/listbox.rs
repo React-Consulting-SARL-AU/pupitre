@@ -153,6 +153,7 @@ pub(crate) fn listbox(
 
                 div()
                     .id(ElementId::from((list_id.clone(), value)))
+                    .debug_selector(move || format!("{LISTBOX}-row-{index}"))
                     .flex()
                     .items_center()
                     .gap_2()
