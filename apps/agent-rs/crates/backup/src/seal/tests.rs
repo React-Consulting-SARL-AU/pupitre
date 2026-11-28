@@ -44,7 +44,7 @@ struct Refusal {
 }
 
 fn load() -> Fixtures {
-    let raw = std::fs::read(golden::go_agent().join("internal/contract/backup.fixtures.json")).unwrap();
+    let raw = std::fs::read(golden::contract().join("backup.fixtures.json")).unwrap();
 
     serde_json::from_slice(&raw).unwrap()
 }

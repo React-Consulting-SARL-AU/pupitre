@@ -61,7 +61,21 @@ fn real_run_finds_the_program_on_the_commands_own_path() {
     std::fs::write(&script, "#!/bin/sh\necho found\n").unwrap();
     std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
 
-    let out = Real.run(Command { env: vec![format!("PATH={}:/usr/bin:/bin", bin.path())], ..command(&["pupitre-probe"]) }).unwrap();
+    // A test forking at the same instant still holds the fresh script open for writing: Linux answers ETXTBSY until its exec.
+    let run = || Real.run(Command { env: vec![format!("PATH={}:/usr/bin:/bin", bin.path())], ..command(&["pupitre-probe"]) });
+    let busy = |outcome: &Result<_, sys::Error>| matches!(outcome, Err(sys::Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::ExecutableFileBusy);
+    let mut outcome = run();
+
+    for _ in 0..100 {
+        if !busy(&outcome) {
+            break;
+        }
+
+        std::thread::sleep(Duration::from_millis(20));
+        outcome = run();
+    }
+
+    let out = outcome.unwrap();
     assert_eq!(out.stdout.trim(), "found");
 
     let unknown = Real.run(command(&["pupitre-probe"])).unwrap_err();

@@ -1,0 +1,38 @@
+---
+title: Ports locaux
+description: Atteindre un port du serveur depuis votre ordinateur par un tunnel SSH que l’app tient, le garder ouvert fenêtre fermée, et ce qu’un agent peut en faire.
+locale: fr
+section: daily
+sectionOrder: 2
+order: 13
+---
+
+Un service du serveur écoute sur la boucle locale du serveur : PostgreSQL sur 5432, un serveur de développement sur 3000. Rien d’extérieur à la machine ne peut l’atteindre, et c’est voulu. Un port local l’amène sur votre ordinateur sans l’ouvrir à personne d’autre.
+
+## Ce que c’est
+
+L’app lance un tunnel SSH sur la connexion qu’elle a déjà : `localhost:5432` sur votre ordinateur devient le port 5432 du serveur. Votre client de base de données, votre navigateur ou un simulateur parle à `localhost`, et les octets voyagent dans SSH.
+
+Aucun port n’est ouvert dans le pare-feu du serveur, aucune adresse n’est publiée, et aucune clé ne quitte votre ordinateur. Fermer le port termine le tunnel.
+
+## En ouvrir un
+
+Ouvrez-le depuis la page du service ou du projet qui écoute dessus. La barre latérale liste chaque port ouvert, avec l’adresse à utiliser sur votre ordinateur.
+
+Si le port est déjà pris sur votre ordinateur, l’app en choisit un autre et le dit : la ligne se lit alors `localhost:15432 → :5432`.
+
+## En garder un ouvert
+
+Un port gardé revient au démarrage de l’app et après une coupure, et reste ouvert une fois la fenêtre fermée : l’app attend alors dans la barre des menus, ou la zone de notification. Cessez de le garder et il se ferme avec la fenêtre, comme les autres.
+
+Les ports gardés sont retenus sur votre ordinateur, serveur par serveur. Ils ne sont pas ouverts tant que vous êtes déconnecté.
+
+## Depuis un agent
+
+Avec les [serveurs MCP de votre ordinateur](/fr/docs/daily/mcp/) allumés, Claude Code ou Codex peuvent ouvrir un port eux-mêmes quand quelque chose sur votre ordinateur doit atteindre le serveur : une app mobile dans un simulateur qui appelle `localhost:8081`, un script qui lit une base. Ils peuvent demander qu’il soit gardé, pour qu’il survive à leur session.
+
+## Quand il ne s’ouvre pas
+
+- **Le port est pris sur votre ordinateur et aucun autre n’a pu être réservé.** Fermez ce qui écoute dessus, ou quelques connexions, puis réessayez.
+- **`ssh` n’a pas démarré.** Le tunnel est le `ssh` du système : vérifiez qu’il se lance dans un terminal de votre ordinateur.
+- **La connexion est tombée.** L’app rouvre le tunnel d’elle-même ; un port gardé revient aussitôt au réveil de votre ordinateur.

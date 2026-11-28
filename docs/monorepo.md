@@ -13,24 +13,23 @@ Same tooling as React-Box, same versions when they are compatible: what was veri
 | Husky + commitlint | hooks | pre-commit: `ultracite fix` per workspace on the staged files, and only a fully staged file is re-staged after the pass — a partially staged file is formatted on disk without its left-aside pieces entering the commit; pre-push: lint, `check:types`, affected `test`, which `SKIP_PREPUSH=1` skips when you know what you are doing; conventional commits |
 | Prisma 7 | schema and migrations | generated client committed, fingerprint `packages/db/src/generated/.prisma-inputs.sha256` verified at lint by `scripts/check-prisma-client-freshness.ts`; `db:migrate production`, `db:reset production` and `db:seed production` require `PUPITRE_ALLOW_MIGRATE_ON=production` on the command line |
 | Wrangler 4 | Workers, R2, secrets | `secrets.required` declared in `wrangler.jsonc`, verified before deployment |
-| Go 1.26+ (`apps/agent/go.mod`) | the Go agent, 2.x | no longer released since 3.0.0, kept until `apps/agent` leaves the repository. `gofmt`, `go vet`, `staticcheck` and `govulncheck` at lint — `go vet` and `staticcheck` a second time with `-tags dev`, so the development build's code compiles too —, `go test` in both variants at tests, `go test -race` by hand; the release compiles with the same `go build -trimpath`, with no obfuscation — the code is public. Both tools are pinned in `apps/agent/package.json`: `bun --cwd=apps/agent run tools:install` installs `staticcheck` and `govulncheck` in Go's bin, to be put in the `PATH`. Go itself is installed by Homebrew on the owner's machine |
-| electron-vite, electron-builder | the Electron app, 2.x | main-process bytecode, fuses, signing and notarization; no longer released since 3.0.0, kept until `apps/desktop` leaves the repository |
-| Rust 1.99 (`rust-toolchain.toml` of each workspace) | the app and the agent since 3.0.0 | `apps/desktop-rs` and `apps/agent-rs`, two Cargo workspaces with their own lockfile and toolchain; `lint` is `cargo fmt --check` then `cargo clippy -D warnings`, `test` is `cargo test --workspace`, both run by turbo like the others. The agent links its two musl targets with the `rust-lld` the toolchain ships (`apps/agent-rs/.cargo/config.toml`), so the same command builds them on a Mac and on either Linux runner |
+| Rust 1.99 (`rust-toolchain.toml` of each workspace) | the app and the agent | `apps/desktop-rs` and `apps/agent-rs`, two Cargo workspaces with their own lockfile and toolchain, installed by `rustup` on first use; `lint` is `cargo fmt --check` then `cargo clippy -D warnings`, `check:types` is `cargo check`, `test` is `cargo test --workspace` — the agent's lint and tests a second time with the `pupitred/dev` feature, so the development build's code compiles too —, all run by turbo like the others. The agent links its two musl targets with the `rust-lld` the toolchain ships (`apps/agent-rs/.cargo/config.toml`), so the same command builds them on a Mac and on either Linux runner; its release profile strips the binary and obfuscates nothing — the code is public. The Go agent and the Electron app of 2.x are no longer in the tree: their sources are under the tag `v2.7.0` |
 
 ## Local development
 
 ```bash
 bun install
 bun dev              # site on :4321, web on :3000, agent tunnel
-bun run dev:desktop  # the app, pointed at the local console
-bun run dev:desktop:prod  # the app, pointed at app.pupitre.studio: the real account, the real servers
+bun run dev:desktop  # the app in demo mode: recorded servers answer from inside the app
 ```
 
-`dev:desktop:prod` is the same development app — renderer hot reload, traces, devtools — but directed at the hosted platform by `PUPITRE_PLATFORM_URL`. It then behaves like the installed app: the licence comes from the account, the agent pushed onto a bare server is the release the platform names, and nothing is granted by the build itself. It keeps its data in `Pupitre Dev (app.pupitre.studio)`, next to `Pupitre Dev` (local console) and `Pupitre` (the installed app): a token from one opens nothing at the others, and the three can run at the same time. At first launch you sign in through the device flow with your account, which registers one more device — its key is pushed onto the account's servers at their next beat — and the fleet flow opens the already enrolled servers without reinstalling anything. This is how a screen is tried on a real VPS without a release; what is not tried there is a protocol change: the agent on the other side is the last release's. The `PUPITRE_DEV_*` prefills apply only to the local console.
+`dev:desktop` is `cargo run -p pupitre-desktop -- --demo` in `apps/desktop-rs`: no server, no account, nothing written anywhere. It is where a screen is looked at.
 
-`dev:desktop` and the desktop's `build` build the agent first (`@pupitre/agent#build`, which turbo never caches: the binary embeds `git describe`, which turbo does not hash, and a build taken from the cache would carry another commit's version): the app embeds `apps/agent/dist` at startup, and it is this binary that it pushes onto a bare server. Without this dependency, it pushed the last manual build, and a screen could wait for a contract the installed agent did not yet speak.
+Without `--demo`, a development run (`cargo run -p pupitre-desktop` from `apps/desktop-rs`) is the real app, with three differences a debug build makes and a release build never does: it talks to the local console — `http://localhost:3000`, the one `bun run dev:web` serves — unless `PUPITRE_PLATFORM_URL` names another platform; it grants itself the right to install while that platform is on this computer; and it carries the agent it pushes onto a bare server from `apps/agent-rs/dist`, or from the folder `PUPITRE_AGENT_DIST` names. Nothing builds that agent for it: run `bun run build:agent` first, a stale `dist` is pushed as it stands, and a screen can then wait for a contract the pushed agent does not speak. Directed at a hosted platform, a development run behaves as production — the account's licence, nothing granted by the build.
 
-`bun run dev:web` launches Vite and TanStack Start under the Cloudflare plugin, with the local bindings — D1 included, a SQLite file that miniflare keeps under `apps/web/.wrangler/state` and that `dev:prepare` migrates. The agent is tested on a reinstallable VPS, never on the owner's machine: `PUPITRE_STAGING_HOST=root@<address> go test -tags staging ./test/staging/...` from `apps/agent`. Without the variable, these tests are skipped.
+Its data folder is the bundle identifier's: with nothing set, `dev.pupitre.app`, **the installed app's own folder and keychain service**. `PUPITRE_BUNDLE_ID=dev.pupitre.app.trial` gives a run its own folder, keychain service, instance lock and MCP socket, beside the installed app; use it for any run that is not the demo.
+
+`bun run dev:web` launches Vite and TanStack Start under the Cloudflare plugin, with the local bindings — D1 included, a SQLite file that miniflare keeps under `apps/web/.wrangler/state` and that `dev:prepare` migrates. The agent is tried on the throwaway server of `apps/agent-rs/test/vps`, a container, never on the owner's machine ([getting started](./getting-started.md#the-agent-and-the-test-server)).
 
 ### Running a workflow by hand
 
@@ -81,22 +80,22 @@ The tunnel is managed from the dashboard and runs from its token: the script onl
 
 Without a token the script says so and stops without failing `bun dev` — the tunnel serves only to install an agent on a remote server.
 
-The desktop app follows by itself: `agentPlatformUrl()` replaces a console on this computer with this name before giving it to the agent, the console and the device flow continuing to go through `localhost:3000`. `PUPITRE_AGENT_PLATFORM_URL` designates another platform for the agent alone.
+The desktop app follows by itself: `PlatformAddress::agent_platform_url` (`apps/desktop-rs/crates/platform/src/address.rs`) replaces a console on this computer with this name before giving it to the agent, the console and the device flow continuing to go through `localhost:3000`. `PUPITRE_AGENT_PLATFORM_URL` designates another platform for the agent alone.
 
 ## Checks
 
 ```bash
-bun run lint          # boundaries, ultracite, gofmt, go vet, staticcheck, govulncheck
-bun run check:types   # tsgo per workspace, the root scripts, go build with and without -tags dev
+bun run lint          # boundaries, contract freshness, ultracite, cargo fmt --check and clippy in the two Rust workspaces
+bun run check:types   # tsgo per workspace, the root scripts, cargo check in the two Rust workspaces
 bun run test
 bun run build
 ```
 
-`ci.yml` runs in two ways: on a **pull request** to `staging` or `main`, and **called by `release.yml`** (`workflow_call`) on the tagged commit, before any build. A push to `staging` triggers nothing — the pre-push hook has already passed lint, typecheck and affected tests, and the release verifies the commit going to `main` anyway. The workflows run on **GitHub's standard hosted runners** (`ubuntu-24.04`, `ubuntu-24.04-arm`, `ubuntu-22.04` for the app's glibc, `macos-15`, `windows-2025`), free and unlimited since the repository is public; a larger runner would be billed, so none is used. Since 3.0.0 the Rust workspaces have their own jobs, on the systems they ship on; each one installs its workspace's pinned toolchain and keeps its Cargo registry and `target/` in the Actions cache, keyed by its `Cargo.lock` (`.github/actions/rust`).
+`ci.yml` runs in two ways: on a **pull request** to `staging` or `main`, and **called by `release.yml`** (`workflow_call`) on the tagged commit, before any build. A push to `staging` triggers nothing — the pre-push hook has already passed lint, typecheck and affected tests, and the release verifies the commit going to `main` anyway. The workflows run on **GitHub's standard hosted runners** (`ubuntu-24.04`, `ubuntu-24.04-arm`, `ubuntu-22.04` for the app's glibc, `macos-15`, `windows-2025`), free and unlimited since the repository is public; a larger runner would be billed, so none is used. The Rust workspaces have their own jobs, on the systems they ship on; each one installs its workspace's pinned toolchain and keeps its Cargo registry and `target/` in the Actions cache, keyed by its `Cargo.lock` (`.github/actions/rust`).
 
 | Job | When | What it does |
 | --- | --- | --- |
-| `quality` | PR to `staging` or `main`; the `ci` job of `release.yml` on the tag | gitleaks on the new commits (the PR's, or `origin/main..HEAD` for a release) with `.gitleaks.toml`, migrations applied to an empty database, lint (including `gofmt`, `go vet`, `staticcheck`, `govulncheck`), typecheck, tests of all workspaces (including `go test`), build excluding the Electron app; the two Rust workspaces are filtered out of turbo |
+| `quality` | PR to `staging` or `main`; the `ci` job of `release.yml` on the tag | gitleaks on the new commits (the PR's, or `origin/main..HEAD` for a release) with `.gitleaks.toml`, migrations applied to an empty database, then lint, typecheck, tests and build of the TypeScript workspaces; the two Rust workspaces are filtered out of turbo here and have the jobs below. No job installs Go |
 | `agent-rs` | same | `apps/agent-rs` on Ubuntu amd64: fmt and clippy, with and without `pupitred/dev`, the whole test suite twice, then the two static binaries, the amd64 one run for `version` and `hello` |
 | `agent-rs-macos` | same | the same lint and tests on macOS, where the agent is written |
 | `app-rs-macos` | same | `apps/desktop-rs`: fmt, clippy and tests on macOS |
@@ -109,17 +108,17 @@ bun run build
 - **The release's pull request does not verify itself.** It is opened by `GITHUB_TOKEN`; the `pull_request` run it triggers waits for an approval no one gives, and expires at the merge — a one-second red cross, "workflow file issue" according to `gh run view`, "required approval but was not approved before it expired" in the annotation. It is not a CI failure: the check that counts is the release's `ci` job, on the same commit.
 - **A hand-opened pull request** (to `staging`, or `staging` → `main` without a release) runs `ci.yml` normally, but nothing blocks its merge on the server side: it is up to the owner to merge only when green.
 
-What the CI does not do, and is done elsewhere: the Playwright suites of the console and the app (`bun --cwd=apps/web run test:e2e`, `bun --cwd=apps/desktop run test:e2e`) are run on the owner's machine before a pull request; `go test -race` is launched by hand from `apps/agent` when a Go dependency moves; no coverage is measured.
+What the CI does not do, and is done elsewhere: the console's Playwright suite (`bun --cwd=apps/web run test:e2e`) is run on the owner's machine before a pull request; the agent is tried on the container of `apps/agent-rs/test/vps`, by hand — the Go agent's staging suite left with it and has no successor; the app's own end-to-end story against that container (`apps/desktop-rs/crates/app/src/e2e`, ignored tests behind `PUPITRE_E2E=1`) and its screenshots are run by hand too; no coverage is measured.
 
 The app's packaging — signing, notarization, the AppImage, the Inno Setup installer — runs only at release time, in `release.yml`. Windows is not proven anyway: the app's SSH model — a multiplexed master session per server, keys and sockets in 0600 — has no equivalent on OpenSSH for Windows; it becomes a task the day Windows is one.
 
 The workflows' actions are pinned by SHA, the version in a comment beside it; they move forward by hand, when decided. There is no Dependabot: its pull requests were followed by no one.
 
-Three workspaces pass `--timeout=60000` to `bun test`: `apps/web`, `apps/desktop` and `packages/api`. Their tests first build the harness's database, a SQLite file onto which all the migrations of `packages/db/migrations` are replayed before the first case: the five seconds that `bun test` grants by default leave no margin for a cold runner.
+Two workspaces pass `--timeout=60000` to `bun test`: `apps/web` and `packages/api`. Their tests first build the harness's database, a SQLite file onto which all the migrations of `packages/db/migrations` are replayed before the first case: the five seconds that `bun test` grants by default leave no margin for a cold runner.
 
 ## Workspace boundaries
 
-`scripts/assert-package-boundaries.ts` refuses: an import between two `apps/*`; an import of `@pupitre/api/lib/*` outside `packages/api`; an import of the Prisma Node entries in `packages/api/src`, `apps/web/src`; an import of `packages/shared` from `apps/agent` other than through the exported JSON Schema.
+`scripts/assert-package-boundaries.ts` refuses: an import between two `apps/*`; an import of `@pupitre/api/lib/*` outside `packages/api`; an import of the Prisma Node entries in `packages/api/src`, `apps/web/src`; an import of a TypeScript package, or a relative path into `packages/`, from `apps/agent-rs`, which consumes the exported JSON Schema instead.
 
 ## Secrets
 
@@ -229,18 +228,16 @@ Webhook `https://app.pupitre.studio/api/v1/webhooks/stripe`, one endpoint and on
 
 ### The exact names
 
-| What is created | Where | Exact name |
-| --- | --- | --- |
-Since 3.0.0 the app is `apps/desktop-rs` ([decision 0023](./decisions/0023-desktop-app-in-rust-on-gpui.md)) and the agent `apps/agent-rs` ([decision 0024](./decisions/0024-agent-in-rust.md)). The Electron 2.x apps already installed keep reading their own feeds, which no 3.x release touches: they stay on the last 2.x until their user installs 3.x.
+The app is built from `apps/desktop-rs` ([decision 0023](./decisions/0023-desktop-app-in-rust-on-gpui.md)) and the agent from `apps/agent-rs` ([decision 0024](./decisions/0024-agent-in-rust.md)), both since 3.0.0. The Electron apps of 2.x already installed keep reading their own feeds, which no 3.x release touches: they stay on 2.7.0 until their user installs 3.x.
 
 | What is created | Where | Exact name |
 | --- | --- | --- |
-| App identifier | `apps/desktop-rs/packaging/macos/Info.plist` (`PUPITRE_BUNDLE_ID`) | `dev.pupitre.app`, the Electron app's |
+| App identifier | `apps/desktop-rs/packaging/macos/Info.plist` (`PUPITRE_BUNDLE_ID`) | `dev.pupitre.app`, unchanged since 2.x |
 | App version | `apps/desktop-rs/Cargo.toml`, `[workspace.package]` | written by `next`, read by every crate as `CARGO_PKG_VERSION` |
 | Trigger | `scripts/release.sh`, on the owner's Mac | the next version and its notes, then a `v*` tag set on `staging`, which `.github/workflows/release.yml` builds, publishes and merges into `main` |
 | Public bucket | Cloudflare R2 | `ppt-downloads`, public domain `dl.pupitre.studio` |
 | Private bucket | Cloudflare R2 | `ppt-agent`, the agent's binaries, never public |
-| Agent binaries | `ppt-agent/agent/<version>/` | `pupitred-linux-amd64`, `pupitred-linux-arm64`, `release.json`, `publications.json` — the names Go used |
+| Agent binaries | `ppt-agent/agent/<version>/` | `pupitred-linux-amd64`, `pupitred-linux-arm64`, `release.json`, `publications.json` — the same names since the Go agent of 2.x, which the platform and every installed agent know |
 | macOS artifacts | `dl.pupitre.studio/app/<version>/` | `Pupitre-<version>-universal.dmg`, Apple Silicon and Intel in one bundle; alongside, `Pupitre-<version>-universal.app.tar.gz`, what the installed app updates from — never an `AppRelease` row |
 | Windows artifacts | `dl.pupitre.studio/app/<version>/` | `Pupitre-<version>-x64.exe`, the Inno Setup installer, for a person and for the update alike |
 | Linux artifacts | `dl.pupitre.studio/app/<version>/` | `Pupitre-<version>-x64.AppImage`, which also serves the update, and `Pupitre-<version>-amd64.deb` |
@@ -266,7 +263,7 @@ They live in **a 1Password note**, `pupitre-GitHub` in the shared vault, one fie
 
 | Field | What it is | How to obtain it |
 | --- | --- | --- |
-| `PUPITRE_RELEASE_PRIVATE_KEY` | the private half of the Ed25519 key that signs the agent and the app's artifacts; its public half is `AGENT_RELEASE_PUBLIC_KEY` in `packages/shared/src/releases`, and `agent build` refuses a private key that does not match it | made once, outside any agent session — `bun --cwd=apps/agent-rs run release:keygen` since 3.0.0 |
+| `PUPITRE_RELEASE_PRIVATE_KEY` | the private half of the Ed25519 key that signs the agent and the app's artifacts; its public half is `AGENT_RELEASE_PUBLIC_KEY` in `packages/shared/src/releases`, and `agent build` refuses a private key that does not match it | made once, outside any agent session, by `bun --cwd=apps/agent-rs run release:keygen` — or, for the pair in use, by its Go predecessor, in the same format |
 | `PUPITRE_PUBLISH_TOKEN` | the publication token, prefixed `pupitre_pub_`: it opens only the four version routes, does not expire and belongs to no one | drawn once, set on the console's Worker and here — see [`deploy.md`](./deploy.md) |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | the chain's R2 access, over S3, limited to the two buckets — a Cloudflare API token would open all the account's | Cloudflare → *R2* → *Manage API tokens*, *Object Read & Write* on `ppt-agent` and `ppt-downloads` |
 | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | the Developer ID certificate as `.p12`, base 64, and its password; the runner imports it into a throwaway keychain for the duration of the build | Keychain Access → export the certificate and its private key as `.p12`, then `base64 -i certificate.p12 \| pbcopy` |
@@ -338,7 +335,7 @@ The `.deb` is called `pupitre` like the 2.x one, so apt replaces it; the Linux e
 
 ### The compatibility sheet
 
-`packages/shared/src/compat` carries the only table that says which app drives which agent: one row per generation, with its protocol, the first app version and the first agent version of that generation. It goes into `apps/agent/internal/contract/schema.json` through `bun run contracts:export`, so the agent carries it compiled into itself — the Rust agent and the Rust app include that same file.
+`packages/shared/src/compat` carries the only table that says which app drives which agent: one row per generation, with its protocol, the first app version and the first agent version of that generation. It goes into `apps/agent-rs/contract/schema.json` through `bun run contracts:export`, a file both the agent and the app compile into themselves.
 
 3.0 opens no row: the protocol stays 3, and the Rust app and agent are versions of the 2.0 generation. A 2.x Electron app drives a 3.x agent and a 3.x app drives a 2.x agent, as the tests of `packages/shared/src/compat` hold.
 
@@ -366,7 +363,7 @@ Cloudflare **D1**, one online database: `ppt-db-enam` (`89b05eda-2e19-4643-a383-
 
 The root `package.json`'s `overrides` are the single source of truth for the install tree; Bun ignores per-workspace overrides. Each pin has a reason written here; none is added without a passing `bun audit` and `bun run build`.
 
-A dependency that several workspaces share takes its version from the root `package.json`'s `catalog`, and each workspace declares it `catalog:`: it is raised in a single place. What a single workspace uses stays hard-coded, `vite` and `@vitejs/plugin-react` — the desktop app stays on Vite 7 until `electron-vite` accepts Vite 8 — and the Prisma family, because the versions declared in `packages/db/package.json` enter the generated client's fingerprint.
+A dependency that several workspaces share takes its version from the root `package.json`'s `catalog`, and each workspace declares it `catalog:`: it is raised in a single place. What a single workspace uses stays hard-coded — `vite` and `@vitejs/plugin-react`, which only `apps/web` uses — and so does the Prisma family, because the versions declared in `packages/db/package.json` enter the generated client's fingerprint.
 
 Node (`engines`) and Bun (`packageManager`) are declared only at the root: no workspace installs alone.
 

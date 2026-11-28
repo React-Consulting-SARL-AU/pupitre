@@ -26,8 +26,8 @@ pub use privilege::*;
 pub use types::*;
 pub use validate::*;
 
-/// Exported by `bun run contracts:export` next to the Go agent: one schema for both binaries while they coexist.
-pub const SCHEMA: &[u8] = include_bytes!("../../../../agent/internal/contract/schema.json");
+/// Exported by `bun run contracts:export` into this workspace: the one schema the agent and the app both include.
+pub const SCHEMA: &[u8] = include_bytes!("../../../contract/schema.json");
 
 #[derive(Deserialize)]
 struct SchemaDocument {

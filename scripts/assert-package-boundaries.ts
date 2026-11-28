@@ -10,7 +10,7 @@ const IMPORT_STATEMENT_RE =
 const SOURCE_FILE_RE = /\.(ts|tsx|js|jsx|mjs|cjs)$/
 const TEST_FILE_RE = /\.(test|spec)\.[cm]?[jt]sx?$/
 const APP_DIR_RE = /^apps\/([^/]+)\//
-const APP_PACKAGE_RE = /^@pupitre\/(site|web|desktop|agent)(\/|$)/
+const APP_PACKAGE_RE = /^@pupitre\/(site|web|desktop-rs|agent-rs)(\/|$)/
 const WORKSPACE_PACKAGE_RE = /^@pupitre\//
 const API_PRIVATE_IMPORT_RE = /^@pupitre\/api\/lib(\/|$)/
 const NAMED_BINDINGS_RE = /\{([\s\S]*)\}/
@@ -27,7 +27,7 @@ const EDGE_SOURCE_ROOTS = [
   "apps/web/src",
 ]
 
-const AGENT_APP = "agent"
+const AGENT_APP = "agent-rs"
 const API_PACKAGE_DIR = "packages/api/"
 
 export interface TFinding {
@@ -160,14 +160,14 @@ function classifyAgentImport(
   file: string
 ): string | null {
   if (WORKSPACE_PACKAGE_RE.test(spec)) {
-    return "imports a TypeScript package from `apps/agent` — consume the exported JSON Schema instead"
+    return "imports a TypeScript package from `apps/agent-rs` — consume the exported JSON Schema instead"
   }
 
   if (
     spec.startsWith(".") &&
     reachesDirectory(resolveRelative(root, file, spec), "packages")
   ) {
-    return "reaches into `packages/` from `apps/agent` — consume the exported JSON Schema instead"
+    return "reaches into `packages/` from `apps/agent-rs` — consume the exported JSON Schema instead"
   }
 
   return null

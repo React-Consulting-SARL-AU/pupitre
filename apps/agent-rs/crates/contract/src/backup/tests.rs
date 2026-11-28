@@ -253,7 +253,7 @@ struct ContainerFixture {
 
 #[test]
 fn the_backup_fixtures_hold_to_the_constants() {
-    let raw = std::fs::read(golden::go_agent().join("internal/contract/backup.fixtures.json")).unwrap();
+    let raw = std::fs::read(golden::contract().join("backup.fixtures.json")).unwrap();
     let fixtures: Fixtures = gocompat::json::unmarshal(&raw).unwrap();
     let decoded = |text: &str| STANDARD.decode(text).unwrap();
 

@@ -4,8 +4,8 @@ Source of truth for the monorepo. Also read the guide of the workspace you touch
 
 - Marketing site: [`apps/site/CLAUDE.md`](./apps/site/CLAUDE.md)
 - Platform (console + API + auth): [`apps/web/CLAUDE.md`](./apps/web/CLAUDE.md)
-- Desktop app, since 3.0.0: [`apps/desktop-rs/CLAUDE.md`](./apps/desktop-rs/CLAUDE.md) · the Electron 2.x app it ports: [`apps/desktop/CLAUDE.md`](./apps/desktop/CLAUDE.md)
-- Server agent, since 3.0.0: [`apps/agent-rs/CLAUDE.md`](./apps/agent-rs/CLAUDE.md) · the Go 2.x agent it ports: [`apps/agent/CLAUDE.md`](./apps/agent/CLAUDE.md)
+- Desktop app: [`apps/desktop-rs/CLAUDE.md`](./apps/desktop-rs/CLAUDE.md)
+- Server agent: [`apps/agent-rs/CLAUDE.md`](./apps/agent-rs/CLAUDE.md)
 - Product: [`docs/product/PRODUCT.md`](./docs/product/PRODUCT.md) · design: [`docs/product/DESIGN.md`](./docs/product/DESIGN.md)
 
 Pupitre is **source-available**: the code in this repository is public, under the Apache 2.0 licence with the Commons Clause ([`LICENSE`](./LICENSE), licensor React Consulting SARL AU). It is not open source in the OSI sense: anyone can read, modify and self-host the code, and no one can sell Pupitre or a service that derives its main value from it. The hosted platform is free up to `FREE_SERVERS` servers per organization; beyond that, a licence is required, currently granted by a platform admin (see [decision 0018](./docs/decisions/0018-source-available-and-free.md)). Everything that is committed is public: no secrets, no customer data, no internal notes in the repository. All the code is produced by agents; the project owner specifies, reviews and validates.
@@ -15,10 +15,8 @@ Pupitre is **source-available**: the code in this repository is public, under th
 ```txt
 apps/site        Astro — pupitre.studio: marketing, public docs, blog, legal, download
 apps/web         TanStack Start on Cloudflare Workers — app.pupitre.studio: console, /api/v1 (Elysia), /api/auth (Better Auth)
-apps/desktop-rs  Rust/GPUI — the app since 3.0.0: VPS onboarding, service catalogue, projects, terminals, agents
-apps/agent-rs    Rust — pupitred since 3.0.0, the static agent installed on the customer's VPS
-apps/desktop     Electron — the 2.x app, no longer released; source of fixtures until it leaves
-apps/agent       Go — the 2.x agent, no longer released; source of the contract folder and test data until it leaves
+apps/desktop-rs  Rust/GPUI — the app: VPS onboarding, service catalogue, projects, terminals, agents
+apps/agent-rs    Rust — pupitred, the static agent installed on the customer's VPS
 
 packages/db      Prisma schema + D1 SQL migrations + generated clients (Bun and Cloudflare)
 packages/auth    Better Auth: server configuration, plugins, web and desktop clients
@@ -38,8 +36,8 @@ bun install
 bun dev                 # site + web
 bun run dev:site
 bun run dev:web
-bun run dev:desktop
-bun run build:agent     # the Rust pupitred, static, amd64 and arm64, into apps/agent-rs/dist
+bun run dev:desktop     # the app in demo mode: no server, no account
+bun run build:agent     # pupitred, static, amd64 and arm64, into apps/agent-rs/dist
 bun --cwd=apps/desktop-rs run package:macos   # the unsigned universal bundle, .app.tar.gz and .dmg
 bun run lint
 bun run lint:fix

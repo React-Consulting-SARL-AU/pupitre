@@ -3,7 +3,7 @@ use serde_json::json;
 use super::*;
 use crate::{FORMAT_IDENTIFIER, FORMAT_PATH, FORMAT_SIZE, FORMAT_TIMEZONE, FORMAT_URL, ITEMS_SECRET, decode, validate};
 
-const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../agent/internal/contract/fields.fixtures.json");
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../contract/fields.fixtures.json");
 
 #[derive(Deserialize)]
 struct FieldCase {

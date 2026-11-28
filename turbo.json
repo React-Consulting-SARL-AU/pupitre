@@ -47,10 +47,6 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".wrangler/dry-run/**"]
     },
-    "@pupitre/agent#build": {
-      "cache": false,
-      "dependsOn": ["^build"]
-    },
     // Cargo keeps its own cache under target/; turbo would only copy gigabytes of it.
     "@pupitre/agent-rs#build": {
       "cache": false
@@ -75,19 +71,6 @@
     "dev": {
       "cache": false,
       "persistent": true
-    },
-    // The app embeds the agent from `apps/agent/dist` when it starts: without
-    // this dependency it pushes whatever the last manual build left there,
-    // which may predate the contract its own screens expect.
-    "@pupitre/desktop#dev": {
-      "cache": false,
-      "persistent": true,
-      "dependsOn": ["@pupitre/agent#build"]
-    },
-    "@pupitre/desktop#build": {
-      "dependsOn": ["^build", "@pupitre/agent#build"],
-      "env": ["VITE_*"],
-      "outputs": ["out/**", "resources/agent/**"]
     },
     // The Stripe CLI signs with the secret `dev:prepare` derived: both read the
     // same endpoint of this account.

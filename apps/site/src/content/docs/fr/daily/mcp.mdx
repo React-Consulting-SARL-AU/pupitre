@@ -1,6 +1,6 @@
 ---
 title: Serveur MCP
-description: Les outils que Claude Code et Codex reçoivent sur le serveur pour démarrer les projets, lire les logs et regarder une page, et ce qu’ils ne peuvent pas en faire.
+description: Les outils que Claude Code et Codex reçoivent pour démarrer les projets, lire les logs, interroger les bases et suivre git, sur le serveur et depuis votre ordinateur, et ce qu’ils ne peuvent pas en faire.
 locale: fr
 section: daily
 sectionOrder: 2
@@ -15,10 +15,23 @@ Un agent IA sur le serveur pilote vos projets par Pupitre plutôt que par le she
 - **Logs** : les dernières lignes de chaque processus d’un projet, ou d’un service.
 - **Services** : démarrer, arrêter, redémarrer un service déjà installé.
 - **Bases de données** : lire et modifier une base PostgreSQL, MySQL, MariaDB, MongoDB ou Redis du serveur, avec le compte applicatif, sans vous demander ni mot de passe ni sudo. Voir [Bases de données et agents IA](/fr/docs/daily/databases/).
+- **Git** : la branche extraite dans le dossier d’un projet, son retard et son avance, les fichiers modifiés ; et un pull qui récupère les commits poussés sur sa branche, puis redémarre ce qui tournait.
 - **État et diagnostic** : la machine, ses services, chaque projet et l’état de chaque processus ; les vérifications de la machine, avec la correction de chaque échec.
-- **Capture** : ouvre une page dans le navigateur headless d’`ai.browser` et rend l’image à l’agent, qui regarde ainsi la page qu’il vient de modifier au lieu de décrire ce qu’il croit avoir fait. Un projet est capturé sur son adresse locale : la [clé d’accès](/fr/docs/daily/access/) ne se met pas en travers.
 
-Une capture est prise dans un dossier temporaire privé, relue puis supprimée. Rien n’est gardé sur le serveur, et aucune adresse n’y mène.
+| Outil | Ce qu’il fait |
+| --- | --- |
+| `status` | la machine, ses services et ses projets, avec l’état, le port et l’adresse de chaque processus |
+| `doctor` | les vérifications de la machine, chacune réussie ou non, avec sa correction |
+| `project_list` | chaque projet, son dossier, ses processus, leurs ports et leurs routes publiques |
+| `project_start`, `project_stop`, `project_restart` | les processus d’un projet, ou seulement celui qui est nommé |
+| `project_logs` | les dernières lignes écrites par ses processus |
+| `project_git_status`, `project_pull` | où en est sa branche, et récupérer ce qui a été poussé |
+| `service_start`, `service_stop`, `service_restart`, `service_logs` | un service déjà installé, par son identifiant |
+| `db_query` | les bases de données du serveur |
+
+## Regarder une page
+
+Le serveur de Pupitre n’a pas d’outil de capture. Avec `ai.browser` installé, Claude Code et Codex reçoivent aussi le serveur MCP Playwright, et l’agent pilote lui-même ce navigateur : il ouvre la page qu’il vient de modifier, sur l’adresse locale du projet, si bien que la [clé d’accès](/fr/docs/daily/access/) ne se met pas en travers. Rien n’est gardé sur le serveur.
 
 ## Ce qu’il ne peut pas faire
 
@@ -28,8 +41,25 @@ C’est pourquoi Claude Code peut se servir de ces outils sans vous le demander 
 
 Il n’ouvre aucun port : l’agent le lance et lui parle par son entrée et sa sortie standard.
 
+## Depuis votre ordinateur
+
+Les agents de votre ordinateur peuvent eux aussi atteindre le serveur. Dans l’app, **Réglages › Agents IA**, un interrupteur déclare deux serveurs MCP dans Claude Code, Claude Desktop et Codex sur votre ordinateur, et les retire quand vous le coupez :
+
+- **`pupitre`** met le serveur en place : le catalogue, installer ou retirer un service, déclarer, modifier ou supprimer un projet, et ouvrir un [port local](/fr/docs/daily/ports/).
+- **`pupitre-<serveur>`**, un par machine, est le serveur MCP du serveur décrit plus haut, atteint par la session SSH de l’app : démarrer, arrêter, logs, bases de données, état.
+
+| Outil de `pupitre` | Ce qu’il fait |
+| --- | --- |
+| `servers` | vos serveurs, et le nom du serveur MCP propre à chacun |
+| `catalog` | les services que Pupitre sait installer |
+| `module_install`, `module_uninstall` | un service du catalogue |
+| `project_list`, `project_detect`, `project_add`, `project_update`, `project_remove` | les projets déclarés sur un serveur |
+| `forward_open`, `forward_list`, `forward_close` | les ports locaux |
+
+Une modification du serveur attend votre réponse dans une fenêtre que l’app dessine par-dessus chaque page ; une modification refusée n’est pas retentée. Vous pouvez laisser passer les modifications sans cette fenêtre, dans les mêmes réglages. Les secrets ne passent jamais par là : vous les saisissez dans l’app.
+
+Tant que l’interrupteur est allumé, l’app reste dans la barre des menus une fois sa fenêtre fermée, pour que les agents la trouvent encore. Disponible sur macOS et Linux.
+
 ## Sur un serveur déjà installé
 
 Mettez à jour l’agent depuis l’app. Une fois l’agent à jour, l’app met à jour les modules d’agents IA installés : ils déclarent le serveur MCP et réécrivent le contexte de la machine et les skills, qui renvoient désormais d’abord à ces outils.
-
-Les captures prises avant, dans `~/shots`, restent où elles sont.

@@ -29,7 +29,7 @@ fn monorepo_fixture() -> (FakeSys, Reader) {
     let (fake, reader) = fixture();
     fake.lock().dirs.insert(ROOT.into());
 
-    seed(&fake, &golden::go_agent().join("internal/state/testdata/monorepo"), "");
+    seed(&fake, &golden::testdata().join("internal/state/testdata/monorepo"), "");
 
     (fake, reader)
 }

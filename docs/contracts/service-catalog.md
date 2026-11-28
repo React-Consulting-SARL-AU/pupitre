@@ -2,11 +2,11 @@
 
 The catalogue is a **library of the most widely used stacks**, chosen because they install and run cleanly. It is complete: thirty-eight modules, all shipped. It does not aim at exhaustiveness: what is not in it, the customer installs by hand on their machine, and Pupitre does not stand in the way. The probe reports what it finds, the modules only touch what they installed.
 
-A service is a **module** of the agent: a Go unit that knows how to install itself, check itself, configure itself, upgrade itself, uninstall itself and report its state, on Ubuntu 22.04 and 24.04, amd64 and arm64. The app knows no service by name: it displays the manifests the agent declares.
+A service is a **module** of the agent: a unit of code that knows how to install itself, check itself, configure itself, upgrade itself, uninstall itself and report its state, on Ubuntu 22.04 and 24.04, amd64 and arm64. The app knows no service by name: it displays the manifests the agent declares.
 
 ## Manifest
 
-Types in `packages/shared/src/catalog/`, exported as JSON Schema for Go.
+Types in `packages/shared/src/catalog/`, exported as JSON Schema for the agent and the app.
 
 ```ts
 type Manifest = {
@@ -63,7 +63,7 @@ Cloudflare and Wrangler open the same account with two tokens, because they do n
 | `neon` | `GET /users/me`: the account the key opens | the `managed` field `api_key` of `tool.neon` |
 | `backup` | the bucket, from the workstation ([backups.md](./backups.md#the-app)); the server probes it in turn at install time (`verify-bucket`) | the nine `managed` fields of `core.backup` — `endpoint`, `region`, `bucket`, `prefix`, `path_style`, `access_key_id`, `secret_access_key`, `recipient`, `kdf_salt` |
 
-**Nothing changes on the wire** for a token moved from a form to a connection. It reaches the machine on the `install` secrets line, grouped by module id like the others, written by the app's main process, and is stored in `/etc/pupitre/env` readable by root alone. A token that a CLI reads itself from its environment (`NEON_API_KEY`, `OP_SERVICE_ACCOUNT_TOKEN`, `CLOUDFLARE_API_TOKEN`) is also exported into `/home/dev/.config/pupitre/env`, 0600 under `dev`, which `~/.zshenv` reads: without it, `neon me`, `op whoami` or `wrangler whoami` in a terminal would see no account. What changes is where the app holds it: an account connected once, instead of a field retyped for each server. A module whose account is not connected is refused **before the first step**, with the `connection` problem.
+**Nothing changes on the wire** for a token moved from a form to a connection. It reaches the machine on the `install` secrets line, grouped by module id like the others, written by the app from its keychain, and is stored in `/etc/pupitre/env` readable by root alone. A token that a CLI reads itself from its environment (`NEON_API_KEY`, `OP_SERVICE_ACCOUNT_TOKEN`, `CLOUDFLARE_API_TOKEN`) is also exported into `/home/dev/.config/pupitre/env`, 0600 under `dev`, which `~/.zshenv` reads: without it, `neon me`, `op whoami` or `wrangler whoami` in a terminal would see no account. What changes is where the app holds it: an account connected once, instead of a field retyped for each server. A module whose account is not connected is refused **before the first step**, with the `connection` problem.
 
 - **A `managed` field is derived from a connection by the app, never by the platform.** The agent refuses to register a manifest that carries one without declaring a connection. A `managed` field of kind `secret` receives the connection's token; a `managed` field of kind `text` receives the connection's setting of the same key when it holds one — `domain` and `client_id` of `tool.infisical` — and otherwise the identifier of the account that token opens — `account_id` of `tool.wrangler`, like `account_tag` of `exposure.cloudflare`, which the tunnel derives itself.
 - **The tunnel belongs to the server.** The app creates it once on the customer's account, pushes its identifier and secret, then keeps nothing: `module.config` hands it back when needed. A reinstalled workstation, or a server entrusted to a colleague, finds the tunnel again with just the account's token.
@@ -71,7 +71,7 @@ Cloudflare and Wrangler open the same account with two tokens, because they do n
 
 ## Validation
 
-The constraints live in the manifest, and both sides apply them with the same code. `packages/shared/src/catalog/validate.ts` and `apps/agent/internal/contract/fields.go` are checked against a single set of cases, `validate.fixtures.json`, exported to the agent by `contracts:export`.
+The constraints live in the manifest, and both sides apply them with the same code. `packages/shared/src/catalog/validate.ts`, the agent's `apps/agent-rs/crates/contract/src/fields.rs` and the app's `apps/desktop-rs/crates/contract/src/fields.rs` are checked against a single set of cases, `validate.fixtures.json`, exported by `contracts:export` as `apps/agent-rs/contract/fields.fixtures.json`.
 
 A value outside its constraint is **refused**, never replaced by the default. An absent field takes the manifest default, exactly as the module will read it.
 
@@ -223,7 +223,7 @@ A preset's module identifiers follow the same open form as a manifest's: a modul
 
 ## Source of the steps
 
-The modules shipped under `apps/agent/internal/modules/` are the reference for what a module does: order of steps, apt options (`DPkg::Lock::Timeout`), closing root last, closing report. A new module is read against its nearest neighbour; the `agent-modules` skill says which.
+The modules shipped in the category crates of `apps/agent-rs/crates/` (`core-modules`, `runtime`, `db`, `ai`, `editor`, `exposure`, `tool`) are the reference for what a module does: order of steps, apt options (`DPkg::Lock::Timeout`), closing root last, closing report. A new module is read against its nearest neighbour; the `agent-modules` skill says which.
 
 ### What the customer chooses
 

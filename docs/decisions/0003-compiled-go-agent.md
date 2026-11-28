@@ -1,6 +1,6 @@
 # 0003 — A compiled Go agent rather than scripts
 
-Date: 2026-09-04 · Status: accepted
+Date: 2026-09-04 · Status: accepted · The choice of Go is replaced by [0024](./0024-agent-in-rust.md): since 3.0.0 the agent is written in Rust; the rest of this decision holds
 
 The server stack is rewritten as a single static Go binary, `pupitred`. The bash and zsh scripts in `server/` become the specification of the modules and disappear module by module.
 

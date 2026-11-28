@@ -28,7 +28,7 @@ const SKILLS_SUFFIX: &str = ".md";
 
 macro_rules! content {
     ($path:literal) => {
-        include_str!(concat!("../../../../../agent/internal/modules/ai/agents/content/", $path))
+        include_str!(concat!("../../assets/agents/", $path))
     };
 }
 

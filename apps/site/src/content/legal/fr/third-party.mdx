@@ -2,7 +2,7 @@
 title: "Logiciels tiers"
 description: "Les composants libres sur lesquels l’app desktop et l’agent sont construits, leurs licences, et ce qu’elles vous permettent."
 locale: fr
-updated: 2026-10-01
+updated: 2026-11-28
 order: 10
 ---
 
@@ -12,21 +12,27 @@ L’app desktop et l’agent sont des logiciels au code source ouvert à la lect
 
 | Composant | Rôle | Licence |
 | --- | --- | --- |
-| Electron, avec Chromium et Node.js | la fenêtre et le processus de l’app | MIT ; Chromium sous licence BSD et les licences de ses propres composants |
-| React et React DOM | l’interface | MIT |
-| Base UI | les contrôles de l’interface | MIT |
-| CodeMirror et Lezer | l’éditeur de fichiers | MIT |
-| xterm.js | les terminaux | MIT |
-| electron-updater | les mises à jour | MIT |
-| Zustand | l’état de l’interface | MIT |
-| react-markdown et remark-gfm | l’affichage du Markdown | MIT |
+| La bibliothèque standard de Rust | le langage dans lequel l’app est écrite | MIT ou Apache License 2.0 |
+| GPUI | la fenêtre et le dessin de l’app | Apache License 2.0 |
+| gpui-base | le comportement des contrôles de l’interface | Apache License 2.0 |
+| alacritty_terminal | les terminaux | Apache License 2.0 |
+| tree-sitter | la coloration syntaxique de l’éditeur de fichiers | MIT |
+| rustls, avec ring | les connexions chiffrées à la plateforme | Apache License 2.0, ISC ou MIT ; ring sous Apache License 2.0 et ISC |
+| ureq | les requêtes vers la plateforme | MIT ou Apache License 2.0 |
+| keyring | le trousseau du système | MIT ou Apache License 2.0 |
 | Lucide | les icônes | ISC |
 | Bricolage Grotesque | la police des titres | SIL Open Font License 1.1 |
 | JetBrains Mono | la police des chemins, des commandes et des chiffres | SIL Open Font License 1.1 |
 
+L’app lie aussi plusieurs centaines de bibliothèques Rust plus petites. Presque toutes sont sous licence MIT, Apache License 2.0, BSD, ISC, Zlib ou sous la licence Unicode. Quelques-unes sont sous Mozilla Public License 2.0, utilisées sans modification : leur source est celle que publient leurs auteurs.
+
+Les versions 2.x de l’app étaient construites sur Electron, avec Chromium et Node.js. Leurs mentions sont envoyées sur demande, comme indiqué plus bas.
+
 ## L’agent
 
-L’agent `pupitred` est écrit en Go et n’embarque que la bibliothèque standard du langage, sous licence BSD à trois clauses, copyright The Go Authors.
+L’agent `pupitred` est écrit en Rust. Il embarque la bibliothèque standard de Rust, sous licence MIT ou Apache License 2.0 ; rustls avec graviola pour les connexions chiffrées, sous Apache License 2.0, ISC ou MIT ; et une centaine de bibliothèques Rust plus petites, chacune sous licence MIT, Apache License 2.0, BSD, ISC ou Zlib.
+
+Les versions 2.x de l’agent étaient écrites en Go et n’embarquaient que la bibliothèque standard de ce langage, sous licence BSD à trois clauses, copyright The Go Authors.
 
 ## Le site et la console
 

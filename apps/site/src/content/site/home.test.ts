@@ -58,11 +58,11 @@ describe("home content", () => {
     }
   })
 
-  it("holds three features of two lines, three clients, four claims, seven questions, six steps", () => {
+  it("holds six features of two lines, three clients, four claims, seven questions, six steps", () => {
     for (const locale of LOCALES) {
       const content = homeContent(locale)
 
-      expect(content.features.items).toHaveLength(3)
+      expect(content.features.items).toHaveLength(6)
       for (const feature of content.features.items) {
         expect(feature.lines).toHaveLength(2)
       }

@@ -11,18 +11,11 @@ Azure Trusted Signing is the cheapest way to answer this: no hardware token, pay
 
 ## What the CI already expects
 
-The `desktop` job of [`.github/workflows/release.yml`](../../.github/workflows/release.yml) carries the complete branch. Without `PUPITRE_ALLOW_UNSIGNED_WINDOWS`, as long as one of the seven values is missing, a `stable` release **stops** on the Windows runner, naming them; a `beta` build goes through to the end, says `Azure Trusted Signing is not configured: the Windows build is unsigned.`, and publishes an unsigned installer.
+The `desktop` job of [`.github/workflows/release.yml`](../../.github/workflows/release.yml) carries the complete branch: it hands the six values to `bun scripts/release/index.ts desktop`. Without `PUPITRE_ALLOW_UNSIGNED_WINDOWS`, as long as one of them is missing, a `stable` release **stops** on the Windows runner before the build, naming them (`missingSigning` in `scripts/release/desktop.ts`).
 
-```bash
-bun --cwd=apps/desktop run build:win \
-  "-c.win.azureSignOptions.endpoint=$AZURE_SIGNING_ENDPOINT" \
-  "-c.win.azureSignOptions.codeSigningAccountName=$AZURE_SIGNING_ACCOUNT" \
-  "-c.win.azureSignOptions.certificateProfileName=$AZURE_SIGNING_PROFILE" \
-  "-c.win.azureSignOptions.publisherName=$AZURE_SIGNING_PUBLISHER" \
-  "-c.win.forceCodeSigning=true"
-```
+The signing itself is in [`apps/desktop-rs/packaging/windows/package.ps1`](../../apps/desktop-rs/packaging/windows/package.ps1): when `AZURE_SIGNING_ENDPOINT` is set, `Invoke-TrustedSigning` signs `pupitre.exe` before Inno Setup packs it, then the installer `Pupitre-<version>-x64.exe`, SHA-256 digests and an RFC 3161 timestamp; without it, the script refuses to build unless `PUPITRE_ALLOW_UNSIGNED_WINDOWS` is set.
 
-The four names are repository **variables**, not secrets: they name an account, they open nothing. The publisher is the subject name of the certificate that Trusted Signing issues — the name of the validated identity, as `signtool verify /pa /v` shows it under `Issued to`; Trusted Signing does not hand it to electron-builder, which writes it into `app-update.yml` only if it receives it, and it is what an installed app compares with an update's Authenticode signature. The three identifiers of the Entra ID application are **secrets**, read by electron-builder from the environment (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`).
+`AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT` and `AZURE_SIGNING_PROFILE` are repository **variables**, not secrets: they name an account, they open nothing. The three identifiers of the Entra ID application are **secrets**, read from the environment (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`). An installed app does not compare an update's Authenticode signature: it checks the release key's Ed25519 signature, so no publisher name is recorded anywhere.
 
 ## What the owner does, in the portal
 
@@ -31,7 +24,7 @@ The four names are repository **variables**, not secrets: they name an account, 
 3. Once the identity is validated, create a **certificate profile**, named `ppt-app`.
 4. Create an **Entra ID application**, give it a client secret, then assign it the *Trusted Signing Certificate Profile Signer* role on the signing account.
 5. Set in GitHub → *Settings* → *Environments* → `release`:
-   - variables: `AZURE_SIGNING_ENDPOINT` (for example `https://weu.codesigning.azure.net`), `AZURE_SIGNING_ACCOUNT` = `ppt-signing`, `AZURE_SIGNING_PROFILE` = `ppt-app`, `AZURE_SIGNING_PUBLISHER` = the name of the validated identity, exactly as the certificate carries it;
+   - variables: `AZURE_SIGNING_ENDPOINT` (for example `https://weu.codesigning.azure.net`), `AZURE_SIGNING_ACCOUNT` = `ppt-signing`, `AZURE_SIGNING_PROFILE` = `ppt-app`;
    - secrets: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`.
 
 None of this enters the repository, in any form.
@@ -39,13 +32,13 @@ None of this enters the repository, in any form.
 ## What the agent does, once the values exist
 
 1. Remove `PUPITRE_ALLOW_UNSIGNED_WINDOWS` from the `desktop` job of `release.yml`, then `windowsSigningRequired` from `scripts/release/desktop.ts` and its test.
-2. Check that `electron-builder` can sign with these names without anything being added to `apps/desktop/electron-builder.yml`: the workflow's Windows branch passes them on the command line, and the file stays free of any account-specific value.
+2. Check on the Windows runner that `Invoke-TrustedSigning` is available to `package.ps1` and signs with these names: that branch of the script has never run against a real account, and nothing in `release.yml` installs the module today. Neither `package.ps1` nor `pupitre.iss` takes an account-specific value.
 3. Update the secrets and variables table in [`docs/monorepo.md`](../monorepo.md) — the exact names of the account and the profile, in the same pass as the portal.
 4. Remove the "Windows signing" row from the "What is still missing" table in [`.claude/skills/release/SKILL.md`](../../.claude/skills/release/SKILL.md).
 5. Delete this file: a finished task is not a task to read.
 
 ## How we will know it is done
 
-- The `desktop` job of the next `stable` release goes through to the end on the Windows runner, and the installer's `app-update.yml` carries `publisherName`.
-- `signtool verify /pa /v "Pupitre-Setup-<version>-x64.exe"` on a Windows machine answers `Successfully verified`.
+- The `desktop` job of the next `stable` release goes through to the end on the Windows runner without `PUPITRE_ALLOW_UNSIGNED_WINDOWS`.
+- `signtool verify /pa /v "Pupitre-<version>-x64.exe"` on a Windows machine answers `Successfully verified`.
 - On a clean Windows 11, the installer launches with no SmartScreen screen.

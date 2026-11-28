@@ -18,7 +18,7 @@ use tempfile::TempDir;
 const SERVER: &str = "srv";
 
 fn electron(name: &str) -> PathBuf {
-    PathBuf::from(contract::schema::ELECTRON_FIXTURES_DIR).join(name)
+    PathBuf::from(contract::schema::TRANSCRIPTS_DIR).join(name)
 }
 
 struct Harness {

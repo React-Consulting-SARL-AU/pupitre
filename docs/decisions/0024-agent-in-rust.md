@@ -1,6 +1,6 @@
 # 0024 — The agent in Rust
 
-Date: 2026-11-27 · Status: accepted · Replaces [0003](./0003-compiled-go-agent.md) from 3.0.0
+Date: 2026-11-27 · Status: accepted · Replaces [0003](./0003-compiled-go-agent.md) from 3.0.0 · `apps/agent` left the repository after 3.0.2, as the last consequence below announced: its source is under the tags `v2.7.0` and `v3.0.2`, and its contract folder, recorded test data and probe script now live in `apps/agent-rs`
 
 **The decision.** From 3.0.0 `pupitred` is built from `apps/agent-rs`, a Rust workspace, instead of `apps/agent` in Go. What 0003 decided holds: one static binary per architecture, `linux/amd64` and `linux/arm64`, nothing readable left on the server, a JSON protocol over SSH, tmux as the session manager. Only the language changes.
 

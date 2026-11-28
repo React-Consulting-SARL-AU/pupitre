@@ -478,8 +478,8 @@ export const MODULE_DOCS: Record<ModuleId, ModuleDoc> = {
         fr: "Les skills Pupitre — server-dev, project-env, branch, pr, ship — dans ~/.agents/skills et dans le dossier propre à l’outil, ainsi que le sous-agent git-shipper.",
       },
       {
-        en: "Pupitre’s MCP server, declared with claude mcp add under the name pupitre: tools to start a project and wait for it, read its logs, restart a service and take a screenshot, through the same limited session as the dev command.",
-        fr: "Le serveur MCP de Pupitre, déclaré par claude mcp add sous le nom pupitre : des outils pour démarrer un projet et l’attendre, lire ses logs, redémarrer un service et prendre une capture, par la même session limitée que la commande dev.",
+        en: "Pupitre’s MCP server, declared with claude mcp add under the name pupitre: tools to start a project and wait for it, read its logs, restart a service, query a database and follow its git, through the same limited session as the dev command.",
+        fr: "Le serveur MCP de Pupitre, déclaré par claude mcp add sous le nom pupitre : des outils pour démarrer un projet et l’attendre, lire ses logs, redémarrer un service, interroger une base et suivre son git, par la même session limitée que la commande dev.",
       },
     ],
     asks: [],
@@ -631,8 +631,8 @@ export const MODULE_DOCS: Record<ModuleId, ModuleDoc> = {
     ],
     asks: [],
     notes: {
-      en: "The screenshot tool of Pupitre’s MCP server drives this browser: an agent looks at the page it just changed instead of guessing. The image goes back to the agent and is not kept on the server; no service runs and no port is opened. Updating the module removes what the screenshot gallery of earlier versions left, and keeps the captures in ~/shots.",
-      fr: "L’outil de capture du serveur MCP de Pupitre pilote ce navigateur : un agent regarde la page qu’il vient de modifier au lieu de la deviner. L’image revient à l’agent et n’est pas gardée sur le serveur ; aucun service ne tourne et aucun port n’est ouvert. Mettre à jour le module retire ce que la galerie de captures des versions précédentes avait laissé, et garde les captures de ~/shots.",
+      en: "Claude Code and Codex get this browser through the Playwright MCP server, declared beside Pupitre’s own: an agent drives it to look at the page it just changed instead of guessing. No service runs and no port is opened. Updating the module removes what the screenshot gallery of versions before 2.1 left, and keeps the captures in ~/shots.",
+      fr: "Claude Code et Codex reçoivent ce navigateur par le serveur MCP Playwright, déclaré à côté de celui de Pupitre : un agent le pilote pour regarder la page qu’il vient de modifier au lieu de la deviner. Aucun service ne tourne et aucun port n’est ouvert. Mettre à jour le module retire ce que la galerie de captures des versions antérieures à la 2.1 avait laissé, et garde les captures de ~/shots.",
     },
   },
   "editor.jetbrains": {

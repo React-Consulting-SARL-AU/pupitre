@@ -47,7 +47,7 @@ describe("clean trees", () => {
         'import { plans } from "@pupitre/shared/plans"',
         "export { api, auth, db, plans, type User }",
       ].join("\n"),
-      "apps/desktop/src/a.ts": [
+      "apps/desktop-rs/src/a.ts": [
         'import { db } from "@pupitre/db/client"',
         'import { protocol } from "@pupitre/shared/agent-protocol"',
         "export { db, protocol }",
@@ -67,23 +67,23 @@ describe("apps do not import other apps", () => {
   test("a package specifier of a sibling app is refused", () => {
     const root = fixture({
       "apps/web/src/a.ts":
-        'import { x } from "@pupitre/desktop/src/x"\nexport { x }',
+        'import { x } from "@pupitre/desktop-rs/src/x"\nexport { x }',
     })
 
     expect(reasons(root)).toEqual([
-      "apps/web/src/a.ts @pupitre/desktop/src/x imports the sibling app `apps/desktop`",
+      "apps/web/src/a.ts @pupitre/desktop-rs/src/x imports the sibling app `apps/desktop-rs`",
     ])
   })
 
   test("a relative path reaching a sibling app is refused", () => {
     const root = fixture({
-      "apps/desktop/src/a.ts":
+      "apps/desktop-rs/src/a.ts":
         'import { x } from "../../web/src/x"\nexport { x }',
       "apps/web/src/x.ts": "export const x = 1",
     })
 
     expect(reasons(root)).toEqual([
-      "apps/desktop/src/a.ts ../../web/src/x reaches into `apps/web` via a relative path",
+      "apps/desktop-rs/src/a.ts ../../web/src/x reaches into `apps/web` via a relative path",
     ])
   })
 
@@ -171,27 +171,27 @@ describe("Node Prisma entrypoints stay out of edge code", () => {
   })
 })
 
-describe("apps/agent depends on no TypeScript package", () => {
+describe("apps/agent-rs depends on no TypeScript package", () => {
   test("a @pupitre specifier is refused", () => {
     const root = fixture({
-      "apps/agent/tools/export.ts":
+      "apps/agent-rs/tools/export.ts":
         'import { schema } from "@pupitre/shared"\nexport { schema }',
     })
 
     expect(reasons(root)).toEqual([
-      "apps/agent/tools/export.ts @pupitre/shared imports a TypeScript package from `apps/agent` — consume the exported JSON Schema instead",
+      "apps/agent-rs/tools/export.ts @pupitre/shared imports a TypeScript package from `apps/agent-rs` — consume the exported JSON Schema instead",
     ])
   })
 
   test("a relative path into packages/ is refused", () => {
     const root = fixture({
-      "apps/agent/tools/export.ts":
+      "apps/agent-rs/tools/export.ts":
         'import { schema } from "../../../packages/shared/src"\nexport { schema }',
       "packages/shared/src/index.ts": "export const schema = {}",
     })
 
     expect(reasons(root)).toEqual([
-      "apps/agent/tools/export.ts ../../../packages/shared/src reaches into `packages/` from `apps/agent` — consume the exported JSON Schema instead",
+      "apps/agent-rs/tools/export.ts ../../../packages/shared/src reaches into `packages/` from `apps/agent-rs` — consume the exported JSON Schema instead",
     ])
   })
 })
@@ -231,12 +231,13 @@ describe("command line", () => {
 
   test("exits 1 and names the offending import", () => {
     const root = fixture({
-      "apps/web/src/a.ts": 'import { x } from "@pupitre/desktop"\nexport { x }',
+      "apps/web/src/a.ts":
+        'import { x } from "@pupitre/desktop-rs"\nexport { x }',
     })
     const result = spawnSync("bun", [SCRIPT], { cwd: root })
 
     expect(result.status).toBe(1)
     expect(result.stderr.toString()).toContain("apps/web/src/a.ts")
-    expect(result.stderr.toString()).toContain("@pupitre/desktop")
+    expect(result.stderr.toString()).toContain("@pupitre/desktop-rs")
   })
 })

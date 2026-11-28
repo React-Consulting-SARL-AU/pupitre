@@ -94,6 +94,27 @@ export const homeEn: HomeContent = {
           "Your code and your conversations go from your server to the model provider you chose, on your account, never through Pupitre.",
         ],
       },
+      {
+        title: "The server’s ports, on your computer",
+        lines: [
+          "A database or a dev server listening on the server opens on localhost on your computer, through a private tunnel the app sets up for you.",
+          "Keep a port and it comes back with the app and stays open with the window closed. Nothing is opened to the internet.",
+        ],
+      },
+      {
+        title: "The agents on your laptop reach the server",
+        lines: [
+          "One switch gives Claude Code and Codex on your computer Pupitre’s tools, over MCP: start a project, read its logs, query a database, open a port.",
+          "A change to the server waits for your yes in the app. On macOS and Linux.",
+        ],
+      },
+      {
+        title: "A native app",
+        lines: [
+          "Pupitre is a native program on macOS, Windows and Linux, not a browser in a window.",
+          "It waits in the menu bar to hold your ports and answer your agents, and installs only an update the release key vouches for.",
+        ],
+      },
     ],
   },
   clients: {

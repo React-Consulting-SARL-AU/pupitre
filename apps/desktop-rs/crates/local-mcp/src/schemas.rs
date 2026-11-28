@@ -4,10 +4,8 @@ use serde_json::{Map, Value, json};
 
 /// The agent protocol's own schemas, the source `pupitre_contract` is generated from.
 static CONTRACT: LazyLock<Value> = LazyLock::new(|| {
-    serde_json::from_str(include_str!(
-        "../../../../agent/internal/contract/schema.json"
-    ))
-    .unwrap_or_default()
+    serde_json::from_str(include_str!("../../../../agent-rs/contract/schema.json"))
+        .unwrap_or_default()
 });
 
 fn contract_def(name: &str) -> Value {
