@@ -2,14 +2,16 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, ElementId, Entity, InteractiveElement, IntoElement, ParentElement,
-    Pixels, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
-    UniformListScrollHandle, Window, anchored, canvas, deferred, div, prelude::FluentBuilder, svg,
+    Anchor, AnyElement, App, Bounds, ElementId, Entity, InteractiveElement, IntoElement,
+    ParentElement, Pixels, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
+    UniformListScrollHandle, Window, anchored, canvas, deferred, div, point,
+    prelude::FluentBuilder, px, svg,
 };
 
 use crate::focus::child_id;
 use crate::icon::IconName;
 use crate::label::Label;
+use crate::popover::vertical_side;
 use crate::scale::{on, u};
 use crate::theme::ActiveTheme;
 use crate::tokens::{RADIUS_MD, RADIUS_SM};
@@ -18,6 +20,8 @@ use crate::virtual_list::VirtualList;
 
 const ROW: f32 = 32.;
 const VISIBLE_ROWS: usize = 8;
+const PADDING: f32 = 4.;
+const GAP: f32 = 4.;
 
 pub(crate) type Pick = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
@@ -124,11 +128,28 @@ pub(crate) fn listbox(
     let colors = theme.colors;
     let held = popup.read(cx);
     let highlighted = held.highlighted;
-    let width = held.anchor.get().size.width.max(on(160., window));
+    let field = held.anchor.get();
+    let width = field.size.width.max(on(160., window));
     let scroll = held.scroll.clone();
     let count = items.len();
-    let height = u(ROW * count.min(VISIBLE_ROWS) as f32);
+    let rows_height = ROW * count.min(VISIBLE_ROWS) as f32;
+    let height = u(rows_height);
     let margin = on(8., window);
+    let gap = on(GAP, window);
+    let card = on(rows_height + 2. * PADDING, window) + px(1.) * 2.;
+    let above = vertical_side(
+        Anchor::TopLeft,
+        field,
+        card,
+        gap,
+        window.viewport_size().height,
+        margin,
+    ) == Anchor::BottomLeft;
+    let (corner, at) = if above {
+        (Anchor::BottomLeft, field.origin - point(px(0.), gap))
+    } else {
+        (Anchor::TopLeft, field.bottom_left() + point(px(0.), gap))
+    };
     let closer = popup.clone();
     let hover = popup.clone();
     let list_id = child_id(id, "list");
@@ -193,27 +214,30 @@ pub(crate) fn listbox(
     .scroll(&scroll);
 
     deferred(
-        anchored().snap_to_window_with_margin(margin).child(
-            div()
-                .id(child_id(id, "listbox"))
-                .debug_selector(|| LISTBOX.into())
-                .occlude()
-                .mt_1()
-                .w(width)
-                .rounded(u(RADIUS_MD))
-                .border_1()
-                .border_color(colors.line)
-                .bg(colors.surface)
-                .shadow(theme.overlay.clone())
-                .p_1()
-                .font_ui()
-                .on_mouse_down_out(move |_, _, cx| {
-                    let highlighted = closer.read(cx).highlighted;
+        anchored()
+            .anchor(corner)
+            .position(at)
+            .snap_to_window_with_margin(margin)
+            .child(
+                div()
+                    .id(child_id(id, "listbox"))
+                    .debug_selector(|| LISTBOX.into())
+                    .occlude()
+                    .w(width)
+                    .rounded(u(RADIUS_MD))
+                    .border_1()
+                    .border_color(colors.line)
+                    .bg(colors.surface)
+                    .shadow(theme.overlay.clone())
+                    .p(u(PADDING))
+                    .font_ui()
+                    .on_mouse_down_out(move |_, _, cx| {
+                        let highlighted = closer.read(cx).highlighted;
 
-                    set_open(&closer, false, highlighted, cx);
-                })
-                .child(div().h(height).child(rows)),
-        ),
+                        set_open(&closer, false, highlighted, cx);
+                    })
+                    .child(div().h(height).child(rows)),
+            ),
     )
     .with_priority(1)
     .into_any_element()

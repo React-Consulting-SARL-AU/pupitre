@@ -13,6 +13,7 @@ use system::{
 
 use crate::i18n::{Strings, fill, spoken};
 use crate::runtime::Runtime;
+use crate::stores::account::AccountArea;
 use crate::stores::servers::Servers;
 use crate::views::forwards::store::Forwards;
 
@@ -47,12 +48,14 @@ struct Waking {
 impl Global for Waking {}
 
 pub(crate) fn needs(cx: &mut App) -> BackgroundNeeds {
-    let kept_forwards = Forwards::get(cx)
-        .read(cx)
-        .list()
-        .iter()
-        .filter(|forward| forward.kept)
-        .count();
+    let kept_forwards = Forwards::made(cx).map_or(0, |forwards| {
+        forwards
+            .read(cx)
+            .list()
+            .iter()
+            .filter(|forward| forward.kept)
+            .count()
+    });
 
     BackgroundNeeds {
         agents_listening: cx
@@ -95,9 +98,9 @@ impl TrayWords for Words {
 
 fn lines(cx: &mut App) -> Vec<TrayLine> {
     let servers = Servers::get(cx).read(cx).list().to_vec();
-    let forwards: Vec<TrayForward> = Forwards::get(cx)
-        .read(cx)
-        .list()
+    let held = Forwards::made(cx).map(|forwards| forwards.read(cx).list());
+    let forwards: Vec<TrayForward> = held
+        .unwrap_or_default()
         .into_iter()
         .map(|forward| TrayForward {
             server: servers
@@ -194,8 +197,14 @@ fn watch_wake(cx: &mut App) {
     cx.spawn(async move |cx| {
         while let Some(event) = wakes.next().await {
             if event == PowerEvent::Resume {
-                log::info!("woke: reviving the kept forwards");
-                cx.update(|cx| Forwards::get(cx).update(cx, |forwards, cx| forwards.revive(cx)));
+                log::info!("woke: the account is read again and the kept forwards revived");
+                cx.update(|cx| {
+                    AccountArea::get(cx).update(cx, |area, cx| area.refresh(cx));
+
+                    if let Some(forwards) = Forwards::made(cx) {
+                        forwards.update(cx, |forwards, cx| forwards.revive(cx));
+                    }
+                });
             }
         }
     })
@@ -205,6 +214,11 @@ fn watch_wake(cx: &mut App) {
 /// At start, window or not: the kept forwards reopen (their server gone, they are let go), and the tray follows
 /// their state while it shows.
 fn follow_forwards(cx: &mut App) {
+    AccountArea::once_open(cx, reopen_forwards);
+}
+
+/// Behind the gate no kept forward reopens: the first opening of the gate does it.
+fn reopen_forwards(cx: &mut App) {
     let forwards = Forwards::get(cx);
     let kept = forwards
         .read(cx)

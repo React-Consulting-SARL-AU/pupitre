@@ -1,22 +1,27 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Bounds, Context, ElementId, FocusHandle, InteractiveElement, IntoElement,
-    Modifiers, ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, TestAppContext,
-    VisualTestContext, Window, div, point, prelude::FluentBuilder, px, size,
+    Anchor, AnyElement, Bounds, Context, ElementId, FocusHandle, InteractiveElement, IntoElement,
+    Modifiers, ParentElement, Pixels, Render, Styled, TestAppContext, VisualTestContext, Window,
+    div, point, prelude::FluentBuilder, px, size,
 };
 
 use crate::button::Button;
 use crate::dialog::Dialog;
-use crate::popover::Popover;
+use crate::icon::IconName;
+use crate::listbox::LISTBOX;
+use crate::menu::{MENU, Menu, MenuItem, MenuTrigger};
+use crate::popover::{POPOVER, Popover, vertical_side};
 use crate::scale::{self, u};
 use crate::scroll::ScrollArea;
-use crate::testing::rooted;
+use crate::select::{SHOWN, Select};
+use crate::testing::{assert_inside, rooted};
 use crate::tooltip::{
     BUBBLE, tooltip_layer, with_pointer_tooltip, with_tooltip, with_tooltip_focus,
 };
 
 const TRIGGER: &str = "placed-trigger";
+const CONTENT: &str = "placed-content";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Spot {
@@ -43,14 +48,19 @@ struct Host {
 impl Host {
     fn trigger(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let id = ElementId::from("placed");
+        // An absolute trigger is sized by what it holds; a static one by its row, as the app's are.
         let element = div()
             .id(id.clone())
             .debug_selector(|| TRIGGER.into())
-            .w(u(96.))
-            .h(u(32.))
+            .flex()
             .when(self.spot == Spot::Absolute, |trigger| {
                 trigger.absolute().top(u(48.)).left(u(48.))
-            });
+            })
+            .child(
+                div()
+                    .debug_selector(|| CONTENT.into())
+                    .child(Button::new("placed-button", "Retirer")),
+            );
 
         match self.helper {
             Helper::Focus => with_tooltip(element, &id, "Retirer du registre".into(), window, cx)
@@ -75,7 +85,7 @@ impl Host {
 impl Render for Host {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let trigger = self.trigger(window, cx);
-        // A popover and a dialog are open beside every trigger, as in the integrator's shot: neither may pull the bubble.
+        // An open popover sits beside the trigger, as in the integrator's shot: it must not pull the bubble.
         let neighbours = div().absolute().top(u(48.)).left(u(640.)).child(
             Popover::new("neighbour", Button::new("neighbour-button", "Détails"))
                 .content(|_, _, _| div().p_4().child("Le port 3000 est pris par vite."))
@@ -135,7 +145,7 @@ fn hovered(
     helper: Helper,
     zoom: f32,
     cx: &mut TestAppContext,
-) -> (Bounds<Pixels>, Bounds<Pixels>) {
+) -> (Bounds<Pixels>, Bounds<Pixels>, Bounds<Pixels>) {
     let (_, cx) = rooted(cx, move |_, cx| Host {
         spot,
         helper,
@@ -154,11 +164,12 @@ fn hovered(
     }
 
     let trigger = cx.debug_bounds(TRIGGER).expect("the trigger is drawn");
+    let content = cx.debug_bounds(CONTENT).expect("its content is drawn");
 
-    cx.simulate_mouse_move(trigger.center(), None, Modifiers::none());
+    cx.simulate_mouse_move(content.center(), None, Modifiers::none());
     settle(cx);
     cx.simulate_mouse_move(
-        trigger.center() + point(px(1.), px(1.)),
+        content.center() + point(px(1.), px(1.)),
         None,
         Modifiers::none(),
     );
@@ -168,13 +179,21 @@ fn hovered(
         .debug_bounds(BUBBLE)
         .unwrap_or_else(|| panic!("{spot:?} {helper:?} at {zoom}: the bubble opens"));
 
-    (trigger, bubble)
+    (trigger, content, bubble)
 }
 
 /// Under its trigger, a few pixels below it, and across its middle: where Electron's tooltip sits.
 fn assert_beside(spot: Spot, helper: Helper, zoom: f32, cx: &mut TestAppContext) {
-    let (trigger, bubble) = hovered(spot, helper, zoom, cx);
+    let (trigger, content, bubble) = hovered(spot, helper, zoom, cx);
     let what = format!("{spot:?} {helper:?} at {zoom}: trigger {trigger:?}, bubble {bubble:?}");
+
+    if spot == Spot::Absolute {
+        assert!(
+            (trigger.size.width - content.size.width).abs() < px(1.),
+            "an absolute trigger keeps the width of what it holds — {what}, content {content:?}"
+        );
+    }
+
     let gap = bubble.top() - trigger.bottom();
 
     assert!(
@@ -300,4 +319,202 @@ fn the_shot_bubble_sits_under_its_absolute_trigger(cx: &mut TestAppContext) {
             "at {zoom}: trigger {trigger:?}, bubble {bubble:?}"
         );
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Overlay {
+    Tooltip,
+    Popover,
+    Menu,
+    Select,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Edge {
+    Right,
+    Bottom,
+    Corner,
+}
+
+struct Cornered {
+    overlay: Overlay,
+    edge: Edge,
+}
+
+impl Render for Cornered {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let id = ElementId::from("cornered");
+        let held: AnyElement = match self.overlay {
+            Overlay::Tooltip => with_pointer_tooltip(
+                div()
+                    .id(id.clone())
+                    .child(Button::new("cornered-button", "Retirer")),
+                &id,
+                "Retirer le projet du registre de ce serveur".into(),
+                window,
+                cx,
+            )
+            .into_any_element(),
+            Overlay::Popover => Popover::new("cornered", Button::new("cornered-button", "Détails"))
+                .content(|_, _, _| {
+                    div()
+                        .p_4()
+                        .w(u(320.))
+                        .child("Le port 3000 est pris par vite, lancé dans un autre projet.")
+                })
+                .open(true)
+                .into_any_element(),
+            Overlay::Menu => {
+                let mut menu = Menu::new(
+                    "cornered",
+                    "Ouvrir dans",
+                    MenuTrigger::Button(IconName::ExternalLink),
+                )
+                .open(true);
+
+                for editor in [
+                    "VS Code",
+                    "Cursor",
+                    "Zed",
+                    "JetBrains Gateway",
+                    "Terminal",
+                    "Finder",
+                ] {
+                    menu = menu.item(MenuItem::new(editor, editor));
+                }
+
+                menu.into_any_element()
+            }
+            Overlay::Select => {
+                let mut select = Select::new("cornered", "Zone", "z0");
+
+                for index in 0..12 {
+                    select = select.option(
+                        format!("z{index}"),
+                        format!("Falkenstein, data centre {index}"),
+                    );
+                }
+
+                div().w(u(160.)).child(select).into_any_element()
+            }
+        };
+
+        let corner = div()
+            .absolute()
+            .debug_selector(|| TRIGGER.into())
+            .map(|corner| match self.edge {
+                Edge::Right => corner.top(u(48.)).right(u(4.)),
+                Edge::Bottom => corner.left(u(48.)).bottom(u(4.)),
+                Edge::Corner => corner.right(u(4.)).bottom(u(4.)),
+            })
+            .child(held);
+
+        div()
+            .size_full()
+            .relative()
+            .child(corner)
+            .child(tooltip_layer(window, cx))
+    }
+}
+
+fn overlay_at_the_edge(overlay: Overlay, edge: Edge, cx: &mut TestAppContext) {
+    let zoom = 1.5;
+    let (_, cx) = rooted(cx, move |_, _| Cornered { overlay, edge });
+
+    cx.simulate_resize(size(px(720. * zoom), px(480. * zoom)));
+    cx.update(|_, cx| scale::set(zoom, cx));
+    settle(cx);
+
+    let trigger = cx
+        .debug_bounds(if overlay == Overlay::Select {
+            SHOWN
+        } else {
+            TRIGGER
+        })
+        .expect("the trigger is drawn");
+    let selector = match overlay {
+        Overlay::Tooltip => {
+            cx.simulate_mouse_move(trigger.center(), None, Modifiers::none());
+            settle(cx);
+            BUBBLE
+        }
+        Overlay::Popover => POPOVER,
+        Overlay::Menu => MENU,
+        Overlay::Select => {
+            cx.simulate_click(trigger.center(), Modifiers::none());
+            settle(cx);
+            LISTBOX
+        }
+    };
+
+    let window = cx.update(|window, _| Bounds::new(point(px(0.), px(0.)), window.viewport_size()));
+    let shown = cx
+        .debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{overlay:?} at the {edge:?} edge opens"));
+    let what = format!("{overlay:?} at the {edge:?} edge at {zoom}, trigger {trigger:?}");
+
+    assert_inside(window, shown, &what);
+    assert!(
+        shown.bottom() <= trigger.top() + px(1.) || shown.top() >= trigger.bottom() - px(1.),
+        "{what}: {shown:?} covers its trigger"
+    );
+}
+
+#[test]
+fn a_card_keeps_its_side_while_it_fits_there() {
+    let side = |anchor, top: f32, height: f32| {
+        let trigger = Bounds::new(point(px(100.), px(top)), size(px(80.), px(30.)));
+
+        vertical_side(anchor, trigger, px(height), px(6.), px(600.), px(8.))
+    };
+
+    assert_eq!(side(Anchor::TopLeft, 300., 200.), Anchor::TopLeft);
+    assert_eq!(
+        side(Anchor::TopLeft, 300., 270.),
+        Anchor::BottomLeft,
+        "no room below, room above"
+    );
+    assert_eq!(side(Anchor::BottomRight, 300., 270.), Anchor::BottomRight);
+    assert_eq!(
+        side(Anchor::BottomRight, 40., 100.),
+        Anchor::TopRight,
+        "no room above, room below"
+    );
+    assert_eq!(
+        side(Anchor::TopCenter, 300., 500.),
+        Anchor::BottomCenter,
+        "room on neither side: the larger"
+    );
+    assert_eq!(
+        side(Anchor::TopCenter, 250., 500.),
+        Anchor::TopCenter,
+        "room on neither side: the larger"
+    );
+    assert_eq!(side(Anchor::LeftCenter, 300., 900.), Anchor::LeftCenter);
+}
+
+macro_rules! edged {
+    ($($name:ident: $overlay:expr, $edge:expr;)*) => {
+        $(
+            #[gpui::test]
+            fn $name(cx: &mut TestAppContext) {
+                overlay_at_the_edge($overlay, $edge, cx);
+            }
+        )*
+    };
+}
+
+edged! {
+    a_tooltip_at_the_right_edge_stays_in_the_window: Overlay::Tooltip, Edge::Right;
+    a_tooltip_at_the_bottom_edge_stays_in_the_window: Overlay::Tooltip, Edge::Bottom;
+    a_tooltip_in_the_corner_stays_in_the_window: Overlay::Tooltip, Edge::Corner;
+    a_popover_at_the_right_edge_stays_in_the_window: Overlay::Popover, Edge::Right;
+    a_popover_at_the_bottom_edge_stays_in_the_window: Overlay::Popover, Edge::Bottom;
+    a_popover_in_the_corner_stays_in_the_window: Overlay::Popover, Edge::Corner;
+    a_menu_at_the_right_edge_stays_in_the_window: Overlay::Menu, Edge::Right;
+    a_menu_at_the_bottom_edge_stays_in_the_window: Overlay::Menu, Edge::Bottom;
+    a_menu_in_the_corner_stays_in_the_window: Overlay::Menu, Edge::Corner;
+    a_select_list_at_the_right_edge_stays_in_the_window: Overlay::Select, Edge::Right;
+    a_select_list_at_the_bottom_edge_stays_in_the_window: Overlay::Select, Edge::Bottom;
+    a_select_list_in_the_corner_stays_in_the_window: Overlay::Select, Edge::Corner;
 }

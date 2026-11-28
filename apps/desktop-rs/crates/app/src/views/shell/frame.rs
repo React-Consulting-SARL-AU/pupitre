@@ -34,6 +34,8 @@ const SIDEBAR_MIN: f32 = 208.;
 /// At Electron's smallest window (940 px) the page keeps 620 px, enough for a header's title and its actions.
 const SIDEBAR_MAX: f32 = 320.;
 pub const MAIN_PANEL: &str = "shell-main";
+/// The window while the account gate is closed: the gate, or the settings alone.
+pub const GATED: &str = "shell-gated";
 
 /// The window: the sidebar beside the page, as wide as the reader leaves it.
 pub struct Shell {
@@ -76,6 +78,29 @@ fn reread_button(label: &'static str) -> Button {
         .icon(IconName::RotateCw)
         .size(ButtonSize::Sm)
         .on_click(|_, _, cx| Snapshot::get(cx).update(cx, |snapshot, cx| snapshot.reread(cx)))
+}
+
+/// The settings reached from the gate, as Electron's `SettingsScreen` with `onBack`: back leads to the gate.
+fn gated_settings(window: &mut Window, cx: &mut App) -> AnyElement {
+    let back = Button::new("gated-settings-back", t(cx).shell.settings_back)
+        .icon(IconName::ChevronLeft)
+        .size(ButtonSize::Sm)
+        .variant(ButtonVariant::Discreet)
+        .on_click(|_, _, cx| {
+            Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(View::Dashboard, cx));
+        });
+
+    div()
+        .flex()
+        .flex_col()
+        .size_full()
+        .child(window_band().pl(u(80.)).child(back))
+        .child(div().flex_1().min_h_0().child(crate::views::router::screen(
+            View::Settings,
+            window,
+            cx,
+        )))
+        .into_any_element()
 }
 
 fn history_arrows(cx: &App) -> impl IntoElement {
@@ -217,13 +242,22 @@ impl Render for Shell {
         let colors = cx.theme().colors;
         let in_settings = Navigation::get(cx).read(cx).view() == View::Settings;
 
-        if let Some(gate) = (!in_settings).then(|| account_gate(cx)).flatten() {
+        // Electron's `shellScreen`: behind the gate only the gate, or the settings alone; no sidebar, no palette,
+        // no history, so nothing of the fleet is drawn and no navigation leads past it.
+        if let Some(gate) = account_gate(cx) {
+            let body = if in_settings {
+                gated_settings(window, cx)
+            } else {
+                gate
+            };
+
             return div()
+                .debug_selector(|| GATED.into())
                 .size_full()
                 .font_ui()
                 .text_color(colors.ink)
                 .bg(colors.base)
-                .child(gate)
+                .child(body)
                 .children(mcp_dialog(cx))
                 .child(live_region(cx))
                 .child(toast_layer(window, cx))

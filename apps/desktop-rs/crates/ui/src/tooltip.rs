@@ -347,7 +347,7 @@ fn trigger_of(id: &ElementId, window: &mut Window, cx: &mut App) -> (Layer, Rc<T
 }
 
 fn bubble_on<E>(
-    element: E,
+    mut element: E,
     layer: Layer,
     trigger: Rc<Trigger>,
     label: SharedString,
@@ -360,8 +360,12 @@ where
     let hovering = (layer.clone(), trigger.clone());
     let escaping = (layer.clone(), trigger.clone());
 
+    // The probe needs a positioned trigger, but forcing `relative` on an absolute one stretches it across its parent.
+    if element.style().position.is_none() {
+        element = element.relative();
+    }
+
     element
-        .relative()
         .child(
             canvas(
                 move |bounds, window, cx| {

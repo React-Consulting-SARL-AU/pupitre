@@ -6,6 +6,7 @@ use contract::{Project, SnapshotResult};
 use gpui::{App, AppContext, Context, Entity, Global, Subscription, Task};
 
 use crate::runtime::Runtime;
+use crate::stores::account::AccountArea;
 use crate::stores::navigation::Navigation;
 use crate::stores::servers::{Servers, Switched};
 
@@ -36,7 +37,10 @@ impl Reading {
 pub struct Snapshot {
     readings: HashMap<String, Reading>,
     beat: Option<Task<()>>,
+    /// The account gate as last seen: closed, no server is read.
+    open: bool,
     _switched: Subscription,
+    _gated: Subscription,
 }
 
 struct Held(Entity<Snapshot>);
@@ -46,14 +50,20 @@ impl Global for Held {}
 impl Snapshot {
     pub fn init(cx: &mut App) {
         let servers = Servers::get(cx);
+        let account = AccountArea::get(cx);
         let snapshot = cx.new(|cx| {
             let switched = cx.subscribe(&servers, |snapshot: &mut Self, _, _: &Switched, cx| {
                 snapshot.reread(cx);
             });
+            let gated = cx.observe(&account, |snapshot: &mut Self, _, cx| {
+                snapshot.follow_gate(cx)
+            });
             let mut snapshot = Self {
                 readings: HashMap::new(),
                 beat: None,
+                open: AccountArea::open(cx),
                 _switched: switched,
+                _gated: gated,
             };
 
             snapshot.reread(cx);
@@ -88,8 +98,37 @@ impl Snapshot {
             .find(|project| project.name == name)
     }
 
-    /// Read again now, after a gesture, rather than wait for the next beat.
+    /// The gate closing (a sign-out, a right withdrawn) forgets every reading and ends every channel; opening it
+    /// starts the beat.
+    fn follow_gate(&mut self, cx: &mut Context<Self>) {
+        let open = AccountArea::open(cx);
+
+        if open == self.open {
+            return;
+        }
+
+        self.open = open;
+
+        if open {
+            log::info!("gate: open, the servers are read");
+            self.reread(cx);
+            return;
+        }
+
+        log::info!("gate: closed, the readings are forgotten and the channels closed");
+        self.beat = None;
+        self.readings.clear();
+        Runtime::client(cx).close_all();
+        cx.notify();
+    }
+
+    /// Read again now, after a gesture, rather than wait for the next beat; never behind the gate.
     pub fn reread(&mut self, cx: &mut Context<Self>) {
+        if !self.open {
+            self.beat = None;
+            return;
+        }
+
         self.beat = Servers::get(cx)
             .read(cx)
             .active()

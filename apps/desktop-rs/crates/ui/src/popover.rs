@@ -1,9 +1,10 @@
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnyElement, App, Context, DismissEvent, ElementId, FocusHandle, InteractiveElement,
-    IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, prelude::FluentBuilder, relative, svg,
+    Anchor, AnyElement, App, Bounds, Context, DismissEvent, ElementId, FocusHandle,
+    InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, relative, svg,
 };
 use gpui_base::PopoverState;
 
@@ -109,10 +110,29 @@ impl RenderOnce for Popover {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let trigger = self.trigger;
+        let gap = on(GAP, window);
+        let margin = on(WINDOW_MARGIN, window);
+        let measured = window
+            .use_keyed_state(child_id(&self.id, "measured"), cx, |_, _| {
+                Rc::new(Cell::new(None::<Measure>))
+            })
+            .read(cx)
+            .clone();
+        let preferred = self.anchor;
+        let side_for = move |measure: Option<Measure>, viewport: Pixels| {
+            measure.map_or(preferred, |(trigger, height)| {
+                vertical_side(preferred, trigger, height, gap, viewport, margin)
+            })
+        };
+        let anchor = side_for(measured.get(), window.viewport_size().height);
+        let measuring = measured.clone();
 
         gpui_base::Popover::new(self.id)
-            .anchor(self.anchor)
-            .offset(on(6., window))
+            .anchor(anchor)
+            .offset(gap)
+            .on_position(move |position, trigger| {
+                measuring.set(Some((trigger, position.bounds.size.height)));
+            })
             .when(self.fill, |popover| popover.size_full())
             .when_some(self.focus, |popover, focus| popover.track_focus(&focus))
             .when_some(self.open, gpui_base::Popover::open)
@@ -122,9 +142,22 @@ impl RenderOnce for Popover {
             .trigger_with(move |_, _, _| trigger)
             .when_some(self.content, |popover, content| {
                 popover.content(move |_, window, cx| {
+                    // The card's height is known only once placed, so a card on the wrong side moves a frame later.
+                    let resettle = canvas(
+                        move |_, window, _| {
+                            if side_for(measured.get(), window.viewport_size().height) != anchor {
+                                window.request_animation_frame();
+                            }
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_0();
+
                     floating_card(&theme)
                         .debug_selector(|| POPOVER.into())
                         .child(content(window, cx))
+                        .child(resettle)
                 })
             })
     }
@@ -212,6 +245,40 @@ impl RenderOnce for Hint {
 }
 
 pub(crate) const POPOVER: &str = "popover";
+
+const GAP: f32 = 6.;
+const WINDOW_MARGIN: f32 = 8.;
+
+/// A trigger's bounds and the height of the card it opened, both in window coordinates.
+type Measure = (Bounds<Pixels>, Pixels);
+
+/// The asked side while the card fits there, else the other one when it fits or has more room, as Floating UI flips.
+pub(crate) fn vertical_side(
+    anchor: Anchor,
+    trigger: Bounds<Pixels>,
+    height: Pixels,
+    gap: Pixels,
+    viewport: Pixels,
+    margin: Pixels,
+) -> Anchor {
+    let below = viewport - margin - trigger.bottom() - gap;
+    let above = trigger.top() - margin - gap;
+    let (asked, other, flipped) = match anchor {
+        Anchor::TopLeft => (below, above, Anchor::BottomLeft),
+        Anchor::TopCenter => (below, above, Anchor::BottomCenter),
+        Anchor::TopRight => (below, above, Anchor::BottomRight),
+        Anchor::BottomLeft => (above, below, Anchor::TopLeft),
+        Anchor::BottomCenter => (above, below, Anchor::TopCenter),
+        Anchor::BottomRight => (above, below, Anchor::TopRight),
+        Anchor::LeftCenter | Anchor::RightCenter => return anchor,
+    };
+
+    if height <= asked || (height > other && asked >= other) {
+        anchor
+    } else {
+        flipped
+    }
+}
 
 #[cfg(test)]
 mod tests {

@@ -200,6 +200,45 @@ fn last_times_port_comes_back_and_a_taken_one_is_said(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_gate_closing_ends_every_forward_and_reopening_it_brings_the_kept_ones_back(
+    cx: &mut TestAppContext,
+) {
+    let folder = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+    let memory = ForwardMemory::open(folder.path().join("forwards.json")).ok();
+    let (forwards, world) = forwards(memory, cx);
+    let kept = Opening {
+        keep: true,
+        ..Opening::default()
+    };
+
+    open(&forwards, "demo-atelier", 5432, kept, cx).expect("kept");
+    open(&forwards, "demo-atelier", 8081, Opening::default(), cx).expect("passing");
+
+    forwards.update(cx, |forwards, cx| forwards.suspend(cx));
+
+    assert!(forwards.read_with(cx, |forwards, _| forwards.list().is_empty()));
+    assert!(
+        world.borrow().alive.iter().all(|alive| !alive),
+        "every ssh ended"
+    );
+    assert_eq!(
+        ForwardMemory::open(folder.path().join("forwards.json"))
+            .map(|memory| memory.kept().len())
+            .ok(),
+        Some(1),
+        "the kept forward stays remembered"
+    );
+
+    forwards.update(cx, |forwards, cx| forwards.resume(cx));
+
+    let back = forwards.read_with(cx, |forwards, _| forwards.list());
+
+    assert_eq!(back.len(), 1);
+    assert_eq!(back[0].remote_port, 5432);
+    assert!(back[0].kept);
+}
+
+#[gpui::test]
 fn a_forward_that_is_not_kept_goes_with_its_ssh(cx: &mut TestAppContext) {
     let (forwards, world) = forwards(None, cx);
 

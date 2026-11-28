@@ -1,4 +1,6 @@
 mod frame;
+#[cfg(test)]
+mod gate_tests;
 mod mcp_dialog;
 mod palette;
 mod restricted;

@@ -439,6 +439,11 @@ fn settle_on(view: View, cx: &mut App) {
 fn on_command(command: MenuCommand, cx: &mut App) {
     crate::runtime::crash::note_gesture(format!("menu {command:?}"));
 
+    if reaches_servers(command) && !AccountArea::open(cx) {
+        log::info!("menu {command:?}: behind the account gate, nothing opens");
+        return;
+    }
+
     match command {
         MenuCommand::Quit => cx.quit(),
         MenuCommand::Preferences => open_settings(SettingsSection::Appearance, cx),
@@ -484,6 +489,14 @@ fn on_command(command: MenuCommand, cx: &mut App) {
         MenuCommand::ZoomIn => zoom(ui::scale::step(1, cx), cx),
         MenuCommand::ZoomOut => zoom(ui::scale::step(-1, cx), cx),
     }
+}
+
+/// The commands that reach a server or the fleet: behind the gate they land on the gate.
+fn reaches_servers(command: MenuCommand) -> bool {
+    matches!(
+        command,
+        MenuCommand::NewTerminal | MenuCommand::NewAgent | MenuCommand::GoToProject
+    )
 }
 
 /// View › Zoom: every window follows, and the zoom is kept for the next launch.
@@ -644,6 +657,39 @@ mod tests {
     use crate::background::AgentsListening;
     use crate::i18n::Locale;
     use crate::testing;
+
+    #[gpui::test]
+    fn behind_the_gate_the_menu_opens_no_terminal_agent_nor_palette(cx: &mut TestAppContext) {
+        cx.update(|cx| testing::app(Locale::En, cx));
+        testing::settle(&cx.executor());
+
+        let launched = cx.update(|cx| {
+            AccountArea::get(cx).update(cx, |area, cx| area.hold_gate(false, cx));
+            testing::count_channels(cx)
+        });
+
+        cx.update(|cx| {
+            for command in [
+                MenuCommand::NewTerminal,
+                MenuCommand::NewAgent,
+                MenuCommand::GoToProject,
+            ] {
+                on_command(command, cx);
+            }
+        });
+        testing::settle(&cx.executor());
+
+        cx.update(|cx| {
+            assert_ne!(Navigation::get(cx).read(cx).view(), View::Terminals);
+            assert!(
+                crate::views::terminals::Terminals::get(cx)
+                    .read(cx)
+                    .group(None, crate::views::terminals::Row::Shell)
+                    .is_empty()
+            );
+        });
+        assert_eq!(launched.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
 
     #[gpui::test]
     fn zoom_in_out_and_actual_size_step_the_interface_and_are_kept(cx: &mut TestAppContext) {

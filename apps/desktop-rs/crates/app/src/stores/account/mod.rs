@@ -25,6 +25,8 @@ use crate::runtime::{Runtime, Source};
 use crate::stores::account::vault::AppVault;
 
 const ACCOUNT_FILE: &str = "account.json";
+/// How often a running app reads its account again; the wake from sleep reads it at once too.
+pub const RECHECK: Duration = Duration::from_secs(60 * 60);
 const KEYS_DIR: &str = "keys";
 /// The device key's name among the keys, as Electron named it.
 const DEVICE_KEY: &str = "device";
@@ -133,6 +135,8 @@ pub struct AccountArea {
     signing: Option<Task<()>>,
     listing: Option<Task<()>>,
     _urls: Task<()>,
+    /// The hourly read, so the offline tolerance runs out in a session left open, not only at the next start.
+    _recheck: Task<()>,
 }
 
 struct Held(Entity<AccountArea>);
@@ -140,6 +144,30 @@ struct Held(Entity<AccountArea>);
 impl Global for Held {}
 
 impl AccountArea {
+    /// Whether the account lets the app past its gate; nothing reads a server or opens a channel until it does.
+    pub fn open(cx: &mut App) -> bool {
+        cx.has_global::<Runtime>() && Self::get(cx).read(cx).gate() == Gate::Open
+    }
+
+    /// Runs `then` once the gate is open: at once when it already is, else the first time it opens.
+    pub fn once_open(cx: &mut App, then: impl FnOnce(&mut App) + 'static) {
+        if Self::open(cx) {
+            return then(cx);
+        }
+
+        let area = Self::get(cx);
+        let mut then = Some(then);
+
+        cx.observe(&area, move |_, cx| {
+            if Self::open(cx)
+                && let Some(then) = then.take()
+            {
+                then(cx);
+            }
+        })
+        .detach();
+    }
+
     pub fn get(cx: &mut App) -> Entity<Self> {
         if let Some(held) = cx.try_global::<Held>() {
             return held.0.clone();
@@ -184,6 +212,18 @@ impl AccountArea {
                 signing: None,
                 listing: None,
                 _urls: opening,
+                _recheck: cx.spawn(async move |this, cx| {
+                    loop {
+                        cx.background_executor().timer(RECHECK).await;
+
+                        if this
+                            .update(cx, |area: &mut Self, cx| area.refresh(cx))
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                }),
             };
 
             area.read(cx);
@@ -198,6 +238,36 @@ impl AccountArea {
     /// Before the keychain answers nothing is guessed: the shell waits.
     pub fn gate(&self) -> Gate {
         gate_of(self.state.as_ref(), self.bypassed, self.demo)
+    }
+
+    /// An account on a test's vault and clock in place of the run's, read at once.
+    #[cfg(test)]
+    pub fn hold_account(&mut self, account: Account, cx: &mut Context<Self>) {
+        self.account = Arc::new(account);
+        self.demo = false;
+        self.read(cx);
+    }
+
+    /// A production build signed out (closed), or the demo's open account, as the keychain would answer.
+    #[cfg(test)]
+    pub fn hold_gate(&mut self, open: bool, cx: &mut Context<Self>) {
+        let view = platform::AccountView {
+            identity: None,
+            device: None,
+            checked_at: None,
+        };
+        let console = "https://platform.invalid/dashboard";
+
+        self.demo = open;
+        self.state = Some(AccountState {
+            build: BuildKind::Production,
+            console_url: console.to_owned(),
+            usage: platform::usage_right_of(&view, BuildKind::Production, console, 0),
+            view,
+            refusal: None,
+            sealed: true,
+        });
+        cx.notify();
     }
 
     pub fn skippable(&self) -> bool {

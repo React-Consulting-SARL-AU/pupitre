@@ -1029,6 +1029,24 @@ impl Terminals {
         self.start(id, cx);
     }
 
+    /// The account gate closing: every tab lets go of its pipe and turns dormant. The sessions keep running on
+    /// the server, the tabs stay listed, and a tab attaches again when revisited past the gate.
+    pub fn detach_all(&mut self, cx: &mut Context<Self>) {
+        for (_, tab) in self.live.drain() {
+            tab.update(cx, |tab, cx| tab.close(false, cx));
+        }
+
+        for terminal in &mut self.list {
+            terminal.dormant = true;
+        }
+
+        self.states.clear();
+        self.opening.clear();
+        self.tab_events.clear();
+        self.watcher = None;
+        cx.notify();
+    }
+
     /// Another server: let go of the pipes, never end the sessions left on the machine.
     pub fn reset(&mut self, cx: &mut Context<Self>) {
         for (_, tab) in self.live.drain() {

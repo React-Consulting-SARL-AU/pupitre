@@ -5,6 +5,7 @@ pub mod account;
 pub mod announcements;
 pub mod appearance;
 pub mod channels;
+pub mod gate;
 pub mod load;
 pub mod navigation;
 pub mod pending;
@@ -34,6 +35,7 @@ pub fn init(boot: Boot, cx: &mut App) {
     Servers::init(boot.fleet, boot.store, cx);
     Channels::init(boot.channels, cx);
     Snapshot::init(cx);
+    gate::init(cx);
 
     let servers = Servers::get(cx);
 

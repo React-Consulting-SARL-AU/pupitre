@@ -19,6 +19,7 @@ use ui::{
 use crate::fleet::Server;
 use crate::i18n::{Strings, fill, t};
 use crate::runtime::{Runtime, Source, mcp};
+use crate::stores::account::AccountArea;
 use crate::stores::servers::Servers;
 use crate::views::servers::{ListChanged, ServersArea};
 use crate::views::settings::agents_backup::{
@@ -155,8 +156,13 @@ impl LocalAgents {
         SettingsStore::get(cx).read(cx).preferences().local_agents
     }
 
-    /// The socket the clients' `pupitre` entry names; none where this run declares no entry for real.
+    /// The socket the clients' `pupitre` entry names; none where this run declares no entry for real, and never
+    /// behind the account gate: the switch is reachable there, the machines' tools are not.
     fn serve(&self, cx: &mut App) {
+        if !AccountArea::open(cx) {
+            return;
+        }
+
         if let Some(path) = self.clients.socket_path() {
             mcp::listen(path, cx);
         }
@@ -286,22 +292,45 @@ impl LocalAgents {
 
     /// At start: a switch left on listens again and declares the servers as they are now, then follows the
     /// server list, whose names the entries carry.
+    /// The socket serves the machines' tools only past the account gate: it opens with the gate and closes with it.
+    fn follow_gate(agents: &Entity<Self>, cx: &mut App) {
+        if !AccountArea::open(cx) {
+            mcp::close(cx);
+            return;
+        }
+
+        let listening = cx
+            .try_global::<crate::background::AgentsListening>()
+            .is_some_and(|held| held.0);
+
+        if listening || !Self::enabled(cx) || !agents.read(cx).clients.supported() {
+            return;
+        }
+
+        agents.update(cx, |agents, cx| {
+            agents.serve(cx);
+
+            // A trial identity writes the shared entries only on the reader's gesture, never at start.
+            if agents.trial.is_none() {
+                let wanted = agents.wanted(cx);
+
+                agents.sync(Some(wanted), cx);
+            }
+        });
+    }
+
     pub fn resume(cx: &mut App) {
         let agents = Self::get(cx);
         let area = ServersArea::get(cx);
+        let account = AccountArea::get(cx);
 
-        if Self::enabled(cx) && agents.read(cx).clients.supported() {
-            agents.update(cx, |agents, cx| {
-                agents.serve(cx);
+        Self::follow_gate(&agents, cx);
+        cx.observe(&account, {
+            let agents = agents.clone();
 
-                // A trial identity writes the shared entries only on the reader's gesture, never at start.
-                if agents.trial.is_none() {
-                    let wanted = agents.wanted(cx);
-
-                    agents.sync(Some(wanted), cx);
-                }
-            });
-        }
+            move |_, cx| Self::follow_gate(&agents, cx)
+        })
+        .detach();
 
         cx.subscribe(&area, move |_, _: &ListChanged, cx| {
             if agents.read(cx).trial.is_some() {
@@ -704,6 +733,25 @@ mod tests {
     use super::*;
     use crate::i18n::Locale;
     use crate::testing;
+
+    #[gpui::test]
+    fn behind_the_gate_the_socket_does_not_serve(cx: &mut TestAppContext) {
+        let agents = cx.update(|cx| {
+            testing::app(Locale::En, cx);
+            LocalAgents::with(Arc::new(RunClients::default()), cx)
+        });
+
+        testing::settle(&cx.executor());
+        cx.update(|cx| {
+            AccountArea::get(cx).update(cx, |area, cx| area.hold_gate(false, cx));
+        });
+        agents.update(cx, |agents, cx| agents.serve(cx));
+
+        assert!(!cx.update(|cx| {
+            cx.try_global::<crate::background::AgentsListening>()
+                .is_some_and(|held| held.0)
+        }));
+    }
 
     #[gpui::test]
     fn turning_on_declares_the_entries_and_turning_off_takes_them_out(cx: &mut TestAppContext) {

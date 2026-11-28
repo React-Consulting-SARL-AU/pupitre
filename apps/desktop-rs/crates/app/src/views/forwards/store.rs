@@ -345,6 +345,23 @@ impl Forwards {
     }
 
     /// On quit: the allow dialogs are refused and every `ssh` ends, the kept ones staying remembered for next start.
+    /// The account gate closing: every `ssh -L` ends, a way into the server; the kept ones stay remembered and
+    /// `resume` reopens them when the gate next opens.
+    pub fn suspend(&mut self, cx: &mut Context<Self>) {
+        for forward in self.supervisor.forwards() {
+            self.supervisor.close(&forward.id);
+        }
+
+        self.details.clear();
+        self.ticking = None;
+        cx.notify();
+    }
+
+    /// The kept forwards opened again, as at start.
+    pub fn resume(&mut self, cx: &mut Context<Self>) {
+        self.reopen_kept(cx);
+    }
+
     pub fn shutdown(&mut self, approvals: &Approvals) {
         integration::shutdown(approvals, &mut self.supervisor);
         self.ticking = None;

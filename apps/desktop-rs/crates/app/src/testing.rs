@@ -30,6 +30,27 @@ impl Launcher for Nowhere {
     }
 }
 
+/// Refuses as `Nowhere` does and counts every channel asked for, so a test can prove none was opened.
+pub struct Counting(pub Arc<std::sync::atomic::AtomicUsize>);
+
+impl Launcher for Counting {
+    fn launch(&self, _: &str, _: Purpose) -> Result<Spawned, Refusal> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Err(Refusal::UnknownServer)
+    }
+}
+
+/// The run's agent client replaced by one that counts the channels it is asked to open.
+pub fn count_channels(cx: &mut App) -> Arc<std::sync::atomic::AtomicUsize> {
+    let launched = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+
+    cx.global_mut::<Runtime>().client = Arc::new(AgentClient::new(
+        Arc::new(Counting(launched.clone())),
+        ClientOptions::default(),
+    ));
+    launched
+}
+
 /// A reserved name: a call that slips out of a test fails at once instead of reaching the platform.
 fn nowhere_platform() -> PlatformAddress {
     PlatformAddress {
