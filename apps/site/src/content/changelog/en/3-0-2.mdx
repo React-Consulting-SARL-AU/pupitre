@@ -1,0 +1,15 @@
+---
+title: Pupitre 3.0.2, the import finds what Pupitre 2 kept
+description: Pupitre 3 reads the folder and the keychain item Pupitre 2 really used, and lists what it found before importing.
+locale: en
+version: 3.0.2
+channel: stable
+date: 2026-11-28
+order: 36
+---
+
+## The app
+
+- **The import finds the servers, keys and settings of Pupitre 2.** The installed Pupitre 2 kept its data in a folder named `@pupitre/desktop` and sealed its secrets with the keychain item of the same name. Pupitre 3 looked for both under the name `Pupitre` and found nothing. It now reads the right folder and the right keychain item; on macOS, the keychain asks for access to `@pupitre/desktop Safe Storage`.
+- **The import screen lists what it found before you answer.** It counts the servers, connections and settings files, the SSH keys and the secrets (tokens, sudo passwords, access keys), and says whether the server fingerprints and the window and its tabs are there.
+- **The sign-in code reads in two groups.** The code to type into the console is shown as two groups of four characters, as in the console's field.

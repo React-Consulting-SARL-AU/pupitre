@@ -1,0 +1,15 @@
+---
+title: Pupitre 3.0.2, l'import retrouve ce que Pupitre 2 gardait
+description: Pupitre 3 lit le dossier et l'élément du trousseau que Pupitre 2 utilisait vraiment, et liste ce qu'il a trouvé avant d'importer.
+locale: fr
+version: 3.0.2
+channel: stable
+date: 2026-11-28
+order: 36
+---
+
+## L'app
+
+- **L'import retrouve les serveurs, les clés et les réglages de Pupitre 2.** Pupitre 2 installé gardait ses données dans un dossier nommé `@pupitre/desktop` et scellait ses secrets avec l'élément du trousseau du même nom. Pupitre 3 cherchait les deux sous le nom `Pupitre` et ne trouvait rien. Il lit désormais le bon dossier et le bon élément du trousseau ; sur macOS, le trousseau demande l'accès à `@pupitre/desktop Safe Storage`.
+- **L'écran d'import liste ce qu'il a trouvé avant votre réponse.** Il compte les fichiers de serveurs, de connexions et de réglages, les clés SSH et les secrets (jetons, mots de passe sudo, clés d'accès), et indique si les empreintes des serveurs, la fenêtre et ses onglets sont présents.
+- **Le code de connexion se lit en deux groupes.** Le code à saisir dans la console s'affiche en deux groupes de quatre caractères, comme dans le champ de la console.
