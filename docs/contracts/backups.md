@@ -46,7 +46,7 @@ The customer chooses a **passphrase**, once, on their laptop. The app draws a 16
 - **The server encrypts and cannot decrypt.** Each part is sealed for the recipient: an exposed bucket, a curious host, a leaked S3 key yield only opaque bytes.
 - **The passphrase and a manifest suffice.** The manifest carries the recipient, the algorithm, the rounds and the salt. From any computer, the typed passphrase gives the key back; the app compares the derived recipient with the manifest's before sending anything, and a wrong passphrase is refused on the laptop.
 - **One identity per organization.** A second computer of the organization takes the recipient and the salt of the latest backup the platform lists: the passphrase is not asked again to configure, only to restore. Changing the passphrase draws a new salt; later backups use it, older ones stay opened by the old one.
-- **Restoring asks for the passphrase.** The app asks for it, derives, verifies, and sends the private key on the secrets line of a restore command. The agent uses it in memory, writes it nowhere and does not log it. Between putting the configuration in place and the return of the data — installation and hardening, a few minutes — the app's main process keeps the derived key in memory for that server alone, never on disk or in the window, and erases it as soon as the data is back or the restore is abandoned; an app relaunched in between asks for the passphrase again.
+- **Restoring asks for the passphrase.** The app asks for it, derives, verifies, and sends the private key on the secrets line of a restore command. The agent uses it in memory, writes it nowhere and does not log it. Between putting the configuration in place and the return of the data — installation and hardening, a few minutes — the app keeps the derived key in memory for that server alone, never on disk, and erases it as soon as the data is back or the restore is abandoned; an app relaunched in between asks for the passphrase again.
 - **Lost, the passphrase makes backups unreadable.** Nobody can recover it, and the app says so when it is chosen.
 
 ### The container
@@ -59,7 +59,7 @@ key      HKDF-SHA256(X25519(ephemeral, recipient), salt = header, info = "pupitr
 blocks   AES-256-GCM, nonce = prefix · big-endian uint32 counter, aad = [1 for the last block, 0 otherwise]
 ```
 
-Each block except the last is exactly the block size (1 MiB when writing); the last is smaller, possibly empty, and only it is sealed as final: a truncation does not open. `fixtures.json` carries the vectors that Go and TypeScript verify; `contracts:export` copies it into `apps/agent/internal/contract/backup.fixtures.json`.
+Each block except the last is exactly the block size (1 MiB when writing); the last is smaller, possibly empty, and only it is sealed as final: a truncation does not open. `fixtures.json` carries the vectors that TypeScript, the agent and the app verify; `contracts:export` copies it into `apps/agent-rs/contract/backup.fixtures.json`.
 
 ### Integrity
 

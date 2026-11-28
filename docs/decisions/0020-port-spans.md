@@ -1,6 +1,6 @@
 # 0020 — A process reserves a span of ports
 
-Date: 2026-10-27 · Status: accepted
+Date: 2026-10-27 · Status: accepted · The Rust app carries it since 3.0.0 ([0023](./0023-desktop-app-in-rust-on-gpui.md)); the decision 0019 cited below was never recorded
 
 **The problem.** The registry knows one port per process, plus the ports of its routes. A repository like React-Box starts one command that listens on 3000 — a gateway — and on 3001 to 3006 behind it, ports nobody declared. Another project then registers 3001, and the agent believes it runs: its port answers, `external` when it is stopped, `online` when its window is open on a dev server that fell back on another port. Since 2.2.0 the agent attributes each listening port to the project window it descends from (`ss -ltnpH` + the `ps` tree): a port another project's window holds no longer reads as this process's, `project.up` refuses with the holder and a free port, and `project.add` / `project.update` warn. That only shows the collision; nothing would stop it at declaration time, because the backend ports are declared nowhere.
 

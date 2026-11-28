@@ -50,7 +50,7 @@ The answer is a Linux server of your own, always on, reachable over SSH. Setting
 3. [Rent a VPS](https://pupitre.studio/docs/start/vps/?ref=github) anywhere — Hetzner, netcup, OVH, Scaleway, DigitalOcean… Ubuntu 22.04 or 24.04, 4 GB of RAM.
 4. Give the app its address, tick what you want, and watch it work.
 
-Under the hood, the app talks to `pupitred`, a compiled Go agent it installs on the server.
+Under the hood, the app talks to `pupitred`, a single static binary it installs on the server.
 
 ## What Pupitre promises
 
@@ -83,13 +83,13 @@ The name Pupitre and its logo are not covered by the licence.
 
 ## Build from source
 
-Bun only (the version is pinned in `package.json`), Node 22 or later, and Go 1.26 or later for the agent.
+Bun only (the version is pinned in `package.json`), Node 22 or later, and Rust for the app and the agent — `rustup` installs the toolchain each workspace pins in its `rust-toolchain.toml`.
 
 ```bash
 bun install
 bun dev                 # site on :4321, console on :3000
-bun run dev:desktop     # the desktop app, pointed at the local console
-bun run build:agent     # pupitred, every architecture
+bun run dev:desktop     # the desktop app in demo mode: no server, no account
+bun run build:agent     # pupitred, linux amd64 and arm64
 
 bun run lint
 bun run check:types
@@ -104,8 +104,8 @@ The full guide — prerequisites, every part of the project, the test server, th
 ```txt
 apps/site        Astro — pupitre.studio: marketing, public docs, blog, legal pages
 apps/web         TanStack Start on Cloudflare Workers — app.pupitre.studio: console, /api/v1, /api/auth
-apps/desktop     Electron — the app
-apps/agent       Go — pupitred, the agent installed on the server
+apps/desktop-rs  Rust on GPUI — the app
+apps/agent-rs    Rust — pupitred, the agent installed on the server
 
 packages/db      Prisma schema, D1 SQL migrations, generated clients
 packages/auth    Better Auth configuration and clients

@@ -1,6 +1,6 @@
 # App ↔ agent protocol
 
-The channel is an SSH session opened by the app with the customer's key, which runs `pupitred serve` — or `pupitred serve --privileged`, see [two sessions](#two-sessions-passwordless-and-privileged). The app writes one JSON request per line on standard input; the agent answers with one JSON line, or with a stream of events followed by a response. The types live in `packages/shared/src/agent-protocol/` and are exported as JSON Schema for Go.
+The channel is an SSH session opened by the app with the customer's key, which runs `pupitred serve` — or `pupitred serve --privileged`, see [two sessions](#two-sessions-passwordless-and-privileged). The app writes one JSON request per line on standard input; the agent answers with one JSON line, or with a stream of events followed by a response. The types live in `packages/shared/src/agent-protocol/` and are exported as JSON Schema (`apps/agent-rs/contract/schema.json`) for the two Rust workspaces, the agent and the app.
 
 ## Envelope
 
@@ -45,7 +45,7 @@ Two remedies exist. `invalid_fields` accompanies `invalid_config` and carries th
 
 Everything below is in the contract and answers on `pupitred serve --privileged`; `pupitred serve` answers only part of it, see [two sessions](#two-sessions-passwordless-and-privileged). Nine commands are called by no screen of the app today: `status`, `doctor`, `diag`, `project.debug`, `sessions.list`, `secrets.sync`, `keys.list`, `keys.sync` and `tunnel.restart`. `status` and `doctor` can also be obtained on the machine with `pupitred dev status` and `pupitred dev doctor`; the others exist only in the protocol.
 
-Every response is held to `<Command>Result` in `schema.json` (`contract.ResultDefinition`): `cmd/pupitred/contract_test.go` calls every command the production server serves and fails on a command without a case, except the exclusions it names with the reason and the place where their result is verified; the `modtest` transcripts validate every `ok` response and every event against its definition and fail on a command or an event that has none.
+Every response is held to `<Command>Result` in `schema.json` (`contract::result_definition`): `apps/agent-rs/crates/pupitred/src/tests/contract_answers.rs` calls every command the production server serves and fails on a command without a case, except the exclusions it names with the reason and the place where their result is verified; the `modtest` transcripts validate every `ok` response and every event against its definition and fail on a command or an event that has none.
 
 ### Session
 

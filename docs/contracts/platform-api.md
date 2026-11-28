@@ -1,6 +1,6 @@
 # Platform API
 
-Elysia, mounted on `/api/v1` in `packages/api/src/server.ts`. Three consumers: the console (session cookie), the desktop app (bearer), the agent (server token). The console consumes the API through the typed Eden Treaty client of `@pupitre/api/client`; the desktop app, through its own `fetch` client (`apps/desktop/src/main/platform-client.ts`). Better Auth is mounted separately on `/api/auth/*` by `packages/auth`.
+Elysia, mounted on `/api/v1` in `packages/api/src/server.ts`. Three consumers: the console (session cookie), the desktop app (bearer), the agent (server token). The console consumes the API through the typed Eden Treaty client of `@pupitre/api/client`; the desktop app, through its own HTTP client (`apps/desktop-rs/crates/platform`). Better Auth is mounted separately on `/api/auth/*` by `packages/auth`.
 
 ## Authentication
 
@@ -109,7 +109,7 @@ Both redirects carry the `x-pupitre-release-storage` header: `r2` when the bucke
 | GET | `/releases/app/:version` | none | `{ data: AppRelease }` for a specific version, whatever its channel; `app_release_not_found` (404) otherwise |
 | GET | `/releases/app/:version/:os/:arch` | none | 303 to the artifact, the stable link that the site and the help pages write; a chip with no build of its own gets the system's `universal` one, which is how a 3.x Mac link resolves; `app_release_not_found` (404) for an architecture nobody has built |
 
-`AppRelease` is `{ version, channel, notes, published_at, builds: [{ os, arch, format, url, bytes, sha256, signature }] }`, one `builds` entry per downloadable file. The `url` returned here is **composed by the platform** from the stored key and `PUPITRE_DOWNLOADS_URL`: publication sends only a key (`r2_key`), reading returns an address — two on macOS up to 2.x, one per architecture, and one universal since 3.0.0. `arch` is `arm64`, `x64` or `universal`: Electron's vocabulary, which is not that of the agent's catalogue (`amd64`, `arm64`). The notes belong to the version: the row published first carries them for the whole version.
+`AppRelease` is `{ version, channel, notes, published_at, builds: [{ os, arch, format, url, bytes, sha256, signature }] }`, one `builds` entry per downloadable file. The `url` returned here is **composed by the platform** from the stored key and `PUPITRE_DOWNLOADS_URL`: publication sends only a key (`r2_key`), reading returns an address — two on macOS up to 2.x, one per architecture, and one universal since 3.0.0. `arch` is `arm64`, `x64` or `universal`: the vocabulary the Electron app of 2.x published under, kept, which is not that of the agent's catalogue (`amd64`, `arm64`). The notes belong to the version: the row published first carries them for the whole version.
 
 These four routes require no session, unlike those of the agent: the app's artifacts are public — they live on `dl.pupitre.studio` — whereas the agent's binary is not.
 
@@ -283,7 +283,7 @@ What a second side reads or writes is declared once, in zod, in `@pupitre/shared
 | Module | Shapes | API side | Other sides |
 | --- | --- | --- | --- |
 | `@pupitre/shared/platform-api` | `SERVER_STATUSES`, `ALERT_KINDS`, `ServerLicenseSchema`, `AccountLicenseSchema`, `InstantSchema` (RFC 3339), `PLATFORM_API_PATH`, `isLicensed` | `routes/servers/schemas.ts`, `routes/admin/server-schemas.ts`; a test holds `SERVER_STATUSES`, `ALERT_KINDS` and `RELEASE_CHANNELS` equal to the Prisma enumerations | console (`lib/domain/server-status.ts`, `alerts.ts`, `onboarding.ts`), app (`License`, `platform-client.ts`) |
-| `@pupitre/shared/platform-api/agent` | `AgentExchangeSchema`, `ServerTokenSchema`, `AgentStateSchema`, `HeartbeatSchema` | `routes/agent/schemas.ts` | exported in `schema.json` (`AgentExchange`, `ServerToken`, `AgentState`, `Heartbeat`, `Instant`); `internal/platform/contract_test.go` validates what the agent sends and the state it reads, and fails on a Go field the contract does not name |
+| `@pupitre/shared/platform-api/agent` | `AgentExchangeSchema`, `ServerTokenSchema`, `AgentStateSchema`, `HeartbeatSchema` | `routes/agent/schemas.ts` | exported in `schema.json` (`AgentExchange`, `ServerToken`, `AgentState`, `Heartbeat`, `Instant`); `apps/agent-rs/crates/platform/tests/platform/contract.rs` validates what the agent sends and the state it reads, and fails on a field the contract does not name |
 | `@pupitre/shared/platform-api/account` | `MeSchema`, `ServerForUserSchema`, `DeviceSchema`, `ServerEnrollmentSchema`, `LatestAgentReleaseSchema`, `KeyApprovalReceiptSchema`, `listOf`, `recordOf` | `me-schemas.ts`, `device-schemas.ts`, `release-schemas.ts`, `servers/schemas.ts`, `key-approval-schemas.ts` | the app reads each response through `safeParse` (`platform-client.ts`) |
 | `@pupitre/shared/backup` | `BackupDeclarationSchema`, `BackupBeatSchema`, `PlatformBackupSchema` | `routes/backups/schemas.ts` | agent (`schema.json`), app |
 | `@pupitre/shared/keys` | `PendingKeyApprovalSchema`, `KeyApprovalSubmissionSchema`, `AgentStateKeySchema`, `KeysBeatSchema` | `key-approval-schemas.ts` | agent, app |

@@ -1,6 +1,6 @@
 # 0023 — The desktop app in Rust, on GPUI
 
-Date: 2026-11-27 · Status: accepted · Replaces the Electron app of `apps/desktop` from 3.0.0
+Date: 2026-11-27 · Status: accepted · Replaces the Electron app of `apps/desktop` from 3.0.0 · `apps/desktop` left the repository after 3.0.2, as the last consequence below announced: its source is under the tags `v2.7.0` and `v3.0.2`, and what the Rust workspaces still read from it now lives in them
 
 **The problem.** The app is Electron 44 and React 19: a Chromium per window, a second Node runtime in the main process, an installer of more than a hundred megabytes, and a background mode that still costs about 65 MB of memory. Everything the app does that matters — the system `ssh`, tmux in control mode, the agent's JSON protocol, the keychain — goes through the main process anyway; the renderer only draws.
 

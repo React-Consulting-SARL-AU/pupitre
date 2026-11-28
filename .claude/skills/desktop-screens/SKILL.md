@@ -1,260 +1,234 @@
 ---
 name: desktop-screens
-description: "Add or rework a screen of the Electron app `apps/desktop` — an allowed protocol command in `src/main/agent-bridge.ts` or a dedicated channel in `src/main`, one line in `src/preload/index.ts`, a Zustand store with discriminated states in `src/renderer/src/stores`, a view in `stores/navigation.ts`, texts in `i18n/strings`, `Screen` · `Section` · `Panel` · `Fact` components on the `@pupitre/design` tokens, `usePending` on every gesture, `fix` displayed as is, store tests on `stubPupitre`, main-process tests on the fake agent, a Playwright scenario. Use whenever a screen is touched."
+description: "Add or rework a screen of the desktop app `apps/desktop-rs` (Rust, GPUI) — a protocol command typed in `crates/contract` and allowed by the gate of `crates/agent-client`, a store entity in `views/<area>/store.rs` holding `Load<T>` readings and `Pending` gestures, a view in `stores/navigation.rs` and `views/router.rs`, texts in `i18n/<area>.rs` in English and French, `Screen` · `Section` · `Panel` · `Fact` from `crates/ui` on the generated tokens, a refusal's `message` and `fix` displayed as the agent wrote them, demo answers in `demo/areas/<area>.rs`, `#[gpui::test]` store tests, the width matrix, headless screenshots. Use whenever a screen is touched."
 ---
 
 # Desktop app screens
 
-The app is a client of the agent: it displays what `pupitred` returns and has no second model. A screen starts with the protocol command it reads, reuses the primitives of `components/ui/`, and ends with its tests. **Read [`apps/desktop/CLAUDE.md`](../../../apps/desktop/CLAUDE.md) first**: this skill says how a screen is built, the guide says what the app never does.
+The app is a client of the agent: it displays what `pupitred` returns and has no second model. A screen starts with the protocol command it reads, reuses the primitives of `crates/ui`, and ends with its tests. **Read [`apps/desktop-rs/CLAUDE.md`](../../../apps/desktop-rs/CLAUDE.md) first**: this skill says how a screen is built, the guide says what the app never does, where parallel work meets, and which app-wide services already exist.
 
-The existing code is the reference: before writing, open the screen closest to what you are asked for (`access/` for a list read from the agent, `services/` for a sheet with a form, `files/` for a view that holds its own height, `onboarding/` for a step of a flow) and copy its shape.
+The existing code is the reference: before writing, open the screen closest to what you are asked for (`views/access/` for a list read from the agent, `views/services/` for a sheet with a form, `views/files/` for a view that holds its own height, `views/onboarding/` for a step of a flow) and copy its shape.
 
 ## Where things live
+
+Paths under `apps/desktop-rs/crates/` unless they start elsewhere.
 
 | File | Role |
 | --- | --- |
 | `packages/shared/src/agent-protocol/` · `docs/contracts/agent-protocol.md` | the commands, their parameters, their results, their events — nothing is redeclared elsewhere |
-| `apps/desktop/src/shared/` | what crosses IPC and is not protocol: the `AgentResponse` envelope, the channel errors, the app's own shapes |
-| `src/main/agent-client.ts` | a server's SSH client: five channels — control, work, beat, follow, and privileged on demand —, `request(serverId, cmd, params, { onEvent, onSecret })` |
-| `src/main/agent-bridge.ts` | `BRIDGE_COMMANDS`, the only commands the renderer can name on `agent:call`; `checkedCall` validates the server, the command and its parameters |
-| `src/main/<feature>.ts` | `register<Feature>()`: a feature's `ipcMain.handle`s, registered from `src/main/index.ts` |
-| `src/main/<feature>-run.ts` | the pure flow of an operation, testable without Electron, with its dependencies as parameters |
-| `src/main/refusal.ts` | `refuseWith(code, "refusal.<feature>.<what>", values)`: a main-process refusal names a dictionary entry, it writes no sentence |
-| `src/preload/index.ts` | `window.pupitre`, typed `PupitreApi`; `agentCall`, `agentPoll`, `agentStream` for the protocol, a named method for each dedicated channel |
-| `src/renderer/src/lib/agent-call.ts` | `agentCall<T>()` and `agentPoll<T>()`, the call typed by what the screen expects |
-| `src/renderer/src/stores/<feature>.ts` | one Zustand store per subject, state as a union discriminated by `status` |
-| `src/renderer/src/stores/navigation.ts` | `VIEWS`, `Location`, the app's history |
-| `src/renderer/src/i18n/strings/<feature>.ts` | the screen's texts, `en` and `fr`, including the `refusal.<feature>.<what>` refusals and their `.fix` |
-| `src/renderer/src/components/<feature>/` | the screen and its sibling files, `{feature}-{context}-{type}.tsx` |
-| `src/renderer/src/components/ui/` | Base UI + shadcn on the tokens: `screen`, `section`, `panel`, `fact`, `button`, `icon-button`, `confirm-button`, `dialog`, `menu`, `field`, `error-notice`, `waiting-notice`, `empty-state`, `skeleton`, `status-dot`, `tooltip`… |
-| `src/renderer/src/lib/use-pending.ts` | `usePending`: the clicked control waits as long as the gesture's promise runs |
-| `src/renderer/src/components/shell/app-sidebar.tsx` · `src/renderer/src/app.tsx` | where a view opens |
-| `src/main/__tests__/` · `fixtures/` | main-process tests; `fake-agent.ts` replays `.jsonl` transcripts |
-| `src/renderer/src/__tests__/stub-pupitre.ts` · `stores/__tests__/` | `stubPupitre(partial)` replaces `window.pupitre` for a store test |
-| `e2e/` · `e2e/harness/` | Playwright for Electron; `launchPupitre()`, `ANSWERS`, `assertAccessible` |
+| `contract/` | `schema::*`, the protocol's types generated at build time from `apps/agent-rs/contract/schema.json`; `commands`, each command's timeout, channel and privilege |
+| `agent-client/src/client.rs` · `channel.rs` | one client for every server: `client.call::<Result>(&server, "cmd", params, Call::new())`, five channels per server |
+| `agent-client/src/gate.rs` | the allow-list: the only commands a screen can name, to a known server and a service the last snapshot declared |
+| `app/src/runtime/` | `Runtime::client(cx)` and the app-wide services (secrets, sudo, delivery, MCP…) |
+| `app/src/stores/` | app-wide stores: `navigation` (`View`), `servers` (the active server, `Switched`), `snapshot`, `appearance`, `channels`; `load.rs` (`Load<T>`), `pending.rs` (`Pending`, `Gestures`) |
+| `app/src/views/<area>/mod.rs` | `screen(window, cx) -> AnyElement`, what the router draws |
+| `app/src/views/<area>/store.rs` | the area's store, a GPUI entity kept as a global |
+| `app/src/views/<area>/<thing>.rs` | one component of substance per file |
+| `app/src/views/router.rs` | `View` → `views::<area>::screen` |
+| `app/src/views/scaffold/` | `Screen`, `refused(id, &error, cx)`, `said()` |
+| `app/src/views/shell/` | the sidebar, the palette, the keymap: where a view opens |
+| `app/src/i18n/<area>.rs` | the area's texts, a struct with one `&'static str` field per sentence, `EN` and `FR` |
+| `ui/src/` | every control and overlay, styled on the tokens generated from `packages/design` |
+| `app/src/demo/areas/<area>.rs` · `app/demo/` | what `--demo` answers for the area's commands, and its recorded data |
+| `app/src/testing.rs` | `testing::app`, `show_recording`, `settle`, `width_matrix` |
+| `app/src/screenshots.rs` · `views/<area>/screenshots.rs` | headless captures in both themes |
 
-Workspace-specific style: `apps/desktop/biome.jsonc` enforces **semicolons** (the rest of the monorepo omits them). Alias `@renderer` → `src/renderer/src`, `@shared` → `src/shared`. One React component per file outside `components/ui/`, no barrel file.
+Style: `rustfmt --edition 2024 <your files>` — never `cargo fmt` on the workspace while others work in it. One component per file when it has substance. No comment except a one-line, non-obvious why.
 
 ## The path of a piece of data
 
 ```
-component ──► store ──► agentCall(serverId, cmd, params) ──► preload ──► agent:call ──► checkedCall ──► agentClient.request ──► pupitred
+screen() ──► store entity ──► Runtime::client(cx).call(server, cmd, params, Call) ──► gate ──► channel (ssh) ──► pupitred
 ```
 
-- **The protocol goes through `agent:call`.** A command that the screen reads or triggers is added to `BRIDGE_COMMANDS`; the main process checks that it exists in `COMMANDS`, that its parameters have the shape of the contract, that the server is known, and that the named service is one the agent has just listed. `agentPoll` for what a screen rereads on a timer (`beat` channel), `agentStream` for a long command whose events matter.
-- **A dedicated channel only when the main process adds or holds something**: a secret, a token, a local path, an `ssh`, a file. It lives in `src/main/<feature>.ts`, its flow in `<feature>-run.ts` with its dependencies injected, and refuses through `refuseWith`. Never a `child_process` in a handler, never one `ssh` per call.
-- **The renderer names, the main process validates.** A server identifier, a project name, a label, an action. No free string from the interface reaches a shell (`docs/security.md`).
-- **The result crosses as is.** `{ ok: true, result }` or `{ ok: false, error: { code, message, fix?, phrase? } }`. The store keeps it as is and does not complete it: what the agent did not say, the screen does not show. `ErrorNotice` renders `message` then `fix`; `phrase` is a main-process refusal that the renderer translates.
-- **No secret in a store, a log or a command.** A secret leaves through the secret stream (`onSecret`) and is never kept after sending.
+- **The protocol goes through the client.** A command a screen reads or triggers must be in the gate's allow-list; the gate also checks that the server is known and that a named service is one the agent has just listed. The channel follows from the command (`contract::commands`): beat for what is reread on a timer, work for a long command, follow for a journal, privileged for what the contract reserves. `Call::new().privileged()` forces the root channel, `.secrets(json)` writes the secrets line.
+- **Something this computer adds or holds** — a key, a token, a local path, an `ssh`, a file — is an app-wide service, not a call from a draw: look in the guide's table before writing one (`Runtime::ssh_target`, `Secrets`, `SudoPasswords`, `Forwards`, `open_link`…).
+- **A screen names, the client validates.** A server identifier, a project name, a label, an action. No free string from the interface reaches a shell (`docs/security.md`).
+- **The result is kept as it came.** `Result<T, CallError>` lands in a `Load<T>`; the store does not complete it: what the agent did not say, the screen does not show. `scaffold::refused` renders the agent's `message` then its `fix`; the app's own refusals are worded in `i18n/refusals.rs` or in the area's strings.
+- **No secret in a store, a log or a command.** A secret leaves on the secrets line and is never kept after sending; one that must stay is a keychain item, through `Secrets`.
+- **Never a read or a write from a draw.** A `screen()` or `render` function runs on every frame: a refused read would start again each time. Read when the store is made, on a gesture, on `Switched`, or on the beat.
 
 ## Adding a screen, in order
 
-1. **The protocol type.** The command and its result exist in `docs/contracts/agent-protocol.md` and in `@pupitre/shared/agent-protocol`. Otherwise, stop: the need is flagged to the owner and the contract is amended first.
-2. **The bridge.** The command enters `BRIDGE_COMMANDS`; or, if the main process must contribute, a handler in `src/main/<feature>.ts` + a typed line in `src/preload/index.ts` + its entry in `QUIET` of `stub-pupitre.ts` if a step triggers it on its own. `ipc-surface.test.ts` refuses a channel that one side calls and the other does not listen to, and a channel the Playwright harness does not answer.
-3. **The store**, `stores/<feature>.ts`: `state` as a union discriminated by `status` — `idle` · `loading` · `read` · `failed` — never `loading` and `error` side by side; one field per gesture in progress (`removing: string | null`) so that only the clicked button waits; `forget()` for the test and for the server change.
-4. **The texts**, `i18n/strings/<feature>.ts`, `en` then `fr`, imported in `i18n/en.ts` and `i18n/fr.ts`. Plurals as `.one` / `.other`, refusals as `refusal.<feature>.<what>` and `refusal.<feature>.<what>.fix`. No sentence in a component.
-5. **The view**, if the screen is a page: `VIEWS` in `stores/navigation.ts`, its entry in `app-sidebar.tsx`, its rendering in `app.tsx`, its command in the palette if it is expected there.
-6. **The components**, `components/<feature>/`: `<feature>-screen.tsx` composes the primitives; sub-components are sibling files.
-7. **The tests**: the store on `stubPupitre`, the main-process flow on its dependencies or on a fake-agent transcript, the screen through Playwright with `assertAccessible`.
+1. **The protocol type.** The command and its result exist in `docs/contracts/agent-protocol.md` and in `@pupitre/shared/agent-protocol`, and `bun run contracts:export` has carried them into `schema.json`. Otherwise, stop: the need is flagged to the owner and the contract is amended first.
+2. **The gate.** A command no screen called yet enters the allow-list of `agent-client/src/gate.rs`; a new command in the contract is refused to screens until then, on purpose.
+3. **The texts**, `i18n/<area>.rs`: one snake_case field per sentence, named for where it shows, in the struct and in `EN` and `FR`. A singular/plural pair is one `Plural`; placeholders are filled with `fill(text, &[("name", …)])`. Shared words (`cancel`, `retry`, `field_required`…) are in `common.rs`. No sentence in a view.
+4. **The store**, `views/<area>/store.rs`: an entity holding one `Load<T>` per reading — `Loading`, `Ready(T)`, `Refused(CallError)`, never a bare `Option` — and a `Pending` for the gestures, with `impl Gestures`. It is reachable through `Store::get(cx)`, made on first use and kept as a global, and it subscribes to `Servers`' `Switched` to drop the previous server's state.
+5. **The view**, if the screen is a page: its variant in `stores/navigation.rs::View`, its arm in `views/router.rs`, `pub mod <area>;` in `views/mod.rs`, its entry in the shell's sidebar and its command in the palette if it is expected there. These are shared files: add, never reshape.
+6. **The screen**, `views/<area>/mod.rs::screen`: `Screen::new(id, title).eyebrow(…)` with `Section`s on `Panel`s and `Fact`s; sub-components in sibling files.
+7. **The demo**, `demo/areas/<area>.rs::answer(demo, cmd, params)`, registered in `AREAS` of `demo/areas/mod.rs`, with its recorded data under `app/demo/<area>/`: `bun run dev:desktop` then shows the screen working.
+8. **The tests**: the store, the width matrix, the screenshots — below.
 
 ## Components
 
-- **Look for the primitive before writing**: button, status dot, label, waiting notice, error notice, field, list, menu, tooltip. If it is missing, it is born in `components/ui/` with a `variant`, never in the feature's folder.
-- **Every control is a primitive on Base UI**: `Select` (groups through `groups`), `NumberField`, `CheckBox` / `CheckLine`, `Switch` / `SwitchLine` for a preference, `RadioGroup` + `Radio` / `RadioLine`, `ModeCards` + `ModeCard` for a choice in cards, `Segmented`, `TabBar` + `Tab` (`orientation="vertical"` for a column of panes), `Details` (folded, `open` + `onOpenChange` when a refusal must open it), `FoldingSection` (a `Section` that folds under its title, `open` for the one that starts open — a page read in pieces, like the help), `Dialog`, `ConfirmButton` (an `alertdialog`), `Menu`, `Tooltip`, `Hint`. Never a hand-written `<select>`, `<details>`, native checkbox or `role="dialog"`. A form is a series of `Section`s on `Panel inset="lg"`s, its fields at `gap-6`, its gesture in the `ActionBar` at the foot of the page.
-- **A shell page starts with `Screen`**: `eyebrow` is the context (the server's name on its pages, "Project" or "Service" on a sheet, "Application" in the settings), `title` is the thing or the page, `actions` carries the gestures on the whole thing, `tabs` a `TabBar`, `fill` when the body holds its own height. A step of a flow is a `Screen` in `column` with `step` and `footer`; in the onboarding it adds `plain`. No page sets its own `max-w-*`, its `h1` or its banner.
-- **Every section is `Section`**: `title`, `aside` for what qualifies it, `actions` for its gestures on the same line. **Every frame is `Panel`**: `list` for rows, `inset` for air, `panelClass()` on a `form`. **Every fact is `Fact`** in a `FactList`: label, value in `font-data`, `detail` underneath. A page does not write the same piece of data twice.
-- **Every gesture answers where it was made.** `Button`, `IconButton` and `ConfirmButton` switch to `loading` on their own as soon as the handler returns a promise (`usePending`): an async handler always returns its promise. A form ends on its button at the foot, active when something has changed; a refusal is read under the field, with `aria-invalid` and `aria-describedby`.
-- **A confirmation is `ConfirmButton`** when it fits on the gesture's line, `ConfirmDialog` — the same question, without the button — when something other than that button opens it (a shortcut, closing a tab), `Dialog` when it carries a consequence to read or several outcomes. Never a red block drawn in the card.
-- **A button that has only an icon carries a tooltip** (`IconButton` sets it, on `ui/tooltip.tsx`); an icon + label button carries none. The native `title` is not displayed in Electron on macOS.
-- **Tokens only**: `bg-base`, `bg-surface`, `bg-sunken`, `bg-raised`, `text-ink` to `text-ink-4`, `border-line`, `border-line-strong`, `bg-inverse text-inverse-ink` for the primary button, `text-ok`, `text-warn`, `text-danger` for state only, `font-data` for any data, `rounded-sm` for controls, `rounded-md` for panels. `grep -rE "#[0-9a-f]{6}|hsl\(|rgb\(" src/renderer --include=*.tsx` stays empty.
+- **Look for the primitive before writing**: `Button`, `IconButton`, `ConfirmButton` / `ConfirmDialog`, `Dialog`, `Menu`, `Select`, `Combobox`, `NumberField`, `TextField`, `Field`, `CheckBox` / `CheckLine`, `Switch` / `SwitchLine`, `RadioGroup`, the tab bars of `tabs.rs`, `Details`, `FoldingSection`, `Popover`, `Hint`, `Callout`, `CopyField`, `Toast`, `Table`, `VirtualList`, `StatusDot`, `StatePill`, `SkeletonRows`, `EmptyState`, `ErrorNotice`, `WaitingNotice`, `WaitingLine`, `JournalPane`, `ServiceLogo`, `Icon` — the `pub use` lines of `crates/ui/src/lib.rs` are the list. If one is missing, it is born in `crates/ui` with a variant, never in the area's folder, and `views/gallery/` shows it in every state (`cargo run -p pupitre-desktop -- --gallery`).
+- **A shell page starts with `scaffold::Screen`**: `eyebrow` is the context (the server's name on its pages), `title` is the thing or the page, `action` carries the gestures on the whole thing, `tabs` a tab bar, `fill` when the body holds its own height. A step of a flow is `Screen::new(…).column().plain()`. No page draws its own header: a hand-made one does not pass the width matrix.
+- **Every section is `ui::Section`**: its title, `aside` for what qualifies it, `action` for its gestures on the same line. **Every frame is `ui::Panel`**: `list()` for rows, `inset(Inset::Lg)` for air. **Every fact is `ui::Fact`**. A page does not write the same piece of data twice.
+- **Every gesture answers where it was made.** The store runs it through `self.gesture(key, cx, work, done)`; the button reads `.loading(store.pending.is(key))`. A second press while the first is out is ignored by `gesture`. A form ends on its button at the foot (`ui::ActionBar`), active when something has changed; a refused field carries its sentence under it.
+- **A confirmation is `ConfirmButton`** when it fits on the gesture's line, a `Dialog` when it carries a consequence to read or several outcomes. Never a red block drawn in the card.
+- **A button that has only an icon is `ui::IconButton`**, which carries its tooltip; an icon + label button carries none.
+- **Tokens only**: `cx.theme().colors.*`, `ui::tokens::*`, the type helpers (`font_data()` for any data, `text_small()`…), sizes through `ui::scale::u`. State colours for state only. Never a colour, a size or a duration written by hand.
 - **State is read by shape first**: filled dot for online, empty circle for stopped, struck dot for failed, breathing dot for in progress. Colour confirms.
-- **Every wait says what is happening** (`WaitingNotice`, `SkeletonRows`): the module, the step, the duration. Never a spinner alone. **Every error says the remedy** (`ErrorNotice` with `onRetry`).
-- **Base UI + shadcn, `render` prop**, never `asChild`, never Radix. Lucide only, 1.5 px stroke, never coloured. An action button carries its icon before its label.
+- **Every wait says what is happening** (`ui::WaitingLine`, `SkeletonRows` with its sentence): never a spinner alone. **Every error says the remedy** (`refused(…).retry(label, handler)`).
+- Lucide only (`IconName`, `crates/ui/assets/icons/*.svg`, 1.5 stroke), never coloured. An action button carries its icon before its label.
 - No shadow, no gradient, no illustration, no description that narrates the screen.
 
 ## Example: the Access page, as it is written
 
-A server's access keys: the list comes from the agent (`access.list` on `agent:call`), what touches this computer — drawing a key, keeping it sealed, revoking it — goes through dedicated channels. Excerpts from `stores/access.ts`, `components/access/` and their tests — open the files for the rest.
+A server's access keys: the list comes from the agent (`access.list`), what touches this computer — drawing a key, keeping it in the keychain, revoking it — stays in the store and in `views/access/held.rs`. Excerpts from `views/access/` — open the files for the rest.
 
-### The store — `src/renderer/src/stores/access.ts`
+### The store — `views/access/store.rs`
 
-```ts
-export type AccessState =
-  | { status: "idle" }
-  | { status: "loading"; serverId: string }
-  | { status: "read"; serverId: string; keys: AccessKey[]; held: AccessHeld }
-  | { status: "failed"; serverId: string; error: AgentError };
-
-/** The last gesture's outcome, shown where it was made. */
-export type AccessGesture =
-  | { status: "idle" }
-  | { status: "copied"; id: string; form: AccessCopyForm }
-  | { status: "failed"; id: string | null; error: AgentError };
-
-interface AccessStore {
-  state: AccessState;
-  gesture: AccessGesture;
-  revoking: string | null;
-  read: (serverId: string) => Promise<void>;
-  revoke: (serverId: string, id: string) => Promise<void>;
-  …
-  forget: () => void;
+```rust
+pub struct Access {
+    server: Option<String>,
+    pub keys: Load<Vec<AccessKey>>,
+    pub held: Held,
+    pub refused: Option<(String, CallError)>,
+    pub gesture: Gesture,
+    pending: Pending,
+    read: Option<Task<()>>,
+    _switched: Subscription,
 }
 
-export const useAccess = create<AccessStore>((set, get) => {
-  …
-  return {
-    async read(serverId) {
-      const current = get().state;
+impl Gestures for Access {
+    fn pending(&mut self) -> &mut Pending {
+        &mut self.pending
+    }
+}
 
-      if (!("serverId" in current && current.serverId === serverId)) {
-        set({ state: { serverId, status: "loading" } });
-      }
+impl Access {
+    /// A read keeps the rows on screen: only another server starts from the wait again.
+    pub fn reread(&mut self, cx: &mut Context<Self>) {
+        let Some(server) = self.server.clone() else {
+            return;
+        };
+        let client = Runtime::client(cx);
 
-      const answer = await call<AccessListResult>(serverId, "access.list");
+        self.read = Some(cx.spawn(async move |this, cx| {
+            let answer = client
+                .call::<AccessListResult>(&server, "access.list", (), Call::new())
+                .await;
 
-      if (!answer.ok) {
-        set({ state: { error: answer.error, serverId, status: "failed" } });
+            let _ = this.update(cx, |this, cx| this.take(&server, answer, cx));
+        }));
+    }
 
-        return;
-      }
+    pub fn revoke(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(server) = self.server.clone() else {
+            return;
+        };
+        let client = Runtime::client(cx);
+        let keys = HeldKeys::get(cx);
+        let params = AccessRevokeParams { id: id.clone() };
+        let forgotten = id.clone();
+        let work = async move {
+            client
+                .call::<AccessRevokeResult>(&server, "access.revoke", params, Call::new())
+                .await
+                .inspect(|_| keys.forget(&server, &forgotten))
+        };
 
-      const held = await window.pupitre.heldAccessKeys(
-        serverId,
-        answer.result.keys.map((key) => key.id)
-      );
-
-      set({
-        state: {
-          held: held.ok ? held.result : NOTHING_HELD,
-          keys: answer.result.keys,
-          serverId,
-          status: "read",
-        },
-      });
-    },
-
-    async revoke(serverId, id) {
-      set({ gesture: { status: "idle" }, revoking: id });
-
-      const answer = await window.pupitre.revokeAccessKey(serverId, id);
-
-      set({ revoking: null });
-
-      if (!answer.ok) {
-        failed(id, answer.error);
-
-        return;
-      }
-
-      await get().read(serverId);
-    },
-    …
-  };
-});
-```
-
-A reread keeps the list on screen (`loading` only when the server changes); the refusal of a gesture lands in `gesture`, beside the row that made it, not in `state`.
-
-### The screen — `src/renderer/src/components/access/access-screen.tsx` · `access-keys.tsx`
-
-```tsx
-export function AccessScreen({ serverId, serverName, projects }: { … }) {
-  const t = useTranslations();
-
-  const read = useAccess((s) => s.read);
-
-  useEffect(() => {
-    read(serverId);
-  }, [serverId, read]);
-
-  return (
-    <Screen eyebrow={serverName} title={t("access.title")}>
-      <AccessKeys project={null} projects={projects} serverId={serverId} title={t("access.keys.title")} />
-      <AccessUsage />
-    </Screen>
-  );
+        self.refused = None;
+        self.gesture = Gesture::Idle;
+        self.gesture(revoke_key(&id), cx, work, move |this, answer, cx| match answer {
+            Ok(_) => this.reread(cx),
+            Err(error) => this.refused = Some((id, error)),
+        });
+    }
 }
 ```
 
-`AccessKeys` is a `Section` — its count in `aside`, "Nouvelle clé" in `actions` — that draws each state of the store: `SkeletonRows` while loading, `ErrorNotice` with `onRetry` on a failure, `EmptyState` in a `Panel inset="lg"` when there is no key, otherwise a `Panel as="ul" list` of `AccessKeyRow`s. A row revokes through a `ConfirmButton` whose `onConfirm` returns the store's promise, so the button waits on its own; creating a key opens a `Dialog` (`AccessKeyCreateDialog`). The same section is reused on a project's configuration, narrowed by `project`.
+`Access::get(cx)` makes the entity once, reads on creation, and on `Switched` resets to `Load::Loading` and reads again. `take` drops an answer that arrives for a server the reader has left. The refusal of a gesture lands beside the row that made it (`refused`, `gesture`), not in `keys`.
 
-A page reads on `useEffect` on arrival. An **onboarding step** does not: it is `stores/onboarding-machine.ts` that says what entering a step triggers, and the store runs the effect.
+### The screen — `views/access/mod.rs` · `keys.rs`
 
-### The store test — `stores/__tests__/access.test.ts`
+```rust
+pub fn screen(window: &mut Window, cx: &mut App) -> AnyElement {
+    let store = Access::get(cx);
+    let words = &t(cx).access;
+    let eyebrow = Servers::get(cx)
+        .read(cx)
+        .server()
+        .map(|server| server.name.clone())
+        .unwrap_or_default();
 
-```ts
-function agent(keys: AccessKey[], listed: string[][] = []): void {
-  stubPupitre({
-    agentCall: (_serverId: string, cmd: CommandName) =>
-      Promise.resolve(
-        cmd === "access.list"
-          ? { ok: true, result: { keys } }
-          : { error: { code: "internal", message: "rien" }, ok: false }
-      ),
-    heldAccessKeys: (_serverId, ids) => {
-      listed.push(ids);
-
-      return Promise.resolve({ ok: true, result: { device: "device000001", held: ["device000001"] } });
-    },
-    …
-  });
-}
-
-it("reads the keys, then what this computer holds of them", async () => {
-  const listed: string[][] = [];
-  agent(KEYS, listed);
-
-  await useAccess.getState().read(SERVER);
-
-  expect(useAccess.getState().state).toMatchObject({ keys: KEYS, status: "read" });
-  expect(listed).toEqual([["device000001", "review000001"]]);
-});
-```
-
-### Dedicated channels and their flow — `src/main/access.ts` · `access-run.ts`
-
-```ts
-export function registerAccess(): void {
-  handle("access:revoke", shape(anything, anything), (_event, serverId, id) =>
-    revokeKey(serverId, id, deps)
-  );
-  …
-}
-
-export async function revokeKey(serverId: unknown, id: unknown, deps: AccessDeps): Promise<AgentResponse<{ id: string }>> {
-  if (typeof serverId !== "string" || !deps.knows(serverId)) {
-    return refuseWith("bad_request", "refusal.server.unknown");
-  }
-
-  if (typeof id !== "string") {
-    return refuseWith("bad_request", "refusal.access.invalid");
-  }
-
-  const answer = await deps.request(serverId, "access.revoke", { id });
-
-  if (!answer.ok) {
-    return answer;
-  }
-
-  deps.vault.forget(serverId, id);
-
-  return { ok: true, result: { id } };
+    Screen::new("access", words.title)
+        .eyebrow(eyebrow)
+        .child(keys(&store, None, words.keys_title, window, cx))
+        .child(usage(cx))
+        .into_any_element()
 }
 ```
 
-The flow receives its dependencies — `request`, the sealed `vault`, `copy`, `open` — and is tested without Electron in `__tests__/access-run.test.ts`, on a vault in a temporary folder and a `request` that records what was sent. A flow whose interest is the conversation with the agent is tested on transcripts instead: `__tests__/agent-update.test.ts` hands `fakeAgent` the `.jsonl` files of `fixtures/` (`agent-upgrade-ok.jsonl`, `agent-migrate-ok.jsonl`…) as the spawned `pupitred serve`.
+`keys` is a `Section` — its count in `aside`, "New key" in `action` — that draws each state of the reading:
 
-### The Playwright scenario — `e2e/access.spec.ts`
+```rust
+let body: AnyElement = match &access.keys {
+    Load::Loading => {
+        SkeletonRows::new("access-reading", strings.access.keys_reading, 2).into_any_element()
+    }
+    Load::Refused(error) => {
+        let store = store.clone();
 
-The harness launches the app (`launchPupitre()`) and answers the dedicated channels itself (`answer("access:held", …)`, `answer("access:create", …)` in `e2e/harness/launch.ts`), so no key is drawn and no agent is reached. The test reads the screen like a reader — `getByRole("button", { name: "Nouvelle clé" })`, `getByRole("heading", { name: "Accès" })` — then `assertAccessible(page, "access")`.
+        refused("access-refused", error, cx)
+            .retry(strings.common.retry, move |_, cx| {
+                store.update(cx, |access, cx| access.reread(cx));
+            })
+            .into_any_element()
+    }
+    Load::Ready(_) if shown.is_empty() => Panel::new()
+        .inset(Inset::Lg)
+        .child(EmptyState::new(strings.access.keys_none).icon(IconName::KeyRound).detail(strings.access.keys_none_detail))
+        .into_any_element(),
+    Load::Ready(_) => Panel::new().list().children(/* one row per key */).into_any_element(),
+};
+```
+
+A row revokes through a `ConfirmButton` that waits on `pending.is(&revoke_key(id))`; creating a key opens a dialog kept with `window.use_keyed_state`. The same section is reused on a project's configuration, narrowed by `project`.
+
+An **onboarding step** is not read this way: `views/onboarding/machine.rs` says what entering a step triggers, and the store runs the effect.
+
+### The store test — in `views/access/store.rs`
+
+```rust
+#[gpui::test]
+fn a_refused_list_is_kept_and_a_later_answer_replaces_it(cx: &mut TestAppContext) {
+    let access = cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        Access::get(cx)
+    });
+
+    testing::settle(&cx.executor());
+
+    access.update(cx, |access, cx| {
+        let server = access.server.clone().unwrap_or_default();
+
+        assert!(access.keys.refusal().is_some());
+
+        access.take(&server, Ok(AccessListResult { keys: vec![key("ci", None)] }), cx);
+
+        assert_eq!(access.keys.ready().map(Vec::len), Some(1));
+    });
+}
+```
+
+`testing::app` wires the app on a launcher that reaches nothing; `testing::show_recording("demo-atelier", cx)` puts a recorded server on screen. Settle with `testing::settle(&cx.executor())`, **never `run_until_parked`**, and run a suite under a wall-clock limit (`timeout 300 <test binary>`).
+
+### The demo — `demo/areas/access.rs`
+
+`answer(demo, cmd, params)` returns `Some(…)` for the area's commands: `access.list` from `app/demo/access/keys.json`, minus what a gesture revoked and plus what one created, kept in the demo's state folder so the next read shows it. An answer has the contract's shape: the same types deserialize it.
+
+### The screenshots — `views/access/screenshots.rs`
+
+An ignored test, macOS only, that opens the shell on the view with `screenshots::shell_on(&mut cx, Locale::En, View::Access)`, hands the store a recorded answer, and writes both themes with `both_themes(&mut cx, window, "access")` under `target/screenshots/`.
 
 ## Before handing back
 
-1. The command and the type come from `@pupitre/shared/agent-protocol`; nothing is redeclared in `src/shared/`.
-2. The renderer only sends identifiers; `BRIDGE_COMMANDS` or the dedicated handler validates them.
-3. The store keeps the envelope; `fix` reaches the screen as is; no sentence outside `i18n/strings`.
-4. `Screen` · `Section` · `Panel` · `Fact`; no hard-coded colour; no primitive reinvented outside `components/ui/`; one component per file; semicolons.
-5. Every async gesture returns its promise; every wait says what is happening; every error says the remedy; every button without a label has its tooltip.
-6. Tests: store on `stubPupitre`, main process on its dependencies or a transcript, screen through Playwright with `assertAccessible(page, "<screen>")`. What floats (dialog, a `Select`'s list) is read through `mount` and `optionsOf` of `__tests__/dom.tsx`, never through `renderToStaticMarkup`. Assertions in `it()`, no `.only`.
-7. `bun --cwd=apps/desktop run lint`, `check:types`, `test` green; `test:e2e` green. Then the real app: `bun run dev:desktop` and the screen opened, not only the tests.
+1. The command and the type come from `contract::schema`; nothing is redeclared by hand, and the gate allows the command.
+2. The screen only sends identifiers; no read or write starts from a draw.
+3. The store keeps the answer as it came; `fix` reaches the screen as the agent wrote it; no sentence outside `i18n`, each one in `EN` and `FR`.
+4. `Screen` · `Section` · `Panel` · `Fact`; tokens only; no primitive reinvented outside `crates/ui`; one component per file.
+5. Every gesture runs through `gesture` and shows its wait on the control that made it; every wait says what is happening; every error says the remedy; every icon-only button is an `IconButton`.
+6. Tests: the store with `#[gpui::test]`; the width matrix passes (`views::router::tests` runs `testing::width_matrix` over every view at 940, 1200, 1440 and 1600 px); keyboard and focus where the screen has a dialog or a form (`crates/ui/src/testing.rs::rooted`, `press(key)`); the demo answers the area's commands (`cargo test -p pupitre-desktop demo`).
+7. `rustfmt --edition 2024 <your files>`, `cargo clippy -p pupitre-desktop --all-targets -- -D warnings`, `cargo test -p pupitre-desktop` green. Then the screen itself: `cargo test -p pupitre-desktop screenshots -- --ignored` and the images under `target/screenshots/` looked at in both themes, or `bun run dev:desktop` and the screen opened. Never point the app at a real server, never open a window from a test.

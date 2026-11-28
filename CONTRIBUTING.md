@@ -1,6 +1,6 @@
 # Contributing to Pupitre
 
-Thanks for wanting to help. Pupitre is a desktop app, a Go agent and a hosted platform that turn a rented Ubuntu server into a workshop for AI agents. Bug reports, fixes, new catalogue modules, documentation and translations are all welcome.
+Thanks for wanting to help. Pupitre is a desktop app, a server agent and a hosted platform that turn a rented Ubuntu server into a workshop for AI agents. Bug reports, fixes, new catalogue modules, documentation and translations are all welcome.
 
 Please read the [code of conduct](./CODE_OF_CONDUCT.md) first. Never report a vulnerability in public: follow [`SECURITY.md`](./SECURITY.md).
 
@@ -25,10 +25,10 @@ git clone https://github.com/React-Consulting-SARL-AU/pupitre.git
 cd pupitre
 bun install
 bun dev                 # the site on :4321, the console on :3000
-bun run dev:desktop     # the desktop app, against the local console
+bun run dev:desktop     # the desktop app in demo mode: no server, no account
 ```
 
-You need Bun 1.3.14, Node 22+, Go 1.26+, Git and OpenSSH. Docker is useful to try the agent on the disposable test server in `apps/agent/test/vps`. No secret, no account and no paid service is needed to develop: what needs a shared secret (mail, social sign-in, storage) simply stays off.
+You need Bun 1.3.14, Node 22+, `rustup` (each Rust workspace pins its toolchain in `rust-toolchain.toml`), Git and OpenSSH. Docker is useful to try the agent on the disposable test server in `apps/agent-rs/test/vps`. No secret, no account and no paid service is needed to develop: what needs a shared secret (mail, social sign-in, storage) simply stays off.
 
 **Never run a development build of the agent against a server you care about.** Use the test container.
 
@@ -37,8 +37,8 @@ You need Bun 1.3.14, Node 22+, Go 1.26+, Git and OpenSSH. Docker is useful to tr
 ```txt
 apps/site        Astro — pupitre.studio: marketing, public docs, blog, legal pages
 apps/web         TanStack Start on Cloudflare Workers — app.pupitre.studio: console, /api/v1, /api/auth
-apps/desktop     Electron — the app
-apps/agent       Go — pupitred, the agent installed on the server
+apps/desktop-rs  Rust on GPUI — the app
+apps/agent-rs    Rust — pupitred, the agent installed on the server
 
 packages/db      Prisma schema, D1 SQL migrations, generated clients
 packages/auth    Better Auth configuration and clients
@@ -77,7 +77,7 @@ These come from [`CLAUDE.md`](./CLAUDE.md) and [`docs/architecture.md`](./docs/a
    bun run test
    ```
 
-   If you touched the agent: `bun --cwd=apps/agent run test` and `bun --cwd=apps/agent run lint`. If you touched a screen, run it — green tests do not prove a screen works.
+   If you touched the agent: `bun --cwd=apps/agent-rs run test` and `bun --cwd=apps/agent-rs run lint`; the app: the same two under `apps/desktop-rs`. If you touched a screen, run it — green tests do not prove a screen works.
 5. **Commit with [Conventional Commits](https://www.conventionalcommits.org/), in English:** `feat(desktop): inspection screen`, `fix(agent): keep the tunnel when the read fails`. The scope is the workspace (`site`, `web`, `api`, `desktop`, `agent`, `shared`, `db`, `auth`, `design`). Never `--no-verify`.
 6. **Open the pull request against `staging`** and fill in the template: what changes, what proves it, the output of the checks.
 
@@ -85,7 +85,7 @@ A maintainer reviews it. Expect questions and requests for changes; they are abo
 
 ## Adding a service to the catalogue
 
-A catalogue module is a Go package in `apps/agent/internal/modules/<category>/<name>`, with a manifest, idempotent named steps, a unit test and a staging test, plus its entry in `packages/shared/src/catalog` and its documentation page on the site. Read [`docs/contracts/service-catalog.md`](./docs/contracts/service-catalog.md) and the `agent-modules` guide in `.claude/skills/agent-modules/SKILL.md`, and start from the closest existing module.
+A catalogue module is a Rust module in the crate of its category under `apps/agent-rs/crates/` (`db/src/redis`, `runtime/src/python`…), with a manifest, idempotent named steps and unit tests on the fake system, tried on the test server in a container, plus its entry in `packages/shared/src/catalog` and its documentation page on the site. Read [`docs/contracts/service-catalog.md`](./docs/contracts/service-catalog.md) and the `agent-modules` guide in `.claude/skills/agent-modules/SKILL.md`, and start from the closest existing module.
 
 ## Contributing with an AI agent
 

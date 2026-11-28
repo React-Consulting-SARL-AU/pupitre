@@ -12,7 +12,7 @@ Everything an agent must read before touching the code, and everything the proje
 | [`monorepo.md`](./monorepo.md) | Tooling: Bun, Turbo, Biome, hooks, CI, Cloudflare Builds, secrets | everyone |
 | [`deploy.md`](./deploy.md) | Going live, step by step: Cloudflare, D1, R2, Stripe, GitHub Actions | the owner |
 | [`runbook.md`](./runbook.md) | A production incident: an onboarding that dies, "Licence requise", a failed release, a lost mail, a fail2ban ban, a lost sudo password or lost devices | the owner |
-| [`desktop.md`](./desktop.md) | The desktop app from the inside: channels to the agent, SSH and keys, account, updates, transfers, file layout | desktop |
+| [`desktop.md`](./desktop.md) | The desktop app from the inside: channels to the agent, terminals, SSH and keys, account, updates, the files it keeps, the import from Pupitre 2, crate layout | desktop |
 | [`security.md`](./security.md) | Threat model with no code secrecy, licence, tokens | web, desktop, agent |
 | [`legal.md`](./legal.md) | The publisher, the code's licence, the published legal pages, what remains to be filled in | everyone |
 | [`contracts/agent-protocol.md`](./contracts/agent-protocol.md) | The JSON protocol between the app and the agent, over SSH | desktop, agent |
@@ -22,7 +22,7 @@ Everything an agent must read before touching the code, and everything the proje
 | [`contracts/config-migrations.md`](./contracts/config-migrations.md) | How a configuration goes from one version to the next, on the VPS and on the laptop | desktop, agent |
 | [`contracts/backups.md`](./contracts/backups.md) | Encrypted backups to the customer's S3 bucket: parts, manifest, restore, `backup.*` commands | desktop, agent, web |
 | [`contracts/platform-mail.md`](./contracts/platform-mail.md) | The platform's mailbox: Email Routing, mailboxes, threads, sending, attachments, real time | web |
-| [`decisions/`](./decisions/) | One decision per file, up to 0018 (source available, free up to three servers). An agent that wants to "improve" a decision reads it first | everyone |
+| [`decisions/`](./decisions/) | One decision per file, up to 0024 (the agent in Rust); 0023 is the desktop app in Rust on GPUI. An agent that wants to "improve" a decision reads it first | everyone |
 | [`tasks/`](./tasks/) | What is decided but waits on an account, a validation or an outside deadline. One file per task, deleted the day it is done | everyone |
 
 ## Writing conventions

@@ -6,10 +6,8 @@ Pupitre is a Bun monorepo. Three surfaces and an agent: the desktop app that dri
 
 | Workspace | Runtime | Responsibility |
 | --- | --- | --- |
-| `apps/desktop-rs` | Rust, GPUI, system `ssh`, since 3.0.0 | Server onboarding, service catalogue, projects, terminals, agents, account, the import from the Electron app |
-| `apps/agent-rs` | Rust, static musl binary, systemd, since 3.0.0 | Probe, install modules, project registry, tmux control, keys, heartbeat, update |
-| `apps/desktop` | Electron 44, React 19, xterm, system `ssh` | The 2.x app, no longer released; leaves the repository once the Rust workspaces read nothing from it |
-| `apps/agent` | Go, static binary, systemd | The 2.x agent, no longer released; same |
+| `apps/desktop-rs` | Rust, GPUI, system `ssh` | Server onboarding, service catalogue, projects, terminals, agents, account, the import of a Pupitre 2 data folder |
+| `apps/agent-rs` | Rust, static musl binary, systemd | Probe, install modules, project registry, tmux control, keys, heartbeat, update |
 | `apps/web` | TanStack Start on Cloudflare Workers | `app.pupitre.studio` console, mounting of `/api/v1` (Elysia) and `/api/auth` (Better Auth), emails, Workflows |
 | `apps/site` | Astro on a Cloudflare Worker with static assets | `pupitre.studio`: marketing, public docs, blog, legal, download |
 | `packages/api` | Elysia + Eden | `/api/v1` contract, typed client, API/DB test harness |
@@ -38,17 +36,17 @@ Pupitre Desktop ──── ssh, customer's key ────▶ pupitred (custo
 
 ## Desktop
 
-Since 3.0.0 the app is `apps/desktop-rs`, a native Rust program drawn with GPUI, which ports the Electron app screen for screen and file for file ([decision 0023](./decisions/0023-desktop-app-in-rust-on-gpui.md), [the desktop app](./desktop.md#from-300-the-rust-app)); what follows describes both, the Electron names being those of `apps/desktop`. The Electron app is not updated to it: its users install 3.0, which imports their data.
+`apps/desktop-rs` is the app: a native Rust program drawn with GPUI ([decision 0023](./decisions/0023-desktop-app-in-rust-on-gpui.md), [the desktop app](./desktop.md)). It replaced the Electron app of 2.x in 3.0.0; a 2.x app is not updated to it: its users install Pupitre 3, which imports their data ([the import](./desktop.md#the-import-from-pupitre-2)).
 
-`apps/desktop` is the Electron app. The main process holds a single SSH channel to each server (`ssh -F <app config>`), writes JSON requests one per line to it and reads responses and events ([protocol](./contracts/agent-protocol.md)). Terminals speak to tmux on the server in its control mode, over the system `ssh` ([the terminals](./desktop.md#the-terminals)). The renderer never touches the system: `contextIsolation`, an explicit preload API, validation of project names against the list the agent has just given.
+One client holds, for each server, a few SSH sessions that run `pupitred serve` (`ssh -F <app config>`): it writes JSON requests one per line and reads responses and events ([protocol](./contracts/agent-protocol.md), [the channels](./desktop.md#the-channels-to-the-agent)). Terminals speak to tmux on the server in its control mode, over the system `ssh` ([the terminals](./desktop.md#the-terminals)). A screen never reaches a server by itself: the client's gate lets through only the commands of its allow-list, to a known server and a service the agent has just listed.
 
 The app's SSH configuration lives in its data folder (`ssh/config`, `keys/<server>` in 0600). The user's `~/.ssh/config` is never rewritten; on their request, the app places a single `Include` line in it pointing to its own file, and removes it the same way, so that `ssh`, editors and coding agents reach its servers by name ([decision 0012](./decisions/0012-ssh-config-include.md)). An existing host can be designated instead.
 
-The account is required. The app asks for a login at first launch, then reads the active organization's licence: free up to `FREE_SERVERS` servers, a licence beyond ([decision 0018](./decisions/0018-source-available-and-free.md)); with a suspended licence, the app enrols no server. Only a development build carries a licence of its own, a mirror of the agent's `dev` tag, and it never leaves the repository.
+The account is required. The app asks for a login at first launch, then reads the active organization's licence: free up to `FREE_SERVERS` servers, a licence beyond ([decision 0018](./decisions/0018-source-available-and-free.md)); with a suspended licence, the app enrols no server. Only a development build — one that talks to the local console — grants itself the right to install, a mirror of the agent's `dev` feature, and it never leaves the repository.
 
 ## Agent
 
-Since 3.0.0 `pupitred` is built from `apps/agent-rs`, in Rust, a byte-for-byte replacement for the Go agent of `apps/agent` with two deliberate differences about detached processes ([decision 0024](./decisions/0024-agent-in-rust.md)); a Go 2.x agent updates to it through `agent.upgrade`. `apps/agent` produced `pupitred` as a static Go binary for `linux/amd64` and `linux/arm64`, installed at `/usr/local/bin/pupitred`, with `/etc/pupitre/` in 0600 root and a systemd unit. It contains the probe, the catalogue's modules, the project registry, tmux control, the app's commands, key synchronization, the heartbeat and its own update.
+`apps/agent-rs` produces `pupitred` as a static Rust binary (musl) for `linux/amd64` and `linux/arm64`, installed at `/usr/local/bin/pupitred`, with `/etc/pupitre/` in 0600 root and a systemd unit. Since 3.0.0 it replaces the Go agent of 2.x byte for byte, with two deliberate differences about detached processes ([decision 0024](./decisions/0024-agent-in-rust.md)); a 2.x agent updates to it through an ordinary `agent.upgrade`. It contains the probe, the catalogue's modules, the project registry, tmux control, the app's commands, key synchronization, the heartbeat and its own update.
 
 It also carries the migration registry for its own configuration: `pupitred migrate` on the machine, `agent.migrate` on the protocol.
 
@@ -58,7 +56,7 @@ Two interfaces: the JSON protocol over SSH for the app (one `pupitred serve` pro
 
 `apps/web` combines TanStack Start, React 19, Vite and the Cloudflare plugin. The console's routes live in `src/routes/`; `src/routes/api/auth/$.ts` delegates to `@pupitre/auth/server`. `/api/v1/*` has no TanStack route: the Worker's entry point, `src/worker.ts`, passes it to `@pupitre/api/server` before Start, in development as in production, along with `/internal/*`, the Email Routing `email` handler, the Workflows and the Durable Objects.
 
-Elysia is mounted on `/api/v1` in `packages/api/src/server.ts` and remains the single contract for the console and the desktop app, consumed through Eden Treaty (`@pupitre/api/client`). Integration tests start the same API on a SQLite file built from D1's migrations, through `@pupitre/api/testing`.
+Elysia is mounted on `/api/v1` in `packages/api/src/server.ts` and remains the single contract for the console and the desktop app: the console consumes it through Eden Treaty (`@pupitre/api/client`), the app through its own HTTP client (`apps/desktop-rs/crates/platform`). Integration tests start the same API on a SQLite file built from D1's migrations, through `@pupitre/api/testing`.
 
 Better Auth lives in `packages/auth` with the Prisma adapter: magic link, GitHub, `deviceAuthorization` and `bearer` for the desktop app, `organization` with the `owner`, `admin`, `member` roles, `admin` for support, `openAPI`. Passkeys, `twoFactor` and `sso` are added without a migration. A personal organization is created at sign-up: everything belongs to an organization.
 
@@ -73,12 +71,12 @@ Prisma 7 on the Cloudflare D1 adapter, one database per environment, bound to th
 - `apps/*` never imports another `apps/*`.
 - `@pupitre/api/lib/*` is importable only inside `packages/api`; apps go through `./server`, `./client`, `./testing`.
 - The Prisma Node entries (`@pupitre/db/client`) are forbidden in code that ships to Workers; the `@pupitre/db/cloudflare/*` variants substitute for them.
-- `apps/agent` depends on no TypeScript package; it consumes the JSON Schema exported from `packages/shared`. So do `apps/agent-rs` and `apps/desktop-rs`; the app also reads `apps/desktop-rs/contract/app.json`, its update feed's schema and the tables that exist only in TypeScript.
+- `apps/agent-rs` and `apps/desktop-rs` depend on no TypeScript package: they consume the JSON Schema and the fixtures that `contracts:export` writes from `packages/shared` into `apps/agent-rs/contract/`; the app also reads `apps/desktop-rs/contract/app.json`, its update feed's schema and the tables that exist only in TypeScript, and its build reads the tokens, fonts, logos and ANSI palette of `packages/design`.
 - `scripts/assert-package-boundaries.ts` checks all of this at lint time.
 
 ## Environment
 
-The web's public variables are `VITE_*`; secrets are runtime variables or Wrangler secrets. `.env.local` at the root is the single source of local secrets; `.env.example` lists their names, aligned with `apps/web/wrangler.jsonc`. The desktop app has no secret: token through `safeStorage`, keys in its data folder.
+The web's public variables are `VITE_*`; secrets are runtime variables or Wrangler secrets. `.env.local` at the root is the single source of local secrets; `.env.example` lists their names, aligned with `apps/web/wrangler.jsonc`. The desktop app has no secret: its token is an item of the system keychain, its keys are in its data folder.
 
 ## Deployment
 

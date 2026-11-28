@@ -9,7 +9,7 @@ An update reinstalls nothing. The agent binary is replaced, the app updates itse
 | Side | Files | Registry | Backups |
 | --- | --- | --- | --- |
 | Agent, on the VPS | `/etc/pupitre/install.json`, `/etc/pupitre/env`, `/etc/pupitre/projects.local.json`, any other file of `/etc/pupitre` that a migration names, and the licence cache `/var/lib/pupitre/license.json` (`PUPITRE_LICENSE_PATH`) with its predecessor `entitlement.json` | `/etc/pupitre/migrations.json` | `/var/lib/pupitre/config-backups/<timestamp>-r<revision>/`, the last five batches |
-| App, on the laptop | `servers.json`, `account.json`, `transfers.json`, `forwards.json`, `preferences.json`, `connections/<provider>.json`, `access/<server>.json` in the data folder; since 3.0.0 also `memory.json` | the `version` field of the file itself | `<file>.r<revision>`, beside it; `<file>.corrupt` for a file that cannot be read |
+| App, on the laptop | `servers.json`, `account.json`, `transfers.json`, `forwards.json`, `preferences.json`, `connections/<provider>.json`, `access/<server>.json`, `memory.json` in the data folder | the `version` field of the file itself | `<file>.r<revision>`, beside it; `<file>.corrupt` for a file that cannot be read |
 
 What the registry does **not** own:
 
@@ -72,7 +72,7 @@ What stays open is the view of the machine and the exit doors: `hello`, `ping`, 
 
 ## The order of an update
 
-The app updates the agent, so it is the one that chains the steps. `runAgentUpgrade` does, in this order:
+The app updates the agent, so it is the one that chains the steps. `run_agent_upgrade` (`apps/desktop-rs/crates/platform/src/agent_update.rs`) does, in this order:
 
 1. **`agent.upgrade`** — the binary is verified, replaced, the unit restarted. One update at a time (`busy` otherwise), and never during an installation, a backup or a restore: the restart would cut it. If the new binary does not answer `hello`, the old one comes back, and with it the configuration: the batch the new binary saved before migrating is put back, revision included, before the old one restarts — otherwise it would find an `ahead` configuration and refuse almost everything. It is the only restore the agent does by itself: that batch is a few seconds old, nothing has been configured since.
 2. **The channel is closed.** The `pupitred serve` that answers us still holds the file it opened: the replacement is done by a `rename`, so only a new session reaches the version just installed. Without this closing, everything that follows queries the old binary.
@@ -87,9 +87,9 @@ Five rules. They are not negotiable; the rest is taste.
 
 1. **Idempotent.** Replayed on an already migrated machine, it changes nothing. That is what makes a recovery after a cut safe.
 2. **No effect on an absent file.** A machine that never held this file has nothing to carry, and the migration leaves it alone.
-3. **It reads raw JSON, never today's type.** `ctx.JSON()` returns a `map[string]any`, `ctx.Lines()` lines. Decoding into the Go struct of the moment would drop, along the way, any field that struct no longer names — which is precisely what the migration exists to carry.
+3. **It reads raw JSON, never today's type.** `ctx.json(&target)` returns a JSON object as a map, `ctx.lines(&target)` lines. Deserializing into the struct of the moment would drop, along the way, any field that struct no longer names — which is precisely what the migration exists to carry.
 4. **Its identifier is fixed forever.** It is what the machine remembers. A number that moves is a migration that runs twice or not at all. None is deleted, none is reordered: they are added.
-5. **It touches only what it declares.** `Touches` is what is saved before the batch, hence what can be put back. A file written without being declared does not come back.
+5. **It touches only what it declares.** `touches` is what is saved before the batch, hence what can be put back. A file written without being declared does not come back.
 
 ## The batch is a transaction
 
@@ -115,27 +115,24 @@ sudo pupitred migrate --restore=20260911T100000Z-r3
 
 ## Adding a migration
 
-Agent side — `apps/agent/internal/migrate/migrations.go`:
+Agent side — one more line at the end of `all()` in `apps/agent-rs/crates/migrate/src/migrations.rs`, and its function below:
 
-```go
-func All() []Migration {
-	return []Migration{
-		{
-			ID:      1,
-			Slug:    "rename-timezone",
-			Since:   "0.5.0",
-			Touches: []Target{TargetInstall},
-			Apply:   renameTimezone,
-		},
-	}
+```rust
+pub fn all() -> Vec<Migration> {
+    vec![
+        // …
+        migration(10, "processes-port-span", "2.2.0", &[Target::PROJECTS], processes_port_span),
+        migration(11, "rename-timezone", "3.1.0", &[Target::INSTALL], rename_timezone),
+    ]
 }
 ```
 
-App side — `apps/desktop/src/main/servers-migrations.ts`, `account-migrations.ts`, `transfers-migrations.ts`, `forwards-migrations.ts`, `preferences-migrations.ts`, `connections-migrations.ts` or `access-migrations.ts`, read and written by `versionedFile()` of `store-migrations.ts` (written beside then renamed, a file of a newer version never rewritten):
+App side — one more entry in the file's registry in `apps/desktop-rs/crates/data/src/migrations.rs` (`SERVERS_MIGRATIONS`, `ACCOUNT_MIGRATIONS`, `TRANSFERS_MIGRATIONS`, `FORWARDS_MIGRATIONS`, `PREFERENCES_MIGRATIONS`, `CONNECTIONS_MIGRATIONS`, `ACCESS_MIGRATIONS` or `MEMORY_MIGRATIONS`), read and written by `VersionedFile` of `crates/data/src/files.rs` (written beside then renamed, a file of a newer version never rewritten):
 
-```ts
-export const SERVERS_MIGRATIONS: readonly StoreMigration[] = [
-  { apply: keptTheirOwnPort, id: 4, slug: "port-per-server" },
+```rust
+pub static SERVERS_MIGRATIONS: &[StoreMigration] = &[
+    StoreMigration { id: 4, slug: "ssh-name-from-name", apply: ssh_name_from_name },
+    StoreMigration { id: 5, slug: "port-per-server", apply: kept_their_own_port },
 ];
 ```
 
@@ -145,26 +142,31 @@ One test per migration: the earlier shape as input, the later shape as output, a
 
 A new machine is **stamped at the current revision without anything running** — there is no yesterday's shape to carry, and the registry says so to whoever reads it later.
 
-## The app's connections registry
+## The app's registries
 
-`connections-migrations.ts`, for `connections/<provider>.json`.
+All in `apps/desktop-rs/crates/data/src/migrations.rs`, for the files of the app's folder, `<app data>/dev.pupitre.app` ([the desktop app](../desktop.md#the-files-the-app-keeps)). Each registry has a **baseline**: a file is written at the highest number of its registry, or at the baseline when no entry goes higher; a file read without a `version` is at revision zero. The numbers and slugs up to 3.0.0 are those the Electron app of 2.x wrote, so a file the import copies at revision *n* is read by the same steps; a change of shape is one more entry, numbered after the last.
 
-| No. | Slug | What changes |
-| --- | --- | --- |
-| 1 | `account-id-name` | Cloudflare named its account `accountId` and `accountName` before there was a second connection; every connection names it `id` and `name`. Both keys are renamed when present, without overwriting an `id` or a `name` already there; a record without an account is not touched. The code now reads only `id` and `name`. |
-
-## The Rust app's files, since 3.0.0
-
-The Rust app keeps its own folder, `<app data>/dev.pupitre.app` ([the desktop app](../desktop.md#from-300-the-rust-app)), and the same registries: `apps/desktop-rs/crates/data/src/migrations.rs` carries each Electron registry entry under the same number and slug, so a file the import copies at revision *n* is read by the same steps an Electron app would have run. A change of shape from 3.0.0 on is one more entry there, never in `apps/desktop`, which no longer ships.
-
-| File | Registry | Baseline | Note |
+| File | Registry | Baseline | Entries |
 | --- | --- | --- | --- |
-| `servers.json`, `account.json`, `transfers.json`, `forwards.json`, `preferences.json`, `connections/<provider>.json`, `access/<server>.json` | the Electron ones, ported | the Electron revisions | `access/<server>.json` names keychain items instead of holding sealed keys; `<provider>.token` and `sudo/<id>.password` no longer exist, their values are keychain items |
-| `memory.json` | `MEMORY_MIGRATIONS`, empty | 1 | new: what the window remembers between runs, which Electron kept in the renderer's `localStorage` — the navigation, the onboarding's progress, the folded sidebar, the theme, the language. Its keys keep the names Electron gave them (`pupitre.navigation.v1` …): each screen owns its own |
-| `imported-from-electron.json` | none | — | a marker, `{ from, at }` after an import or `{ declined: true, at }`; never migrated, only read to know whether to offer the import at launch |
-| `update-pending.json` | none | — | the version being tried after an update and the one to go back to; written and removed by the updater around one launch |
+| `servers.json` | `SERVERS_MIGRATIONS` | 3 | 4 `ssh-name-from-name` |
+| `account.json` | `ACCOUNT_MIGRATIONS` | 0 | 1 `organizations-listed`, 2 `subscription-carried`, 3 `license-renamed` |
+| `transfers.json` | `TRANSFERS_MIGRATIONS` | 1 | none |
+| `forwards.json` | `FORWARDS_MIGRATIONS` | 1 | 2 `kept-forwards-default` |
+| `preferences.json` | `PREFERENCES_MIGRATIONS` | 1 | 2 `launch-at-login-default`, 3 `local-agents-default`, 4 `local-agents-unattended-default`, 5 `zoom-default` |
+| `connections/<provider>.json` | `CONNECTIONS_MIGRATIONS` | 0 | 1 `account-id-name` |
+| `access/<server>.json` | `ACCESS_MIGRATIONS` | 0 | none |
+| `memory.json` | `MEMORY_MIGRATIONS` | 1 | none |
 
-**The import is a copy, not a migration.** It reads the Electron folder as it stands — files at whatever revision the last 2.x left, LevelDB for `localStorage`, secrets unsealed with the key Electron's `safeStorage` kept in the system keychain — and writes the Rust folder. The copied files then go through the registry like any file found at an older revision. The Electron folder is never written, so a user who goes back to 2.x finds it as they left it.
+Two of these exist only since 3.0.0, and no 2.x app ever wrote them:
+
+- **Preferences revision 5, `zoom-default`**: the View menu's zoom arrived with the Rust app; a `preferences.json` without a numeric `zoom` receives `1`.
+- **`memory.json`**: what the window remembers between runs, which the Electron app kept in its `localStorage` — the navigation, the onboarding's progress, the folded sidebar, the theme, the language. Its keys keep the names they had there (`pupitre.navigation.v1` …): each screen owns its own.
+
+`connections` revision 1, `account-id-name`: Cloudflare named its account `accountId` and `accountName` before there was a second connection; every connection names it `id` and `name`. Both keys are renamed when present, without overwriting an `id` or a `name` already there; a record without an account is not touched. The code now reads only `id` and `name`.
+
+Files of the folder that no registry owns: `imported-from-electron.json`, a marker — `{ from, at }` after an import or `{ declined: true, at }` — never migrated, only read to know whether to offer the import at launch; `update-pending.json`, the version being tried after an update and the one to go back to, written and removed by the updater around one launch. No file holds a secret: `access/<server>.json` names keychain items, and the tokens and sudo passwords are keychain items too.
+
+**The import from Pupitre 2 is a copy, not a migration.** It reads the Electron app's folder as it stands — files at whatever revision the last 2.x left, LevelDB for `localStorage`, secrets unsealed with the key Electron's `safeStorage` kept in the system keychain — and writes the app's own folder. The copied files then go through the registries like any file found at an older revision. The Electron folder is never written, so a user who goes back to 2.x finds it as they left it.
 
 ## The agent's registry
 
@@ -177,6 +179,6 @@ The Rust app keeps its own folder, `<app data>/dev.pupitre.app` ([the desktop ap
 | 5 | `projects-runtimes` | Each line of `projects.local.json` carries `runtimes`, the version pinned per tool; earlier lines name none and receive `{}`. A line that already answers is left as is. |
 | 6 | `key-signers` | Keys approved by a device ([decision 0014](../decisions/0014-keys-approved-by-a-device.md)): the agent only installs a key if it is already a signer or a signed approval admits it. Each key of the managed block of `/home/dev/.ssh/authorized_keys` that can sign — ed25519 or ecdsa on a NIST curve, without options — becomes a signer in `/etc/pupitre/signers.json`, `via: "migration"`, so the update locks nobody out. An RSA key or one held by options is not carried over. A `signers.json` already there, a file that is absent, unreadable or linked outside `.ssh`, an empty block: nothing is written. |
 | 7 | `projects-protected` | The access gate ([decision 0017](../decisions/0017-access-gate.md)): each line of `projects.local.json` that says nothing about `protected` receives `true`, so that a project published before the update no longer answers without a key. A line that already answers, `false` included, is left as is; a process receives nothing and follows its project. |
-| 8 | `license-cache` | The `entitlement` → `license` rename ([decision 0018](../decisions/0018-source-available-and-free.md)), since 2.0.0: the cache `/var/lib/pupitre/entitlement.json` becomes `/var/lib/pupitre/license.json`, copied as is rather than awaited from the platform, so that an offline server keeps its seven days of tolerance. A `license.json` already there is not overwritten; the old file goes in every case. Without an old file, nothing is done. Targets `TargetEntitlement` and `TargetLicense`. |
-| 9 | `browser-without-gallery` | The screenshot gallery is gone since 2.1.0, and with it the name it was published under: `config["ai.browser"].subdomain` leaves `/etc/pupitre/install.json`. The other fields of `ai.browser` and the other modules are left as is; an `install.json` without that field is not rewritten. Targets `TargetInstall`. |
-| 10 | `processes-port-span` | Port spans ([decision 0020](../decisions/0020-port-spans.md)), since 2.2.0: every process of `projects.local.json` that names no `port_span` receives `1`, the one port it held so far. A process that already names one is left as is, and a registry where every process does is not rewritten. Targets `TargetProjects`. |
+| 8 | `license-cache` | The `entitlement` → `license` rename ([decision 0018](../decisions/0018-source-available-and-free.md)), since 2.0.0: the cache `/var/lib/pupitre/entitlement.json` becomes `/var/lib/pupitre/license.json`, copied as is rather than awaited from the platform, so that an offline server keeps its seven days of tolerance. A `license.json` already there is not overwritten; the old file goes in every case. Without an old file, nothing is done. Targets `Target::ENTITLEMENT` and `Target::LICENSE`. |
+| 9 | `browser-without-gallery` | The screenshot gallery is gone since 2.1.0, and with it the name it was published under: `config["ai.browser"].subdomain` leaves `/etc/pupitre/install.json`. The other fields of `ai.browser` and the other modules are left as is; an `install.json` without that field is not rewritten. Targets `Target::INSTALL`. |
+| 10 | `processes-port-span` | Port spans ([decision 0020](../decisions/0020-port-spans.md)), since 2.2.0: every process of `projects.local.json` that names no `port_span` receives `1`, the one port it held so far. A process that already names one is left as is, and a registry where every process does is not rewritten. Targets `Target::PROJECTS`. |
