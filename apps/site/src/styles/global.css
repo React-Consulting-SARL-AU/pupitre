@@ -725,13 +725,14 @@
 }
 
 @utility faq-marker {
-  display: flex;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 28px;
+  height: 28px;
   color: var(--ink-3);
+  /* Two drawn strokes on whole pixels: a "+" glyph sits where its font puts it, never at the centre. */
+  background:
+    linear-gradient(currentColor, currentColor) center / 10px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 2px 10px no-repeat;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-full);
   transition:

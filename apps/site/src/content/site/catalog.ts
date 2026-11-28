@@ -242,8 +242,8 @@ export const CATALOG: CatalogGroup[] = [
         id: "ai.browser",
         name: { en: "Headless browser", fr: "Navigateur headless" },
         detail: {
-          en: "Headless Chrome and the libraries it needs, which the screenshot tool of Pupitre’s MCP server uses to show a page to the AI agent.",
-          fr: "Chrome headless et les bibliothèques dont il a besoin, dont l’outil de capture du serveur MCP de Pupitre se sert pour montrer une page à l’agent IA.",
+          en: "Headless Chrome and the libraries it needs, handed to Claude Code and Codex through the Playwright MCP server so an agent looks at the page it changed.",
+          fr: "Chrome headless et les bibliothèques dont il a besoin, remis à Claude Code et à Codex par le serveur MCP Playwright pour qu’un agent regarde la page qu’il a modifiée.",
         },
       },
     ],

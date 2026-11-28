@@ -2,7 +2,7 @@
 title: "Third-party software"
 description: "The open-source components the desktop app and the agent are built on, their licences, and what those licences let you do."
 locale: en
-updated: 2026-10-01
+updated: 2026-11-28
 order: 10
 ---
 
@@ -12,21 +12,27 @@ The desktop app and the agent are source-available software, under Pupitre's [li
 
 | Component | Role | Licence |
 | --- | --- | --- |
-| Electron, with Chromium and Node.js | the app's window and process | MIT; Chromium under a BSD licence and the licences of its own components |
-| React and React DOM | the interface | MIT |
-| Base UI | the interface controls | MIT |
-| CodeMirror and Lezer | the file editor | MIT |
-| xterm.js | the terminals | MIT |
-| electron-updater | updates | MIT |
-| Zustand | the interface state | MIT |
-| react-markdown and remark-gfm | Markdown rendering | MIT |
+| The Rust standard library | the language the app is written in | MIT or Apache License 2.0 |
+| GPUI | the app's window and drawing | Apache License 2.0 |
+| gpui-base | the behaviour of the interface controls | Apache License 2.0 |
+| alacritty_terminal | the terminals | Apache License 2.0 |
+| tree-sitter | syntax colouring in the file editor | MIT |
+| rustls, with ring | encrypted connections to the platform | Apache License 2.0, ISC or MIT; ring under Apache License 2.0 and ISC |
+| ureq | requests to the platform | MIT or Apache License 2.0 |
+| keyring | the system keychain | MIT or Apache License 2.0 |
 | Lucide | the icons | ISC |
 | Bricolage Grotesque | the heading font | SIL Open Font License 1.1 |
 | JetBrains Mono | the font of paths, commands and figures | SIL Open Font License 1.1 |
 
+The app also links several hundred smaller Rust libraries. Nearly all are under the MIT licence, the Apache License 2.0, a BSD licence, ISC, Zlib or the Unicode licence. A few are under the Mozilla Public License 2.0, used unmodified: their source is the one their authors publish.
+
+Versions 2.x of the app were built on Electron, with Chromium and Node.js. Their notices are sent on request, as below.
+
 ## The agent
 
-The `pupitred` agent is written in Go and embeds only the language's standard library, under the three-clause BSD licence, copyright The Go Authors.
+The `pupitred` agent is written in Rust. It embeds the Rust standard library, under the MIT licence or the Apache License 2.0; rustls with graviola for encrypted connections, under the Apache License 2.0, ISC or MIT; and about a hundred smaller Rust libraries, each under the MIT licence, the Apache License 2.0, a BSD licence, ISC or Zlib.
+
+Versions 2.x of the agent were written in Go and embedded only that language's standard library, under the three-clause BSD licence, copyright The Go Authors.
 
 ## The site and the console
 

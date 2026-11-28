@@ -100,10 +100,10 @@ Les étapes elles-mêmes sont décrites dans [l’onboarding, pas à pas](/fr/do
 
 ## L’app a rencontré une erreur
 
-Quand l’app tombe sur une erreur qu’elle n’attendait pas, elle propose **Relancer** : elle rouvre là où elle était, et les sessions sur vos serveurs continuent de tourner. Ce qui s’est passé est écrit sur votre ordinateur, dans un fichier que le support vous demandera :
+Quand l’app s’arrête sur une erreur qu’elle n’attendait pas, rouvrez-la : les sessions sur vos serveurs continuent de tourner, et elle les retrouve. Ce qui s’est passé est écrit sur votre ordinateur, dans un fichier que le support vous demandera :
 
-- macOS : `~/Library/Application Support/Pupitre/logs/main.log`
-- Windows : `%APPDATA%\Pupitre\logs\main.log`
-- Linux : `~/.config/Pupitre/logs/main.log`
+- macOS : `~/Library/Application Support/dev.pupitre.app/logs/crash.log`
+- Windows : `%APPDATA%\dev.pupitre.app\logs\crash.log`
+- Linux : `~/.config/dev.pupitre.app/logs/crash.log`
 
-Le fichier ne garde que les erreurs, sans mot de passe ni jeton, et les trois précédents à côté (`main.1.log`…). Joignez-le à votre message au support.
+Chaque arrêt y ajoute la version de l’app, l’heure, le message de l’erreur, l’endroit du programme où elle s’est produite et votre dernier geste. Joignez-le à votre message au support.

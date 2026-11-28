@@ -1,0 +1,73 @@
+---
+title: "Réécrire Pupitre en Rust en un jour, à peu près"
+description: L'app Electron et l'agent Go sont devenus deux programmes Rust entre un après-midi et le suivant. Ce qu'il a fallu, ce que cela a coûté en tokens, et les trois défauts qui ont quand même atteint la première version.
+locale: fr
+date: 2026-11-28
+author: Jordan Monier
+translation: rewriting-pupitre-in-rust-in-a-day
+order: 3
+---
+
+Pupitre 3 est sorti aujourd'hui. L'app de bureau, écrite avec Electron, et l'agent qui tourne sur votre serveur, écrit en Go, sont désormais deux programmes Rust. Rien d'autre n'a changé : mêmes écrans, mêmes mots, mêmes fichiers sur le serveur, même protocole entre les deux.
+
+Je n'en ai rien écrit à la main. Claude Code l'a fait, et voici comment, avec les vrais chiffres.
+
+## Le calendrier
+
+J'ai envoyé le premier message le 27 novembre à 16 h 50. La version 3.0.0 a été taguée le 28 novembre à 17 h 07 : vingt-quatre heures et dix-sept minutes plus tard.
+
+Ce n'était pas la version qui fonctionnait. La 3.0.0 plantait à son premier lancement, sur mon propre Mac. La 3.0.1 corrigeait le plantage, puis n'importait rien de Pupitre 2. La 3.0.2, taguée à 19 h 27, est celle que j'utilise maintenant. Donc : un jour jusqu'à une version, et environ vingt-sept heures jusqu'à une version qui tient.
+
+## Ce qui a été réécrit
+
+| | Avant | Après |
+| --- | --- | --- |
+| Agent | Go, 110 000 lignes | Rust, 110 000 lignes |
+| App | TypeScript sur Electron, 137 000 lignes | Rust sur GPUI, 168 000 lignes |
+| Tests | | 1 823 sur l'agent, 1 456 sur l'app |
+
+Sur mon Mac, l'app occupe maintenant 96 Mo de mémoire fenêtre ouverte, et 54 Mo en arrière-plan.
+
+## La méthode
+
+**Le contrat n'a pas bougé.** Le protocole entre l'app et l'agent, et la forme de chaque fichier sous `/etc/pupitre`, étaient figés avant la première ligne de Rust. Une réécriture qui redessine en même temps, ce sont deux projets ; ici il n'y en avait qu'un.
+
+**L'ancien code était le test.** L'agent Go avait des échanges enregistrés pour ses tests. L'agent Rust rejoue ces mêmes enregistrements et doit répondre à l'octet près. Sur un serveur jetable, les deux agents ont tourné côte à côte : mêmes requêtes, mêmes réponses, mêmes fichiers écrits sur le disque. L'app a été comparée à celle d'Electron écran par écran, à quatre largeurs de fenêtre.
+
+**Une page d'abord.** Avant de répartir le travail, un seul écran a été construit de bout en bout : la page d'un projet, sur un serveur de démonstration. Je l'ai regardée, je l'ai trouvée convaincante, et c'est seulement là que le reste a commencé.
+
+**Beaucoup d'agents, des frontières strictes.** Une session Claude Fable 5.2 tenait le plan et lisait chaque résultat. Elle confiait des lots à des agents Claude Opus 5.5, plus de cinquante dans la journée. Le premier essai, six agents à la fois sur le même crate, a échoué : ils cassaient le build les uns des autres et remplissaient les écrans de substituts. Ce qui a fonctionné : finir d'abord les pièces communes, nommer un agent propriétaire de chaque crate partagé, et donner à tous les autres des dossiers que personne d'autre ne touchait.
+
+**Une vraie machine avant de dire « fini ».** Des tests verts cachaient de vrais défauts. Un conteneur Docker faisant tourner un Ubuntu complet a trouvé ce que les tests unitaires ne pouvaient pas voir : des durées mesurées sur la mauvaise horloge, un démon Gradle qui survivait à « Arrêter », une première sauvegarde jamais due. Ce même serveur a ensuite été mis à jour de l'agent Go vers l'agent Rust, puis ramené en arrière.
+
+**Trois systèmes en CI.** L'app n'avait jamais été compilée sous Windows ni Linux avant la pull request. La CI y a trouvé un vrai défaut, et trente-sept tests qui supposaient un shell Unix.
+
+## Ce que cela a coûté
+
+Compté dans les transcriptions de la session elle-même, jusqu'à ce soir, versions correctives comprises :
+
+| | Tokens |
+| --- | --- |
+| Lus depuis le cache | 5 942 millions |
+| Écrits dans le cache | 54 millions |
+| Sortie | 12,4 millions |
+| Entrée hors cache | 0,03 million |
+| **Total** | **environ 6,0 milliards** |
+
+Cela représente environ 14 000 appels au modèle. Quatre-vingt-dix-neuf pour cent des tokens sont des lectures de cache : un agent relit sa propre conversation à chaque appel, et c'est le cache qui rend cela abordable.
+
+Aux prix publics de l'API d'Anthropic, ces mêmes tokens reviennent à environ **1 740 $** : à peu près 1 620 $ pour les agents Claude Opus 5.5 et 120 $ pour la session Claude Fable 5.2 qui les dirigeait. C'est une estimation : j'ai fait tourner tout cela sur une offre Claude, pas sur l'API, et les tarifs d'écriture en cache sont les multiplicateurs standard.
+
+## Ce qui a quand même mal tourné
+
+Trois défauts ont atteint une version publiée, et aucun n'était dans le code que les tests couvraient.
+
+- **Le premier lancement plantait.** Avec les données de Pupitre 2 sur la machine, l'app affichait l'écran d'import avant d'avoir câblé son propre moteur, et l'icône de la barre des menus avait besoin de ce moteur. Tous les bancs d'essai partaient d'un dossier déjà prêt.
+- **L'import ne reprenait rien.** L'importeur cherchait un dossier nommé `Pupitre`. Le Pupitre 2 installé garde ses données dans `@pupitre/desktop`. Tous les essais avaient désigné le dossier à la main.
+- **Un lien de connexion ne menait nulle part.** Celui-là venait de l'outillage : une copie de l'app montée pour vérifier la version s'était enregistrée pour les liens `pupitre://`, puis avait disparu.
+
+Les trois ont la même cause. Les chemins essayés étaient ceux que quelqu'un avait choisi d'essayer. Le premier lancement d'une vraie installation, sur une vraie machine avec des mois d'historique, n'en fait pas partie tant qu'une personne ne l'a pas fait.
+
+## Ce que je garderais
+
+Figer le contrat. Faire de l'ancien programme le juge du nouveau. Construire une page avant d'en construire cinquante. Donner à chaque agent son propre terrain. Faire tourner sur une vraie machine avant de croire un test. Et installer soi-même la version avant de dire à qui que ce soit qu'elle est sortie.

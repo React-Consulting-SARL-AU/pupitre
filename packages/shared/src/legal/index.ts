@@ -193,7 +193,7 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
   { slug: "cookies", order: 7, updated: "2026-10-02" },
   { slug: "sub-processors", order: 8, updated: "2026-10-02" },
   { slug: "security", order: 9, updated: "2026-10-02" },
-  { slug: "third-party", order: 10, updated: "2026-10-01" },
+  { slug: "third-party", order: 10, updated: "2026-11-28" },
   { slug: "legal-notice", order: 11, updated: "2026-10-01" },
   { slug: "changes", order: 12, updated: "2026-10-02" },
 ]

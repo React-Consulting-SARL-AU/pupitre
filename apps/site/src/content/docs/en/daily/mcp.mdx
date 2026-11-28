@@ -1,6 +1,6 @@
 ---
 title: MCP server
-description: The tools Claude Code and Codex get on the server to start projects, read logs and look at a page, and what they cannot do with them.
+description: The tools Claude Code and Codex get to start projects, read logs, query databases and follow git, on the server and from your own computer, and what they cannot do with them.
 locale: en
 section: daily
 sectionOrder: 2
@@ -15,10 +15,23 @@ An AI agent on the server drives your projects through Pupitre rather than throu
 - **Logs**: the last lines of each process of a project, or of a service.
 - **Services**: start, stop, restart a service already installed.
 - **Databases**: read and change a PostgreSQL, MySQL, MariaDB, MongoDB or Redis database on the server, with the application account, without asking you for a password or sudo. See [Databases and AI agents](/docs/daily/databases/).
+- **Git**: the branch checked out in a project's folder, how far it is behind and ahead, whether files changed; and a pull that fetches the commits pushed to its branch, then restarts what was running.
 - **Status and doctor**: the machine, its services, every project and the state of each process; the machine's checks with the fix of each failure.
-- **Screenshot**: opens a page in the headless browser of `ai.browser` and hands the image to the agent, so it looks at the page it just changed instead of describing what it thinks it did. A project is captured on its local address, so the [access key](/docs/daily/access/) does not get in the way.
 
-A screenshot is taken in a private temporary folder, read back and removed. Nothing is kept on the server, and no address points at it.
+| Tool | What it does |
+| --- | --- |
+| `status` | the machine, its services and its projects, with the state, port and address of each process |
+| `doctor` | the machine's checks, each passed or not, with its fix |
+| `project_list` | every project, its folder, its processes, their ports and public routes |
+| `project_start`, `project_stop`, `project_restart` | a project's processes, or only the one named |
+| `project_logs` | the last lines its processes wrote |
+| `project_git_status`, `project_pull` | where its branch stands, and fetching what was pushed |
+| `service_start`, `service_stop`, `service_restart`, `service_logs` | a service already installed, by its id |
+| `db_query` | the server's databases |
+
+## Looking at a page
+
+Pupitre's server has no screenshot tool. With `ai.browser` installed, Claude Code and Codex also get the Playwright MCP server, and the agent drives that browser itself: it opens the page it just changed, on the project's local address, so the [access key](/docs/daily/access/) does not get in the way. Nothing is kept on the server.
 
 ## What it cannot do
 
@@ -28,8 +41,25 @@ That is why Claude Code may use these tools without asking you each time: `ai.cl
 
 It opens no port: the agent launches it and talks to it over its standard input and output.
 
+## From your own computer
+
+The agents on your laptop can reach the server too. In the app, **Settings › AI agents**, one switch declares two MCP servers in Claude Code, Claude Desktop and Codex on your computer, and takes them out when you turn it off:
+
+- **`pupitre`** sets the server up: the catalogue, installing or removing a service, declaring, changing or removing a project, and opening a [local port](/docs/daily/ports/).
+- **`pupitre-<server>`**, one per machine, is the server's own MCP server described above, reached over the app's SSH session: start, stop, logs, databases, status.
+
+| Tool of `pupitre` | What it does |
+| --- | --- |
+| `servers` | your servers, and the name of each one's own MCP server |
+| `catalog` | the services Pupitre can install |
+| `module_install`, `module_uninstall` | a service of the catalogue |
+| `project_list`, `project_detect`, `project_add`, `project_update`, `project_remove` | the projects declared on a server |
+| `forward_open`, `forward_list`, `forward_close` | local ports |
+
+A change to the server waits for your answer in a window the app draws over every page; a refused one is not retried. You can let changes through without the window, in the same settings. Secrets are never passed this way: you fill them in the app.
+
+While the switch is on, the app stays in the menu bar once its window is closed, so the agents still find it. This is available on macOS and Linux.
+
 ## On a server already installed
 
 Update the agent from the app. Once the agent is up to date, the app updates the installed AI agent modules: they declare the MCP server and rewrite the machine context and the skills, which now point to these tools first.
-
-Screenshots taken before that, in `~/shots`, stay where they are.
