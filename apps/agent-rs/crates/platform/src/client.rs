@@ -1,6 +1,7 @@
 use std::net::IpAddr;
-use std::sync::mpsc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
 
 use contract::{AgentStateKey, BackupBeat, BackupDeclaration, KeysBeat};
 use gocompat::context::Context;
@@ -302,23 +303,46 @@ struct Base {
     port: String,
 }
 
-/// The transport runs on its own thread so a cancelled context hands the line back at once, as Go's request context does.
 fn run(ctx: &Context, call: Call) -> Outcome {
+    let timeout = call.timeout;
+
+    bounded(ctx, timeout, move |answered| perform(call, answered))
+}
+
+/// On its own thread, so a cancelled context or Go's Client.Timeout ends the wait even before ureq's timers start.
+fn bounded(ctx: &Context, timeout: Duration, work: impl FnOnce(&AtomicBool) -> Outcome + Send + 'static) -> Outcome {
     if ctx.is_done() {
         return Outcome::Unsent(Failure::Canceled);
     }
 
+    let deadline = Instant::now() + timeout;
+    let answered = Arc::new(AtomicBool::new(false));
+
     let (sender, receiver) = mpsc::channel();
-    std::thread::spawn(move || sender.send(perform(call)));
+    {
+        let answered = answered.clone();
+        std::thread::spawn(move || sender.send(work(&answered)));
+    }
 
     loop {
-        match receiver.recv_timeout(CANCEL_POLL) {
+        let left = deadline.saturating_duration_since(Instant::now());
+
+        match receiver.recv_timeout(left.min(CANCEL_POLL)) {
             Ok(outcome) => return outcome,
             Err(mpsc::RecvTimeoutError::Timeout) if ctx.is_done() => return Outcome::Unsent(Failure::Canceled),
+            Err(mpsc::RecvTimeoutError::Timeout) if Instant::now() >= deadline => return expired(&answered),
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return Outcome::Unsent(Failure::Other("transport thread lost".to_string())),
         }
     }
+}
+
+fn expired(answered: &AtomicBool) -> Outcome {
+    if answered.load(Ordering::SeqCst) {
+        return Outcome::Broken(Failure::Timeout { reading_body: true });
+    }
+
+    Outcome::Unsent(Failure::Timeout { reading_body: false })
 }
 
 /// Keeping the code is what tells a revoked token apart from a network that flinched.
@@ -342,4 +366,37 @@ fn operation(method: &str) -> String {
 
 fn loopback(host: &str) -> bool {
     host == "localhost" || host.parse::<IpAddr>().is_ok_and(|address| address.is_loopback())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TIMEOUT: Duration = Duration::from_millis(40);
+
+    fn stalled(answer: bool) -> impl FnOnce(&AtomicBool) -> Outcome + Send + 'static {
+        move |answered| {
+            answered.store(answer, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_secs(30));
+
+            Outcome::Answer(Vec::new())
+        }
+    }
+
+    #[test]
+    fn a_transport_stalled_before_its_own_timers_is_cut_at_the_deadline() {
+        let started = Instant::now();
+        let outcome = bounded(&Context::background(), TIMEOUT, stalled(false));
+
+        assert!(matches!(outcome, Outcome::Unsent(Failure::Timeout { reading_body: false })));
+        assert!(started.elapsed() >= TIMEOUT, "cut before the deadline: {:?}", started.elapsed());
+        assert!(started.elapsed() < TIMEOUT * 25, "held past the deadline: {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_deadline_met_after_the_headers_reads_as_a_body_timeout() {
+        let outcome = bounded(&Context::background(), TIMEOUT, stalled(true));
+
+        assert!(matches!(outcome, Outcome::Broken(Failure::Timeout { reading_body: true })));
+    }
 }

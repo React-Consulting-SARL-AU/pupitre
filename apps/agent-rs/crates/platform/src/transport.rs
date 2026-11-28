@@ -1,4 +1,5 @@
 use std::io::{self, Read};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -68,11 +69,14 @@ pub(crate) enum Outcome {
 
 const MAX_DETAIL_BYTES: u64 = 8 << 10;
 
-pub(crate) fn perform(call: Call) -> Outcome {
+/// `answered` is raised once the headers are in, so a deadline met afterwards reads as Go's "while reading body".
+pub(crate) fn perform(call: Call, answered: &AtomicBool) -> Outcome {
     let response = match send(&call) {
         Ok(response) => response,
         Err(error) => return Outcome::Unsent(classify(error, &call, false)),
     };
+
+    answered.store(true, Ordering::SeqCst);
 
     let status = response.status().as_u16();
     let refused = !(200..=299).contains(&status);
