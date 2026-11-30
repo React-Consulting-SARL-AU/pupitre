@@ -96,10 +96,13 @@ bun run build
 | Job | When | What it does |
 | --- | --- | --- |
 | `quality` | PR to `staging` or `main`; the `ci` job of `release.yml` on the tag | gitleaks on the new commits (the PR's, or `origin/main..HEAD` for a release) with `.gitleaks.toml`, migrations applied to an empty database, then lint, typecheck, tests and build of the TypeScript workspaces; the two Rust workspaces are filtered out of turbo here and have the jobs below. No job installs Go |
-| `agent-rs` | same | `apps/agent-rs` on Ubuntu amd64: fmt and clippy, with and without `pupitred/dev`, the whole test suite twice, then the two static binaries, the amd64 one run for `version` and `hello` |
-| `agent-rs-macos` | same | the same lint and tests on macOS, where the agent is written |
-| `app-rs-macos` | same | `apps/desktop-rs`: fmt, clippy and tests on macOS |
-| `app-rs` | same | `apps/desktop-rs` built and tested on Ubuntu 22.04 and Windows Server 2025, the only place its Linux and Windows code compiles before a release |
+| `changes` | same | `scripts/ci-scope.ts` reads the files the pull request changes and tells the four Rust jobs below whether to run; a release gives it no range, so everything runs |
+| `agent-rs` | a release, or a PR that touches `apps/agent-rs` or the pipeline | `apps/agent-rs` on Ubuntu amd64: fmt and clippy, with and without `pupitred/dev`, the whole test suite twice, then the two static binaries, the amd64 one run for `version` and `hello` |
+| `agent-rs-macos` | as `agent-rs` | the same lint and tests on macOS, where the agent is written |
+| `app-rs-macos` | a release, or a PR that touches `apps/desktop-rs`, `apps/agent-rs/contract`, `packages/design/src` or the pipeline | `apps/desktop-rs`: fmt, clippy and tests on macOS |
+| `app-rs` | as `app-rs-macos` | `apps/desktop-rs` built and tested on Ubuntu 22.04 and Windows Server 2025, the only place its Linux and Windows code compiles before a release |
+
+The pipeline is `ci.yml`, `.github/actions`, the root `package.json` and `scripts/ci-scope.ts`. A path the app starts reading outside its folder is added to the script; its test fails until then. `quality` always runs: the merge into `main` waits for it.
 
 **What is really enforced, and by whom.** `main` has **no protection on GitHub's side**: as long as the repository is private, the organization on the free plan sees branch protection and rulesets alike answer 403. The code now being public under Apache 2.0 + Commons Clause, these protections become available the day the repository goes public, and are then set on `main`. No check is "required" in GitHub's sense, and nothing prevents a human with write rights from merging a red pull request. What holds:
 
