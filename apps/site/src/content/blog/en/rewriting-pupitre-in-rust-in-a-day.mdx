@@ -1,6 +1,6 @@
 ---
 title: "Rewriting Pupitre in Rust in about a day"
-description: The Electron app and the Go agent became two Rust programs between one afternoon and the next. What it took, what it cost in tokens, and the three bugs that still reached the first release.
+description: The Electron app and the Go agent became two Rust programs in a single day. What it took, what it cost in tokens, and the three bugs that still reached the first release.
 locale: en
 date: 2026-11-28
 author: Jordan Monier
@@ -14,9 +14,9 @@ I wrote none of it by hand. Claude Code did, and this is an account of how, with
 
 ## The timeline
 
-I sent the first message on November 27 at 4:50 pm. Version 3.0.0 was tagged on November 28 at 5:07 pm: twenty-four hours and seventeen minutes later.
+I sent the first message on the morning of November 28. Version 3.0.0 was tagged the same day at 5:07 pm.
 
-It was not the version that worked. 3.0.0 crashed at its first launch on my own Mac. 3.0.1 fixed the crash and then imported nothing from Pupitre 2. 3.0.2, tagged at 7:27 pm, is the one I use now. So: a day to a release, and about twenty-seven hours to a release that holds.
+It was not the version that worked. 3.0.0 crashed at its first launch on my own Mac. 3.0.1 fixed the crash and then imported nothing from Pupitre 2. 3.0.2, tagged at 7:27 pm, is the one I use now. So: a release by the afternoon, and a release that holds by the evening.
 
 ## What was rewritten
 
