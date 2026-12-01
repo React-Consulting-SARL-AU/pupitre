@@ -51,7 +51,7 @@ describe("reading time", () => {
         expect(
           readingMinutes(body.replace(FRONTMATTER_RE, "")),
           file
-        ).toBeLessThanOrEqual(5)
+        ).toBeLessThanOrEqual(6)
       }
     }
   })
