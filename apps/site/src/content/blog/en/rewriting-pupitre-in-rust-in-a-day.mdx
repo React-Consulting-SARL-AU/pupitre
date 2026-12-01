@@ -10,7 +10,7 @@ order: 3
 
 Pupitre 3 shipped today. The desktop app, written in Electron, and the agent that runs on your server, written in Go, are now two Rust programs. Nothing else changed: same screens, same words, same files on the server, same protocol between the two.
 
-I wrote none of it by hand. Claude Code did, and this is an account of how, with the real numbers.
+I wrote none of it by hand. With a few messages from me, Claude Code migrated 247,000 lines of Go and TypeScript to another language on its own. A few months ago, that would clearly have been impossible. Here is how, with the real numbers.
 
 ## The timeline
 
@@ -62,15 +62,13 @@ Looking back, I probably leaned too hard on Claude Opus 5.5. Apart from the inte
 
 ## What still went wrong
 
-Claude ran all the tests itself. Then I tried the release myself, on a real install of Pupitre 2: the migration did not recover my data. Nothing had been destroyed, and a single hotfix was enough to bring the state of V2 into V3.
+Claude had run all the tests itself, and they passed. Then I installed the new version on my Mac, where Pupitre 2 had been in use for months. Three problems showed up.
 
-Three things reached a release, and none of them was in the code the tests covered.
+- **The app closed on its very first launch.** On finding Pupitre 2, it was meant to offer to bring its data over. At the same moment it put its icon in the menu bar, while the part of the program that icon depends on had not started yet. 3.0.1 fixed that crash.
+- **My Pupitre 2 data was not brought over.** The new app looked for it in a folder named `Pupitre`, while Pupitre 2 keeps it in `@pupitre/desktop`. During the tests, the app had always been given the right folder by hand. Nothing had been destroyed: a single hotfix, 3.0.2, was enough to get everything back in V3.
+- **Signing in to the account never completed.** After you sign in from the browser, a link is meant to reopen the app. But a temporary copy of Pupitre had been launched on my Mac to verify the release. macOS had assigned those links to it, and kept sending them there after it was deleted.
 
-- **The first launch crashed.** With Pupitre 2's data on the machine, the app showed the import screen before its own engine was wired, and the menu bar icon needed that engine. Every test harness started from a folder that was already set up.
-- **The import took nothing.** The importer looked for a folder named `Pupitre`. The installed Pupitre 2 keeps its data in `@pupitre/desktop`. Every trial had been pointed at the folder by hand.
-- **A sign-in link went nowhere.** That one was the tooling: a copy of the app mounted to verify the release had registered itself for `pupitre://` links, then disappeared.
-
-All three have the same cause. The paths that were tried were the paths someone chose to try. The first launch of a real install, on a real machine with months of history, is not one of them until a person does it.
+The lesson is the same in all three cases: the tests started from a prepared situation. None of them reproduced a real Mac, with months of use behind it.
 
 ## The Rust ecosystem
 
@@ -79,6 +77,10 @@ I find it less mature, which makes sense: for desktop apps it is still young. Th
 It does not provide everything, though. Leaving Electron, we lost its automatic updates, and had to build our own system, which runs on Cloudflare infrastructure.
 
 On the funnier side: between Rust and the worktrees, development ended up taking as much as 200 GB on my MacBook.
+
+## The hardest part
+
+For me, the hardest part of this project was keeping my MacBook alive and awake for the whole migration. It is rather ironic: Pupitre is precisely about developing on a VPS. But this time I insisted on working locally on macOS, so I could try the app on a Mac every time.
 
 ## What I would keep
 

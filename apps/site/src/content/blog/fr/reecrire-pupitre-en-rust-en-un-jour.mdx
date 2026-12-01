@@ -10,7 +10,7 @@ order: 3
 
 Pupitre 3 est sorti aujourd'hui. L'app de bureau, écrite avec Electron, et l'agent qui tourne sur votre serveur, écrit en Go, sont désormais deux programmes Rust. Rien d'autre n'a changé : mêmes écrans, mêmes mots, mêmes fichiers sur le serveur, même protocole entre les deux.
 
-Je n'en ai rien écrit à la main. Claude Code l'a fait, et voici comment, avec les vrais chiffres.
+Je n'en ai rien écrit à la main. En quelques messages de ma part, Claude Code a migré par lui-même 247 000 lignes de Go et de TypeScript vers un autre langage. Il y a quelques mois, cela aurait été clairement impossible. Voici comment, avec les vrais chiffres.
 
 ## Le calendrier
 
@@ -62,15 +62,13 @@ Avec le recul, j'ai sans doute trop sollicité Claude Opus 5.5. Hormis les inter
 
 ## Ce qui a quand même mal tourné
 
-Claude a lancé tous les tests lui-même. Puis j'ai essayé la version moi-même, sur une vraie installation de Pupitre 2 : la migration n'a pas récupéré mes données. Rien n'avait été détruit, et un seul correctif a suffi pour retrouver dans la V3 l'état de la V2.
+Claude avait lancé tous les tests lui-même, et ils passaient. Puis j'ai installé la nouvelle version sur mon Mac, où Pupitre 2 servait depuis des mois. Trois problèmes sont apparus.
 
-Trois défauts ont atteint une version publiée, et aucun n'était dans le code que les tests couvraient.
+- **L'app se fermait dès son premier lancement.** En trouvant Pupitre 2, elle devait proposer de reprendre ses données. Au même moment, elle affichait son icône dans la barre des menus, alors que la partie du programme dont cette icône dépend n'avait pas encore démarré. La 3.0.1 a corrigé ce plantage.
+- **Mes données de Pupitre 2 n'étaient pas reprises.** La nouvelle app les cherchait dans un dossier nommé `Pupitre`, alors que Pupitre 2 les range dans `@pupitre/desktop`. Pendant les tests, le bon dossier lui était toujours indiqué à la main. Rien n'avait été détruit : un seul correctif, la 3.0.2, a suffi pour tout retrouver dans la V3.
+- **La connexion au compte n'aboutissait pas.** Après s'être identifié dans le navigateur, un lien doit rouvrir l'app. Or, pour vérifier la version, une copie temporaire de Pupitre avait été lancée sur mon Mac. macOS lui avait réservé ces liens, et les lui envoyait encore après sa suppression.
 
-- **Le premier lancement plantait.** Avec les données de Pupitre 2 sur la machine, l'app affichait l'écran d'import avant d'avoir câblé son propre moteur, et l'icône de la barre des menus avait besoin de ce moteur. Tous les bancs d'essai partaient d'un dossier déjà prêt.
-- **L'import ne reprenait rien.** L'importeur cherchait un dossier nommé `Pupitre`. Le Pupitre 2 installé garde ses données dans `@pupitre/desktop`. Tous les essais avaient désigné le dossier à la main.
-- **Un lien de connexion ne menait nulle part.** Celui-là venait de l'outillage : une copie de l'app montée pour vérifier la version s'était enregistrée pour les liens `pupitre://`, puis avait disparu.
-
-Les trois ont la même cause. Les chemins essayés étaient ceux que quelqu'un avait choisi d'essayer. Le premier lancement d'une vraie installation, sur une vraie machine avec des mois d'historique, n'en fait pas partie tant qu'une personne ne l'a pas fait.
+La leçon est la même dans les trois cas : les tests partaient d'une situation préparée. Aucun ne reproduisait un vrai Mac, avec ses mois d'utilisation.
 
 ## L'écosystème Rust
 
@@ -79,6 +77,10 @@ Je le trouve moins mûr, ce qui est logique : pour les applications de bureau, i
 Tout n'est pas fourni pour autant. En quittant Electron, nous avons perdu ses mises à jour automatiques, et il a fallu construire notre propre système, qui repose sur une infrastructure Cloudflare.
 
 Plus amusant : entre Rust et les worktrees, le développement a fini par occuper jusqu'à 200 Go sur mon MacBook.
+
+## Le plus dur
+
+Pour moi, le plus dur dans ce projet a été de garder mon MacBook en vie et allumé pendant toute la migration. C'est assez ironique : Pupitre propose justement de développer sur un VPS. Mais cette fois, je voulais absolument travailler en local sur macOS, pour essayer l'app sur un Mac à chaque fois.
 
 ## Ce que je garderais
 
