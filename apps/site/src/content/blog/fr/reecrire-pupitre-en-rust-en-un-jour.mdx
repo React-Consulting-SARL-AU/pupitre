@@ -26,7 +26,7 @@ Ce n'était pas la version qui fonctionnait. La 3.0.0 plantait à son premier la
 | App | TypeScript sur Electron, 137 000 lignes | Rust sur GPUI, 168 000 lignes |
 | Tests | | 1 823 sur l'agent, 1 456 sur l'app |
 
-Sur mon Mac, l'app occupe maintenant 96 Mo de mémoire fenêtre ouverte, et 54 Mo en arrière-plan.
+Une application Electron, comme l'était la précédente, peut facilement occuper 200 à 300 Mo de mémoire. Sur mon Mac, l'app en Rust en occupe maintenant 96 Mo fenêtre ouverte, et 54 Mo en arrière-plan.
 
 ## La méthode
 
@@ -58,7 +58,11 @@ Cela représente environ 14 000 appels au modèle. Quatre-vingt-dix-neuf pour ce
 
 Aux prix publics de l'API d'Anthropic, ces mêmes tokens reviennent à environ **1 740 $** : à peu près 1 620 $ pour les agents Claude Opus 5.5 et 120 $ pour la session Claude Fable 5.2 qui les dirigeait. C'est une estimation : j'ai fait tourner tout cela sur une offre Claude, pas sur l'API, et les tarifs d'écriture en cache sont les multiplicateurs standard.
 
+Avec le recul, j'ai sans doute trop sollicité Claude Opus 5.5. Hormis les interfaces, le reste de Pupitre était une pure conversion de TypeScript ou de Go vers Rust. Pour le code très répétitif, Claude Sonnet 5.5 aurait peut-être suffi.
+
 ## Ce qui a quand même mal tourné
+
+Claude a lancé tous les tests lui-même. Puis j'ai essayé la version moi-même, sur une vraie installation de Pupitre 2 : la migration n'a pas récupéré mes données. Rien n'avait été détruit, et un seul correctif a suffi pour retrouver dans la V3 l'état de la V2.
 
 Trois défauts ont atteint une version publiée, et aucun n'était dans le code que les tests couvraient.
 
@@ -67,6 +71,14 @@ Trois défauts ont atteint une version publiée, et aucun n'était dans le code 
 - **Un lien de connexion ne menait nulle part.** Celui-là venait de l'outillage : une copie de l'app montée pour vérifier la version s'était enregistrée pour les liens `pupitre://`, puis avait disparu.
 
 Les trois ont la même cause. Les chemins essayés étaient ceux que quelqu'un avait choisi d'essayer. Le premier lancement d'une vraie installation, sur une vraie machine avec des mois d'historique, n'en fait pas partie tant qu'une personne ne l'a pas fait.
+
+## L'écosystème Rust
+
+Je le trouve moins mûr, ce qui est logique : pour les applications de bureau, il est encore jeune. Merci à l'équipe de Zed pour [GPUI](https://www.gpui.rs), qui facilite beaucoup la création d'applications natives en Rust.
+
+Tout n'est pas fourni pour autant. En quittant Electron, nous avons perdu ses mises à jour automatiques, et il a fallu construire notre propre système, qui repose sur une infrastructure Cloudflare.
+
+Plus amusant : entre Rust et les worktrees, le développement a fini par occuper jusqu'à 200 Go sur mon MacBook.
 
 ## Ce que je garderais
 

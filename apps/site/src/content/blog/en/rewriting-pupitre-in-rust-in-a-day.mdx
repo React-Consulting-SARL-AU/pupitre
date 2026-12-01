@@ -26,7 +26,7 @@ It was not the version that worked. 3.0.0 crashed at its first launch on my own 
 | App | TypeScript on Electron, 137,000 lines | Rust on GPUI, 168,000 lines |
 | Tests | | 1,823 on the agent, 1,456 on the app |
 
-On my Mac the app now takes 96 MB of memory with its window open and 54 MB in the background.
+An Electron app, which the previous one was, can easily take 200 to 300 MB of memory. On my Mac the Rust app now takes 96 MB with its window open and 54 MB in the background.
 
 ## The method
 
@@ -58,7 +58,11 @@ That is about 14,000 model calls. Ninety-nine percent of the tokens are cache re
 
 At Anthropic's API list prices, the same tokens come to about **$1,740**: roughly $1,620 for the Claude Opus 5.5 agents and $120 for the Claude Fable 5.2 session that directed them. It is an estimate: I ran this on a Claude plan, not on the API, and the cache-write rates are the standard multipliers.
 
+Looking back, I probably leaned too hard on Claude Opus 5.5. Apart from the interfaces, the rest of Pupitre was a straight conversion from TypeScript or Go to Rust. For the very repetitive code, Claude Sonnet 5.5 might have been enough.
+
 ## What still went wrong
+
+Claude ran all the tests itself. Then I tried the release myself, on a real install of Pupitre 2: the migration did not recover my data. Nothing had been destroyed, and a single hotfix was enough to bring the state of V2 into V3.
 
 Three things reached a release, and none of them was in the code the tests covered.
 
@@ -67,6 +71,14 @@ Three things reached a release, and none of them was in the code the tests cover
 - **A sign-in link went nowhere.** That one was the tooling: a copy of the app mounted to verify the release had registered itself for `pupitre://` links, then disappeared.
 
 All three have the same cause. The paths that were tried were the paths someone chose to try. The first launch of a real install, on a real machine with months of history, is not one of them until a person does it.
+
+## The Rust ecosystem
+
+I find it less mature, which makes sense: for desktop apps it is still young. Thanks to the Zed team for [GPUI](https://www.gpui.rs), which makes building native apps in Rust a lot easier.
+
+It does not provide everything, though. Leaving Electron, we lost its automatic updates, and had to build our own system, which runs on Cloudflare infrastructure.
+
+On the funnier side: between Rust and the worktrees, development ended up taking as much as 200 GB on my MacBook.
 
 ## What I would keep
 
