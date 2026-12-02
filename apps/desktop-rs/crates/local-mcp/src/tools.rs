@@ -69,7 +69,8 @@ The configuration is checked first; the owner then allows or refuses in the app.
         ),
         "project_add" => (
             "Declare a project",
-            "Declare a project on the server: its repository, branch and processes. Use project_detect first to read the processes from the repository. The owner allows or refuses in the app.",
+            "Declare a project on the server: its repository, branch and processes. Use project_detect first to read the processes from the repository. \
+Without a repository (repo omitted) the project is created from scratch: dir names a new folder under the projects folder and the agent makes it. The owner allows or refuses in the app.",
         ),
         "project_detect" => (
             "Detect a project",

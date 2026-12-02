@@ -74,7 +74,7 @@ const fn command(command: MenuCommand, keys: Option<&'static str>) -> MenuEntry 
 const PREFERENCES: MenuEntry = command(MenuCommand::Preferences, Some("secondary-,"));
 const CHECK_UPDATES: MenuEntry = command(MenuCommand::CheckUpdates, None);
 const SIGN_OUT: MenuEntry = command(MenuCommand::SignOut, None);
-const QUIT: MenuEntry = command(MenuCommand::Quit, Some("secondary-q"));
+const QUIT: MenuEntry = command(MenuCommand::Quit, None);
 
 /// The port of `menuTemplate` in `apps/desktop/src/main/menu.ts`.
 pub fn menu_template(platform: Platform) -> Vec<AppMenu> {
@@ -254,7 +254,6 @@ mod tests {
 
         for expected in [
             (MenuCommand::Preferences, "secondary-,"),
-            (MenuCommand::Quit, "secondary-q"),
             (MenuCommand::NewTerminal, "secondary-t"),
             (MenuCommand::NewAgent, "secondary-shift-t"),
             (MenuCommand::GoToProject, "secondary-k"),

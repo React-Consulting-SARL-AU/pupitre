@@ -40,6 +40,32 @@ struct Reopen(fn(&mut App));
 
 impl Global for Reopen {}
 
+/// Set while ⌘Q closes the windows: the app goes to the tray whatever it holds.
+struct Hiding;
+
+impl Global for Hiding {}
+
+/// ⌘Q: the windows close and the app stays in the tray; only the menu's and the tray's Quit end it.
+pub fn hide(cx: &mut App) {
+    let windows = cx.windows();
+
+    log::info!(
+        "⌘Q: {} windows to close, the app goes to the tray",
+        windows.len()
+    );
+
+    if windows.is_empty() {
+        show_tray(cx);
+        return;
+    }
+
+    cx.set_global(Hiding);
+
+    for window in windows {
+        let _ = window.update(cx, |_, window, _| window.remove_window());
+    }
+}
+
 /// Held for the run: dropping it stops the wake watcher.
 struct Waking {
     _watch: PowerWatch,
@@ -269,7 +295,12 @@ pub fn install(reopen: fn(&mut App), cx: &mut App) {
         }
 
         let needs = needs(cx);
-        let decision = on_last_window_closed(&needs);
+        let decision = if cx.has_global::<Hiding>() {
+            cx.remove_global::<Hiding>();
+            LastWindow::Background
+        } else {
+            on_last_window_closed(&needs)
+        };
 
         decided(&needs, &decision);
 

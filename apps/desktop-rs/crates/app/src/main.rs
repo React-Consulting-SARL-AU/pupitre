@@ -31,7 +31,7 @@ use crate::args::USAGE;
 use crate::os::{Arrivals, Started};
 use crate::views::Gallery;
 
-actions!(pupitre, [Quit]);
+actions!(pupitre, [Quit, Hide]);
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -129,7 +129,7 @@ fn run(started: Option<Started>, ready: impl FnOnce(&mut App) + 'static) {
     application.run(move |cx| {
         ui::init(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
-        cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+        cx.on_action(|_: &Hide, cx| cx.defer(background::hide));
         views::shell::bind_keys(cx);
         terminal::view::bind_keys(cx);
 
@@ -137,6 +137,7 @@ fn run(started: Option<Started>, ready: impl FnOnce(&mut App) + 'static) {
 
         match (started, arrivals) {
             (Some(started), Some(arrivals)) => {
+                cx.bind_keys([KeyBinding::new("cmd-q", Hide, None)]);
                 once_wired(cx, move |cx| {
                     background::install(boot::reopen, cx);
                     background::hold_without_window(cx);
@@ -145,6 +146,7 @@ fn run(started: Option<Started>, ready: impl FnOnce(&mut App) + 'static) {
                 });
             }
             _ => {
+                cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
                 cx.on_window_closed(|cx, _| {
                     if cx.windows().is_empty() {
                         cx.quit();
