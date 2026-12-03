@@ -1,0 +1,22 @@
+---
+title: Pupitre 3.1.0, changer le dépôt Git d'un projet
+description: La configuration d'un projet gagne un champ Dépôt Git ; le clone du serveur suit la nouvelle adresse et garde ses branches et son travail non commité.
+locale: fr
+version: 3.1.0
+channel: stable
+date: 2026-12-03
+order: 38
+---
+
+## L'app
+
+- **Le dépôt Git d'un projet peut être changé.** La configuration du projet a un champ **Dépôt Git** au-dessus de la branche. Le clone du serveur suit la nouvelle adresse dès la prochaine synchronisation ; ses branches et son travail non commité restent. Une adresse qui contient une espace ou qui commence par un tiret est refusée avant que rien ne soit écrit ; un champ vide laisse le dépôt tel qu'il est.
+
+## L'agent
+
+- **L'agent fait suivre le nouveau dépôt au clone.** Il enregistre la nouvelle adresse du projet, puis change l'`origin` du clone, ou l'ajoute quand le clone n'en a pas. Si git refuse ce changement, le projet garde la nouvelle adresse et l'agent prévient que le clone suit encore son ancien dépôt.
+
+## Limites connues
+
+- **Un agent antérieur à 3.1.0 ne sait pas changer le dépôt d'un projet.** L'app le dit sous le champ : mettez d'abord l'agent à jour depuis Services.
+- **Un projet déclaré sans dépôt ne peut pas encore en recevoir un.** Le champ n'apparaît que pour un projet cloné depuis un dépôt.
