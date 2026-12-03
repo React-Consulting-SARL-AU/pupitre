@@ -1,0 +1,22 @@
+---
+title: Pupitre 3.1.0, change a project's Git repository
+description: A project's configuration gains a Git repository field; the server's clone follows the new address and keeps its branches and uncommitted work.
+locale: en
+version: 3.1.0
+channel: stable
+date: 2026-12-03
+order: 38
+---
+
+## The app
+
+- **A project's Git repository can be changed.** The project configuration has a **Git repository** field above the branch. The server's clone follows the new address from the next sync on; its branches and uncommitted work stay. An address with a space or starting with a dash is refused before anything is written; an empty field leaves the repository as it is.
+
+## The agent
+
+- **The agent points the clone at the new repository.** It records the new address for the project, then changes the clone's `origin`, or adds it when the clone has none. If git refuses that change, the project keeps the new address and the agent warns that the clone still follows its old repository.
+
+## Known limitations
+
+- **An agent older than 3.1.0 cannot change a project's repository.** The app says so under the field: update the agent from Services first.
+- **A project declared without a repository cannot get one yet.** The field shows only for a project cloned from a repository.

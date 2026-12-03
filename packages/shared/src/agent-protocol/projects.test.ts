@@ -266,6 +266,18 @@ describe("ProjectUpdateParamsSchema", () => {
     ).toBe(true)
   })
 
+  it("takes a new repository address, never an empty one nor a git option", () => {
+    const repo = (repo: string) =>
+      ProjectUpdateParamsSchema.safeParse({ name: "intranet", patch: { repo } })
+        .success
+
+    expect(repo("git@github.com:eapc-dev/intranet.git")).toBe(true)
+    expect(repo("https://gitlab.com/eapc/intranet.git")).toBe(true)
+    expect(repo("")).toBe(false)
+    expect(repo("--upload-pack=touch")).toBe(false)
+    expect(repo("https://example.org/a b.git")).toBe(false)
+  })
+
   it("refuses a route naming a subdomain and a hostname at once, an empty command, an empty list and a folder", () => {
     expect(
       ProjectUpdateParamsSchema.safeParse({

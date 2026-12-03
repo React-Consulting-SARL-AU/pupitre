@@ -590,6 +590,11 @@ fn update_replaces_the_processes_and_keeps_the_rest() {
 
     let updated = file.update(&ctx, "web", Patch { branch: Some("release/2.0".into()), ..Patch::default() }).unwrap();
     assert!(updated.branch == "release/2.0" && updated.processes.len() == 1, "a branch alone changes nothing else: {updated:?}");
+
+    let moved = "git@gitlab.com:flyleaf/web.git";
+    let updated = file.update(&ctx, "web", Patch { repo: Some(moved.into()), ..Patch::default() }).unwrap();
+    assert!(updated.repo == moved && updated.branch == "release/2.0", "a repository alone changes nothing else: {updated:?}");
+    assert_eq!(reload(&fake).get("web").unwrap().repo, moved, "the repository must survive a reload");
 }
 
 #[test]

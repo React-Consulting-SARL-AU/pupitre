@@ -413,6 +413,73 @@ fn pull_refuses_a_folder_that_holds_another_repository() {
     );
 }
 
+fn declared_on_the_clone(repo: &FixtureRepo) {
+    write(&join(&parent(&repo.origin), "projects.conf"), "");
+
+    let site = registry::Project { name: "site".into(), dir: "web".into(), repo: repo.origin.clone(), ..registry::Project::default() };
+    let process = ProcessRequest {
+        id: "web".into(),
+        dir: registry::ROOT_DIR.into(),
+        pkgmgr: "none".into(),
+        host: "127.0.0.1".into(),
+        port: 3000,
+        cmd: "sleep 1".into(),
+        ..ProcessRequest::default()
+    };
+
+    repo.reader.add(site, &[process]).unwrap();
+}
+
+#[test]
+fn update_points_the_clone_at_the_moved_repository_and_keeps_its_work() {
+    let repo = git_fixture();
+    let base = parent(&repo.origin);
+    let moved = join(&base, "moved.git");
+    run(&base, &["git", "clone", "--quiet", "--bare", &repo.origin, &moved]);
+    declared_on_the_clone(&repo);
+
+    let updated = repo.reader.update("site", UpdatePatch { repo: Some(moved.clone()), ..UpdatePatch::default() }).unwrap();
+
+    assert_eq!(updated.project.repo, moved);
+    assert!(
+        !updated.warnings.iter().any(|warning| warning.contains("origin")),
+        "git changed origin without a word: {:?}",
+        updated.warnings
+    );
+    assert_eq!(run(&repo.work, &["git", "remote", "get-url", "origin"]).trim(), moved, "the clone follows the moved repository");
+    assert!(repo.reader.pull("site").unwrap().pulled, "the pull reads from the moved repository");
+    assert!(Path::new(&join(&repo.work, "notes.md")).exists(), "the uncommitted work stays in the clone");
+}
+
+#[test]
+fn update_gives_a_clone_without_origin_one() {
+    let repo = git_fixture();
+    let base = parent(&repo.origin);
+    let moved = join(&base, "moved.git");
+    run(&base, &["git", "clone", "--quiet", "--bare", &repo.origin, &moved]);
+    run(&repo.work, &["git", "remote", "remove", "origin"]);
+    declared_on_the_clone(&repo);
+
+    repo.reader.update("site", UpdatePatch { repo: Some(moved.clone()), ..UpdatePatch::default() }).unwrap();
+
+    assert_eq!(run(&repo.work, &["git", "remote", "get-url", "origin"]).trim(), moved);
+}
+
+#[test]
+fn update_refuses_a_repository_git_must_never_see_before_writing() {
+    let repo = git_fixture();
+    declared_on_the_clone(&repo);
+
+    for repository in ["", "--upload-pack=touch /tmp/owned", "https://example.org/a b.git"] {
+        let refused = repo.reader.update("site", UpdatePatch { repo: Some(repository.into()), ..UpdatePatch::default() });
+
+        assert_eq!(code(refused), ErrorCode::BadRequest, "{repository:?} must be refused");
+    }
+
+    assert_eq!(repo.reader.one("site").unwrap().repo, repo.origin, "nothing must have been written");
+    assert_eq!(run(&repo.work, &["git", "remote", "get-url", "origin"]).trim(), repo.origin);
+}
+
 #[test]
 fn pull_accepts_the_same_repository_written_otherwise() {
     let repo = git_fixture();

@@ -17,6 +17,8 @@ use crate::views::project::processes::{
     span_problem,
 };
 
+const REPO_CAPABILITY: &str = "project_repo";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     General,
@@ -27,6 +29,7 @@ pub enum Part {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConfigDraft {
+    pub repo: String,
     pub branch: String,
     pub boot: bool,
     /// A tool left out runs at the machine's default version.
@@ -38,6 +41,7 @@ pub struct ConfigDraft {
 impl ConfigDraft {
     fn from(project: &Project) -> Self {
         Self {
+            repo: project.repo.clone().unwrap_or_default(),
             branch: project.branch.clone().unwrap_or_default(),
             boot: project.boot == Some(true),
             runtimes: project.runtimes.clone().unwrap_or_default(),
@@ -68,6 +72,8 @@ pub struct ProjectConfig {
     pub exposure: Option<Exposure>,
     pub part: Part,
     held: Held,
+    /// False for an agent that predates a repository in the patch: the field stays read only and nothing is sent.
+    pub repos: bool,
     pub run: Run,
     /// The server's access keys, held once the Access part opened.
     pub access: Option<Entity<Access>>,
@@ -101,11 +107,19 @@ impl ProjectConfig {
         exposure: Option<Exposure>,
         part: Part,
     ) -> Self {
+        let repos = client.session(&server).is_some_and(|hello| {
+            hello
+                .capabilities
+                .iter()
+                .any(|held| held == REPO_CAPABILITY)
+        });
+
         Self {
             client,
             server,
             draft: ConfigDraft::from(&project),
             held: held_by(others, Some(&project.name)),
+            repos,
             project,
             exposure,
             part,
@@ -137,6 +151,17 @@ impl ProjectConfig {
         }
 
         cx.notify();
+    }
+
+    pub fn set_repo(&mut self, value: String, cx: &mut Context<Self>) {
+        self.edited(|draft| draft.repo = value, cx);
+    }
+
+    /// Git would read a leading dash as one of its options, and an address never holds a space.
+    pub fn repo_refused(&self) -> bool {
+        let repo = self.draft.repo.trim();
+
+        repo.starts_with('-') || repo.contains(char::is_whitespace)
     }
 
     pub fn set_branch(&mut self, value: String, cx: &mut Context<Self>) {
@@ -191,12 +216,15 @@ impl ProjectConfig {
             .any(|process| process.port_span.is_some())
     }
 
-    /// An empty branch field means "leave it", never "clear it".
+    /// An empty branch or repository field means "leave it", never "clear it".
     pub fn patch(&self) -> ProjectUpdateParamsPatch {
+        let repo = self.draft.repo.trim();
         let branch = self.draft.branch.trim();
         let declared = &self.project;
 
         ProjectUpdateParamsPatch {
+            repo: (self.repos && !repo.is_empty() && Some(repo) != declared.repo.as_deref())
+                .then(|| repo.to_owned()),
             branch: (!branch.is_empty() && Some(branch) != declared.branch.as_deref())
                 .then(|| branch.to_owned()),
             boot: (self.draft.boot != (declared.boot == Some(true))).then_some(self.draft.boot),
@@ -221,6 +249,7 @@ impl ProjectConfig {
         );
 
         patch.processes.as_ref() != Some(&declared)
+            || patch.repo.is_some()
             || patch.branch.is_some()
             || patch.boot.is_some()
             || patch.runtimes.is_some()
@@ -245,15 +274,17 @@ impl ProjectConfig {
     }
 
     pub fn refused(&self) -> bool {
-        (0..self.draft.processes.len()).any(|index| {
-            self.process_problem(index).is_some()
-                || self.row_problems(index).iter().any(Option::is_some)
-                || (self.spans() && self.span_problem(index).is_some())
-        })
+        self.repo_refused()
+            || (0..self.draft.processes.len()).any(|index| {
+                self.process_problem(index).is_some()
+                    || self.row_problems(index).iter().any(Option::is_some)
+                    || (self.spans() && self.span_problem(index).is_some())
+            })
     }
 
     pub fn ready(&self) -> bool {
         processes_ready(&self.draft.processes, &self.held, self.exposure.is_some())
+            && !self.repo_refused()
             && self.changed()
     }
 
@@ -375,7 +406,7 @@ mod tests {
 
     fn intranet() -> Project {
         serde_json::from_str(
-            r#"{"name":"intranet","dir":"intranet","path":"/p/i","state":"online","protected":true,"branch":"main","processes":[
+            r#"{"name":"intranet","dir":"intranet","path":"/p/i","state":"online","protected":true,"repo":"https://github.com/eapc/intranet.git","branch":"main","processes":[
             {"id":"server","pkgmgr":"gradle","host":"127.0.0.1","port":8081,"cmd":"./gradlew bootRun","dir":".","path":"/p/i","routes":[{"label":"api","port":8081,"hostname":"api.example.dev"}],"state":"online"},
             {"id":"client","pkgmgr":"pnpm","host":"127.0.0.1","port":3001,"cmd":"pnpm dev","dir":"client","path":"/p/i/client","routes":[{"label":"web","port":3001}],"state":"online","protected":false}]}"#,
         )
@@ -396,6 +427,7 @@ mod tests {
             server: "demo-atelier".into(),
             draft: ConfigDraft::from(&intranet()),
             held: Held::default(),
+            repos: true,
             project: intranet(),
             exposure,
             part: Part::General,
@@ -469,5 +501,48 @@ mod tests {
             config.patch().processes.unwrap_or_default()[1].protected,
             None
         );
+    }
+
+    #[test]
+    fn a_moved_repository_travels_alone_and_only_to_an_agent_that_reads_it() {
+        let mut config = config(false);
+        let moved = "git@gitlab.com:eapc/intranet.git";
+
+        config.draft.repo = "  ".into();
+        assert_eq!(
+            config.patch().repo,
+            None,
+            "an empty field leaves the repository"
+        );
+        assert!(!config.changed());
+
+        config.draft.repo = format!(" {moved} ");
+        assert_eq!(config.patch().repo.as_deref(), Some(moved));
+        assert!(config.changed() && config.ready());
+        assert!(
+            config.restarts().is_empty(),
+            "a repository restarts nothing"
+        );
+
+        config.repos = false;
+        assert_eq!(
+            config.patch().repo,
+            None,
+            "an older agent would drop it unread"
+        );
+    }
+
+    #[test]
+    fn a_repository_git_would_read_as_an_option_is_refused_before_saving() {
+        let mut config = config(false);
+
+        for refused in ["--upload-pack=touch", "https://example.org/a b.git"] {
+            config.draft.repo = refused.into();
+
+            assert!(
+                config.repo_refused() && config.refused() && !config.ready(),
+                "{refused}"
+            );
+        }
     }
 }

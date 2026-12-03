@@ -353,6 +353,13 @@ pub(crate) static CATALOG: &[(&str, Message)] = &[
             en: "the runtime pin could not be written: %s",
         },
     ),
+    (
+        "state.project.warning.origin",
+        Message {
+            fr: "le clone suit encore son ancien dépôt, git a refusé de changer origin : %s",
+            en: "the clone still follows its old repository, git refused to change origin: %s",
+        },
+    ),
     ("state.project.warning.stop", Message { fr: "%s n'a pas pu être arrêté : %s", en: "%s could not be stopped: %s" }),
     (
         "state.project.warning.start",

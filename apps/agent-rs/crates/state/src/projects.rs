@@ -11,7 +11,7 @@ use time::Duration;
 
 use crate::holders::elsewhere;
 use crate::hosts::sync_local_names;
-use crate::{Reader, Result, tmux_unwrapped, unwrapped};
+use crate::{Reader, Result, bad, tmux_unwrapped, unwrapped};
 
 pub const ALL: &str = "all";
 
@@ -47,6 +47,7 @@ pub struct ProcessRequest {
 /// A None field is left unchanged; processes replaces the whole list.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UpdatePatch {
+    pub repo: Option<String>,
     pub branch: Option<String>,
     pub boot: Option<bool>,
     pub runtimes: Option<BTreeMap<String, String>>,
@@ -173,6 +174,10 @@ impl Reader {
     pub fn update(&self, name: &str, patch: UpdatePatch) -> Result<Declared> {
         let ctx = self.ctx();
 
+        if let Some(repo) = patch.repo.as_deref().filter(|repo| !valid_repo(repo)) {
+            return Err(bad(t!("state.repo.invalid", repo), t!("state.repo.invalid.fix")));
+        }
+
         if let Some(runtimes) = &patch.runtimes {
             self.check_runtimes(runtimes)?;
         }
@@ -183,6 +188,7 @@ impl Reader {
         };
 
         let change = registry::Patch {
+            repo: patch.repo.clone(),
             branch: patch.branch.clone(),
             boot: patch.boot,
             runtimes: patch.runtimes.clone(),
@@ -209,6 +215,10 @@ impl Reader {
 
         if patch.runtimes.is_some() {
             self.warn(&mut warnings, "state.project.warning.pin", self.pin(&updated));
+        }
+
+        if updated.repo != current.repo {
+            self.warn(&mut warnings, "state.project.warning.origin", self.point_origin(&updated));
         }
 
         for was in &current.processes {
@@ -603,6 +613,11 @@ impl Reader {
 
 fn cloned(project: &Project) -> bool {
     !project.repo.is_empty() && project.repo != "-"
+}
+
+/// Anything git can clone from, never one of its options nor a placeholder.
+fn valid_repo(repo: &str) -> bool {
+    !repo.is_empty() && !repo.starts_with('-') && !repo.contains(char::is_whitespace)
 }
 
 fn resolve_processes(domain: &str, requests: &[ProcessRequest]) -> Result<Vec<Process>> {

@@ -216,6 +216,7 @@ fn update(demo: &Demo, params: &Value) -> Answer {
             .collect();
     }
 
+    project.repo = patch.repo.or(project.repo);
     project.branch = patch.branch.or(project.branch);
     project.boot = patch.boot.or(project.boot);
     project.runtimes = patch.runtimes.or(project.runtimes);
@@ -598,11 +599,15 @@ mod tests {
         let updated: contract::schema::ProjectAddResult = serde_json::from_value(answered(answer(
             &demo,
             "project.update",
-            &json!({ "name": "flyleaf-api", "patch": { "processes": processes, "boot": true } }),
+            &json!({ "name": "flyleaf-api", "patch": { "processes": processes, "boot": true, "repo": "git@gitlab.com:flyleaf/api.git" } }),
         )))
         .unwrap_or_else(|error| panic!("{error}"));
 
         assert_eq!(updated.boot, Some(true));
+        assert_eq!(
+            updated.repo.as_deref(),
+            Some("git@gitlab.com:flyleaf/api.git")
+        );
         assert_eq!(updated.processes[0].routes, project.processes[0].routes);
         assert_eq!(
             recorded(&demo, "flyleaf-api").and_then(|project| project.boot),

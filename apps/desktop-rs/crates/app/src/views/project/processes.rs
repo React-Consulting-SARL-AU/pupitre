@@ -673,6 +673,7 @@ pub fn access_turned(project: &Project, process: &str) -> Option<ProjectUpdatePa
             branch: None,
             processes: Some(process_patches(&drafts, true)),
             protected: None,
+            repo: None,
             runtimes: None,
         },
     })

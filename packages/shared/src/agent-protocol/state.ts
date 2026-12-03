@@ -160,6 +160,13 @@ export const GitBranchSchema = z
   .max(200)
   .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/)
 
+// Anything git can clone from, never one of its options.
+export const GitRepositorySchema = z
+  .string()
+  .min(1)
+  .max(2048)
+  .regex(/^[^-\s]\S*$/)
+
 export const LocalhostNameSchema = z
   .string()
   .max(253)
@@ -182,6 +189,9 @@ export const PORT_SPAN_MAX = 100
 
 // Announced in hello's capabilities by an agent that reads port_span.
 export const PORT_SPAN_CAPABILITY = "port_span"
+
+// Announced in hello's capabilities by an agent that reads repo in a project.update patch.
+export const PROJECT_REPO_CAPABILITY = "project_repo"
 
 // The ports a process holds from its main one on, which nothing else may declare.
 export const PortSpanSchema = z.int().min(1).max(PORT_SPAN_MAX)
