@@ -2759,6 +2759,12 @@
         "patch": {
           "type": "object",
           "properties": {
+            "repo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "pattern": "^[^-\\s]\\S*$"
+            },
             "branch": {
               "type": "string",
               "minLength": 1,
@@ -8055,7 +8061,8 @@
       "type": "object",
       "const": {
         "port_span_max": 100,
-        "port_span_capability": "port_span"
+        "port_span_capability": "port_span",
+        "repo_capability": "project_repo"
       }
     },
     "DbQuery": {

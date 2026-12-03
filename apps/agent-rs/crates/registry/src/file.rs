@@ -22,6 +22,7 @@ pub struct File {
 /// A None field is left unchanged; processes replaces the whole list.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Patch {
+    pub repo: Option<String>,
     pub branch: Option<String>,
     pub boot: Option<bool>,
     pub runtimes: Option<BTreeMap<String, String>>,
@@ -172,6 +173,10 @@ impl File {
         }
 
         let mut updated = current.clone();
+
+        if let Some(repo) = patch.repo {
+            updated.repo = repo;
+        }
 
         if let Some(branch) = patch.branch {
             updated.branch = branch;

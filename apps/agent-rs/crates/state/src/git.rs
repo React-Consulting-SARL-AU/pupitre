@@ -439,6 +439,18 @@ impl Reader {
         Ok(true)
     }
 
+    /// A moved repository keeps its clone, its branches and its uncommitted work: only origin follows.
+    pub(crate) fn point_origin(&self, project: &registry::Project) -> Result<()> {
+        let root = project.root_path(&self.projects_root());
+        if !self.ctx().sys().exists(&format!("{root}/.git")).unwrap_or(false) {
+            return Ok(());
+        }
+
+        let verb = if self.git(&root, &["remote", "get-url", "origin"]).1 { "set-url" } else { "add" };
+
+        self.git_write(&root, &["remote", verb, "origin", &project.repo]).map(|_| ()).map_err(|out| last_said(&out).into())
+    }
+
     /// A folder kept from an earlier project may hold a clone of something else.
     pub(crate) fn other_repository(&self, project: &registry::Project, root: &str) -> Option<String> {
         if project.repo.is_empty() || project.repo == "-" {

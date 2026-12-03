@@ -220,10 +220,13 @@ pub fn config_panel(
 fn general(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut App) -> AnyElement {
     let strings = t(cx);
     let held = config.read(cx);
-    let (boot, branch, repo) = (
+    let (boot, branch, repo, address, repos, repo_refused) = (
         held.draft.boot,
         held.draft.branch.clone(),
         held.project.repo.is_some(),
+        held.draft.repo.clone(),
+        held.repos,
+        held.repo_refused(),
     );
 
     let boot = {
@@ -235,6 +238,30 @@ fn general(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut App) ->
                 entity.update(cx, |config, cx| config.set_boot(value, cx))
             })
     };
+
+    let source = repo.then(|| {
+        let typed = config.clone();
+        let state = bound(
+            "config-repo",
+            &address,
+            strings.project_add.form_source_placeholder,
+            window,
+            cx,
+            move |value, cx| typed.update(cx, |config, cx| config.set_repo(value, cx)),
+        );
+        let help = if repos {
+            strings.project_config.repo_help
+        } else {
+            strings.project_config.repo_agent_too_old
+        };
+
+        Field::new(
+            strings.project_config.repo_label,
+            div().child(TextField::line(&state).disabled(!repos)),
+        )
+        .help(help)
+        .problem(repo_refused.then_some(strings.project_config.repo_refused))
+    });
 
     let typed = config.clone();
     let state = bound(
@@ -249,15 +276,21 @@ fn general(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut App) ->
     Section::new(strings.project_config.start_title)
         .child(
             Panel::new().inset(Inset::Lg).child(
-                div().flex().flex_col().gap_6().child(boot).child(
-                    Field::new(
-                        strings.project_add.form_branch_label,
-                        div()
-                            .max_w(u(384.))
-                            .child(TextField::line(&state).disabled(!repo)),
-                    )
-                    .help(strings.project_config.branch_help),
-                ),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_6()
+                    .child(boot)
+                    .children(source)
+                    .child(
+                        Field::new(
+                            strings.project_add.form_branch_label,
+                            div()
+                                .max_w(u(384.))
+                                .child(TextField::line(&state).disabled(!repo)),
+                        )
+                        .help(strings.project_config.branch_help),
+                    ),
             ),
         )
         .into_any_element()

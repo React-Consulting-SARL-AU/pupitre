@@ -24,6 +24,7 @@ pub static INFISICAL: LazyLock<InfisicalConstants> = LazyLock::new(|| const_of("
 pub struct ProjectRulesConstants {
     pub port_span_max: i64,
     pub port_span_capability: String,
+    pub repo_capability: String,
 }
 
 pub static PROJECT_RULES: LazyLock<ProjectRulesConstants> = LazyLock::new(|| const_of("ProjectRules"));

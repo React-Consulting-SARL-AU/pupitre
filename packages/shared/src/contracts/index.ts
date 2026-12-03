@@ -30,6 +30,7 @@ import { DB_QUERY, SecretEventSchema } from "../agent-protocol/secrets"
 import {
   PORT_SPAN_CAPABILITY,
   PORT_SPAN_MAX,
+  PROJECT_REPO_CAPABILITY,
   ProjectSchema,
 } from "../agent-protocol/state"
 import { EnrollSecretsSchema } from "../agent-protocol/system"
@@ -221,12 +222,13 @@ export const CONTRACT_CONSTANTS: Readonly<Record<string, JsonObject>> = {
       home_excluded: BACKUP_HOME_EXCLUDED,
     },
   },
-  // How many ports a process may reserve, and the capability an agent that reads it announces.
+  // How many ports a process may reserve, and the capabilities an agent announces for the fields added since.
   ProjectRules: {
     type: "object",
     const: {
       port_span_max: PORT_SPAN_MAX,
       port_span_capability: PORT_SPAN_CAPABILITY,
+      repo_capability: PROJECT_REPO_CAPABILITY,
     },
   },
   DbQuery: {
