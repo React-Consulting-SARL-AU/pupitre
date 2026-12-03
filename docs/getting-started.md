@@ -75,12 +75,12 @@ To run the real app against your local console, with the console running in anot
 
 ```bash
 cd apps/desktop-rs
-PUPITRE_BUNDLE_ID=dev.pupitre.app.trial cargo run -p pupitre-desktop
+cargo run -p pupitre-desktop
 ```
 
 A development build talks to the local console (`http://localhost:3000`). It does not need an account: on the sign-in screen, **Continue without an account** opens the app in development mode. `PUPITRE_PLATFORM_URL` points it at another platform, where it behaves like the installed app.
 
-`PUPITRE_BUNDLE_ID` names the folder the app keeps its files in (servers, keys, SSH configuration), under your system's application data, and its keychain service. Leave it out and a development run uses `dev.pupitre.app`, the folder of an installed Pupitre: keep the trial name unless that is what you want.
+`PUPITRE_BUNDLE_ID` names the folder the app keeps its files in (servers, keys, SSH configuration), under your system's application data, and its keychain service. Leave it out and a development build uses `dev.pupitre.app.debug`, apart from an installed Pupitre (`dev.pupitre.app`), whose secrets it never reads.
 
 ## The agent and the test server
 

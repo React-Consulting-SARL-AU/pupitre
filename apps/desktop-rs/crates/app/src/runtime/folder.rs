@@ -13,14 +13,26 @@ use crate::i18n::Menu;
 pub const SERVERS_FILE: &str = "servers.json";
 const DEFAULT_BUNDLE_ID: &str = system::INSTALLED_BUNDLE_ID;
 
+/// Each debug rebuild is a new binary to the keychain, which would ask its password for the installed app's items.
+const DEBUG_BUNDLE_ID: &str = "dev.pupitre.app.debug";
+
 /// A bundle id ending so (`dev.pupitre.app.trial`) names a trial run beside the installed app.
 const TRIAL_SUFFIX: &str = ".trial";
 
 /// The app's own folder, named by its bundle id so it never shares the Electron app's.
 pub fn own_folder(env: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    let name = env("PUPITRE_BUNDLE_ID").unwrap_or_else(|| DEFAULT_BUNDLE_ID.to_owned());
+    let name = env("PUPITRE_BUNDLE_ID")
+        .unwrap_or_else(|| default_bundle_id(cfg!(debug_assertions)).to_owned());
 
     Some(app_data(&env)?.join(name))
+}
+
+fn default_bundle_id(debug: bool) -> &'static str {
+    if debug {
+        DEBUG_BUNDLE_ID
+    } else {
+        DEFAULT_BUNDLE_ID
+    }
 }
 
 /// The bundle id the own folder carries: the keychain service, the lock and the socket all follow it.
@@ -161,32 +173,46 @@ pub fn fleet_of(config: &ServersConfig) -> Fleet {
 mod tests {
     use super::*;
 
-    #[test]
-    fn our_folder_is_named_by_the_bundle_id() {
-        let folder = own_folder(|name| match name {
+    fn folder_for(bundle_id: Option<&str>) -> PathBuf {
+        own_folder(|name| match name {
+            "PUPITRE_BUNDLE_ID" => bundle_id.map(str::to_owned),
             "HOME" => Some("/Users/someone".to_owned()),
             "APPDATA" | "XDG_CONFIG_HOME" => Some("/data".to_owned()),
             _ => None,
-        });
+        })
+        .unwrap_or_else(|| panic!("no folder"))
+    }
 
-        assert!(folder.is_some_and(|folder| folder.ends_with(DEFAULT_BUNDLE_ID)));
+    #[test]
+    fn our_folder_is_named_by_the_bundle_id() {
+        assert!(folder_for(Some(DEFAULT_BUNDLE_ID)).ends_with(DEFAULT_BUNDLE_ID));
+        assert_eq!(default_bundle_id(false), DEFAULT_BUNDLE_ID);
+    }
+
+    #[test]
+    fn a_debug_build_keeps_out_of_the_installed_apps_folder_and_keychain_items() {
+        let debug = folder_for(None);
+
+        assert_eq!(default_bundle_id(true), DEBUG_BUNDLE_ID);
+        assert!(
+            debug.ends_with(DEBUG_BUNDLE_ID),
+            "the tests run a debug build: {debug:?}"
+        );
+        assert_ne!(
+            crate::runtime::secrets::secrets_service(&debug),
+            system::INSTALLED_BUNDLE_ID
+        );
+        assert_eq!(
+            app_identity(&debug, &crate::i18n::Locale::En.strings().menu).url_scheme(),
+            None,
+            "a debug build never takes pupitre:// from the installed app"
+        );
     }
 
     #[test]
     fn a_trial_bundle_id_gives_its_own_folder_keychain_service_lock_and_socket() {
-        let trial = own_folder(|name| match name {
-            "PUPITRE_BUNDLE_ID" => Some("dev.pupitre.app.trial".to_owned()),
-            "HOME" => Some("/Users/someone".to_owned()),
-            "APPDATA" | "XDG_CONFIG_HOME" => Some("/data".to_owned()),
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("no folder"));
-        let installed = own_folder(|name| match name {
-            "HOME" => Some("/Users/someone".to_owned()),
-            "APPDATA" | "XDG_CONFIG_HOME" => Some("/data".to_owned()),
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("no folder"));
+        let trial = folder_for(Some("dev.pupitre.app.trial"));
+        let installed = folder_for(Some(DEFAULT_BUNDLE_ID));
 
         assert_ne!(trial, installed);
         assert!(is_trial(&trial));
