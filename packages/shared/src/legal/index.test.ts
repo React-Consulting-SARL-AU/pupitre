@@ -99,10 +99,23 @@ describe("the sub-processors", () => {
     }
   })
 
-  it("name only those that touch personal data", () => {
+  it("name those that touch personal data, and Sentry for its anonymised error reports", () => {
     const names = SUB_PROCESSORS.map((processor) => processor.name)
 
-    expect(names).toEqual(["Cloudflare, Inc.", "Stripe, Inc."])
+    expect(names).toEqual([
+      "Cloudflare, Inc.",
+      "Functional Software, Inc. (Sentry)",
+      "Stripe, Inc.",
+    ])
+  })
+
+  it("keep Sentry's error reports in the European Union", () => {
+    const sentry = SUB_PROCESSORS.find((processor) =>
+      processor.name.includes("Sentry")
+    )
+
+    expect(sentry?.region.en).toContain("European Union")
+    expect(sentry?.region.fr).toContain("Union européenne")
   })
 
   it("let Cloudflare carry the audience measurement, without a cookie", () => {

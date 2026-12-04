@@ -4,6 +4,7 @@
   "account_id": "455fb79f0597ba46bed6a877563540e0",
   "main": "worker/index.ts",
   "compatibility_date": "2026-06-19",
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
   // `_headers` and `_redirects` in `dist/` are read by the assets layer; the
@@ -14,6 +15,12 @@
     "run_worker_first": true,
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
+  },
+  "vars": {
+    "PUPITRE_ENVIRONMENT": "local",
+    "SENTRY_DSN": "",
+    "SENTRY_TUNNEL_DSNS": "",
+    "PUBLIC_SENTRY_DSN": ""
   },
   "env": {
     "production": {
@@ -30,7 +37,14 @@
       "routes": [
         { "pattern": "pupitre.studio", "custom_domain": true },
         { "pattern": "www.pupitre.studio", "custom_domain": true }
-      ]
+      ],
+      // Public DSNs: astro.config.mjs reads PUBLIC_SENTRY_DSN into the pages at build time.
+      "vars": {
+        "PUPITRE_ENVIRONMENT": "production",
+        "SENTRY_DSN": "https://f075ff54ba4e8846224f5b40a62b5aca@o4512534589538304.ingest.de.sentry.io/4512544581091408",
+        "SENTRY_TUNNEL_DSNS": "https://f075ff54ba4e8846224f5b40a62b5aca@o4512534589538304.ingest.de.sentry.io/4512544581091408",
+        "PUBLIC_SENTRY_DSN": "https://f075ff54ba4e8846224f5b40a62b5aca@o4512534589538304.ingest.de.sentry.io/4512544581091408"
+      }
     }
   }
 }

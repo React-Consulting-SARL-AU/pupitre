@@ -2,7 +2,7 @@
 title: "Conditions d’utilisation"
 description: "Le contrat entre vous et l’éditeur de Pupitre : ce que le service vous donne, ce qu’il ne fait jamais sur votre machine, ce qui est gratuit, le code source public, et ce qui se passe quand il s’arrête."
 locale: fr
-updated: 2026-10-01
+updated: 2026-12-04
 order: 1
 ---
 
@@ -52,6 +52,8 @@ L’agent sur votre machine n’ouvre jamais que des connexions sortantes : vers
 - à chaque heartbeat : la taille et l’espace libre du disque, la taille et l’occupation de la mémoire, la charge moyenne, la version de l’agent, la version de la stack installée, les noms des modules du catalogue installés, le nom du compte qui porte les clés SSH, les empreintes des clés SSH que l’agent tient pour sûres et de celles qui attendent l’approbation d’un de vos appareils, et les noms des sessions tmux en cours — qui sont en général les noms de vos projets ; quand les sauvegardes sont activées, leur intervalle, la date de la dernière tentative et de la dernière réussite, l’erreur de la dernière tentative, et le nombre de parties qu’elle n’a pas pu emporter ;
 - pour chaque sauvegarde, quand les sauvegardes sont activées : sa date, si elle est planifiée ou lancée à la main, sa place dans votre stockage (endpoint, région, bucket et préfixe des objets), l’empreinte de son manifeste, sa taille, si elle contient la configuration et le compte `dev`, combien de bases, de projets et de dossiers elle contient, la révision de la configuration, la version de l’agent, la clé publique pour laquelle elle est chiffrée et le sel qui sert à retrouver la clé depuis la passphrase, et le nom que vous lui donnez si vous la lancez vous-même — jamais le nom de ce qu’elle contient, un fichier, la clé d’accès à votre stockage, ni quoi que ce soit qui l’ouvre ;
 - depuis l’app, et non depuis la machine : les moitiés publiques des clés SSH de vos appareils et les approbations que vos appareils signent pour elles, que la plateforme transmet à l’agent, et, quand vous restaurez une sauvegarde, la machine sur laquelle vous l’avez restaurée.
+
+Si l’agent plante, il envoie un rapport d’erreur à Sentry, notre outil de suivi des erreurs, hébergé dans l’Union européenne : la version de l’agent, le système, le message d’erreur et l’endroit du code où il s’est produit, après avoir retiré toute adresse web, adresse email, adresse IP et nom de compte qui s’y trouverait. Ce rapport ne porte ni le nom de la machine, ni votre compte, ni rien de vos projets, et il n’est envoyé qu’au moment d’un plantage.
 
 La plateforme ne reçoit jamais un fichier, une ligne de code, une variable d’environnement, un secret, des logs, le contenu d’un terminal ou d’une base de données, la sortie d’une commande, ni quoi que ce soit qui vit dans vos projets. Elle n’a aucun moyen technique de les demander : le protocole entre l’agent et la plateforme ne contient aucun message pour cela. Une sauvegarde va de votre machine à votre stockage, chiffrée pour une clé que seule votre passphrase donne, sans passer par la plateforme ; ni l’app, ni la machine, ni Pupitre ne gardent cette passphrase, et une passphrase perdue rend vos sauvegardes illisibles, pour nous comme pour vous. Seul le manifeste de chaque sauvegarde reste lisible dans votre stockage : il nomme la machine, les projets, les bases et les dossiers qu’elle contient, pour que l’app montre ce qu’elle contient avant de vous demander la passphrase. Quiconque a accès à votre stockage peut le lire.
 

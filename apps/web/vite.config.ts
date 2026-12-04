@@ -7,6 +7,8 @@ import tailwindcss from "@tailwindcss/vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import react from "@vitejs/plugin-react"
 import { createLogger, defineConfig, type Plugin } from "vite"
+import { resolveBuildCommitSha } from "../../scripts/build-commit-sha"
+import { readDeployedPublicEnv } from "../../scripts/deployed-public-env"
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url))
 
@@ -117,7 +119,19 @@ function dualLoopback(): Plugin {
   }
 }
 
-export default defineConfig({
+function deployedSentryDefines(command: string): Record<string, string> {
+  const publicEnv =
+    command === "serve" ? {} : readDeployedPublicEnv(ROOT, "VITE_SENTRY_")
+
+  return Object.fromEntries(
+    Object.entries(publicEnv).map(([key, value]) => [
+      `import.meta.env.${key}`,
+      JSON.stringify(value),
+    ])
+  )
+}
+
+export default defineConfig(({ command }) => ({
   envDir: path.resolve(ROOT, "../.."),
   envPrefix: "VITE_",
   plugins: [
@@ -134,8 +148,13 @@ export default defineConfig({
   resolve: {
     alias: [{ find: "@", replacement: path.resolve(ROOT, "src") }],
   },
+  build: { sourcemap: "hidden" },
+  define: {
+    ...deployedSentryDefines(command),
+    __RC_BUILD_SHA__: JSON.stringify(resolveBuildCommitSha()),
+  },
   customLogger: loggerWithCauses(),
   server: {
     allowedHosts: ["localhost", TUNNEL_HOST],
   },
-})
+}))

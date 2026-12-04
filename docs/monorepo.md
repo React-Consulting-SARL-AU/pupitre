@@ -202,7 +202,7 @@ Both Workers are connected to the GitHub repository: each push to `main` — tha
 
 ### The site, a Worker with static assets
 
-`apps/site/wrangler.jsonc`: `ppt-site-prod` on `pupitre.studio` and `www.pupitre.studio`. The asset layer serves `dist/` and reads `_headers` and `_redirects`; `worker/index.ts` only redirects `www` to the apex, which this layer refuses to write (relative URLs only).
+`apps/site/wrangler.jsonc`: `ppt-site-prod` on `pupitre.studio` and `www.pupitre.studio`. The asset layer serves `dist/` and reads `_headers` and `_redirects`; `worker/index.ts` only redirects `www` to the apex, which this layer refuses to write (relative URLs only), and relays the pages' error reports to Sentry (`POST /api/telemetry/errors`, production only).
 
 - Security and cache headers in `apps/site/public/_headers`: `HSTS`, `CSP`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, and one year of immutable on `/_astro/*` and `/og/*`.
 - Audience measurement: Cloudflare Web Analytics, cookieless, so no consent banner. `build:production` sets `PUBLIC_CF_WEB_ANALYTICS_TOKEN` — the site token of `pupitre.studio` from the Cloudflare dashboard (*Analytics & Logs* → *Web Analytics* → the site → *Manage site*, manual JS snippet), public since it ends up in the HTML — and only then does the page load `https://static.cloudflareinsights.com/beacon.min.js`, deferred. `bun dev`, `bun run build` and the tests load nothing. The CSP in `_headers` allows that script and the `https://cloudflareinsights.com` report endpoint. The Web Analytics site stays on manual setup: automatic injection would add a second beacon, and would also reach `app.pupitre.studio`.

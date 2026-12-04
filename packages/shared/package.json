@@ -34,6 +34,9 @@
     "./i18n": "./src/i18n/locale.ts",
     "./keys": "./src/keys/index.ts",
     "./legal": "./src/legal/index.ts",
+    "./observability/error-reporting": "./src/observability/error-reporting.ts",
+    "./observability/error-tunnel": "./src/observability/error-tunnel.ts",
+    "./observability/server-errors": "./src/observability/server-errors.ts",
     "./permissions": "./src/permissions/index.ts",
     "./plans": "./src/plans/index.ts",
     "./platform": "./src/platform/index.ts",
@@ -55,6 +58,8 @@
     "contracts:check": "bun scripts/export-contracts.ts --check"
   },
   "dependencies": {
+    "@sentry/browser": "^11.23.0",
+    "@sentry/cloudflare": "^11.23.0",
     "zod": "catalog:"
   },
   "devDependencies": {

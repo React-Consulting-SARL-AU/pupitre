@@ -1,3 +1,4 @@
+import { initErrorReporting } from "@pupitre/shared/observability/error-reporting"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { createRouter } from "@tanstack/react-router"
 import { readCspNonce } from "@/lib/csp-nonce"
@@ -10,6 +11,10 @@ const PENDING_MS = 150
 const PENDING_MIN_MS = 300
 
 export function getRouter() {
+  if (typeof document !== "undefined") {
+    initErrorReporting({ dsn: import.meta.env.VITE_SENTRY_DSN, front: "web" })
+  }
+
   const queryClient = createQueryClient()
 
   return createRouter({

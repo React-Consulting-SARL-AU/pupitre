@@ -107,5 +107,11 @@ const image = ogUrl(pathname)
     </main>
     <Footer translation={translation} />
     <Analytics />
+    <script>
+      import { PUBLIC_SENTRY_DSN } from "astro:env/client"
+      import { initErrorReporting } from "@pupitre/shared/observability/error-reporting"
+
+      initErrorReporting({ dsn: PUBLIC_SENTRY_DSN, front: "site" })
+    </script>
   </body>
 </html>

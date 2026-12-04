@@ -239,9 +239,9 @@ From here on, nothing is deployed by hand.
 | Build command | `bun install --frozen-lockfile && bun --cwd=apps/web run build:production` |
 | Deploy command | `bun --cwd=apps/web run deploy:production` |
 | Build variable | `VITE_APP_URL=https://app.pupitre.studio` |
-| Build secrets | none: the database is bound, and wrangler migrates with the Builds project's token |
+| Build secrets | `SENTRY_AUTH_TOKEN` (from the `prod` environment of the Infisical project), for the source maps; the database is bound, and wrangler migrates with the Builds project's token |
 
-The build migrates D1 **before** building, and the deployment refuses to go if a secret is missing: both fail before having touched the Worker in place.
+The build migrates D1 **before** building, and the deployment refuses to go if a secret is missing: both fail before having touched the Worker in place. The build then sends its hidden source maps to the `ppt-web` Sentry project and deletes the public ones (`scripts/upload-sourcemaps.ts`, which reads `rc.config.json`); without `SENTRY_AUTH_TOKEN`, Workers Builds fails rather than ship errors Sentry cannot read.
 
 **One more Workers Builds project** for the marketing site, on the `ppt-site-prod` Worker. A Pages project linked to Git can be created only in the dashboard and is never converted; the site is therefore a Worker with static assets like the console, deployable from here before the automatic one exists.
 
@@ -250,6 +250,7 @@ The build migrates D1 **before** building, and the deployment refuses to go if a
 | Watched branch | `main` |
 | Build command | `bun install --frozen-lockfile && bun --cwd=apps/site run build:production` |
 | Deploy command | `bun --cwd=apps/site run deploy:production` |
+| Build secrets | `SENTRY_AUTH_TOKEN`, as for the console: the site's source maps go to the `ppt-site` Sentry project |
 
 The build script carries `PUBLIC_RELEASES_URL` — the list of versions the download page reads — and `PUBLIC_CF_WEB_ANALYTICS_TOKEN` — the public site token of Cloudflare Web Analytics for `pupitre.studio`, created in the dashboard under *Web Analytics* → *Add a site*, manual setup (JS snippet), never the automatic one — and sets `PUPITRE_ENV=production`, which makes the legal guard refuse a `TODO` in a legal page. If the API does not answer, the build does not fail: the page goes out with a list written in the repository and a warning. The redirects and the security headers are in `apps/site/public/`, read by the asset layer; `www` is redirected to the apex by `apps/site/worker/index.ts`, the only thing that layer cannot express.
 
