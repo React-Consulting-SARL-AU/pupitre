@@ -1,6 +1,7 @@
 pub mod crash;
 pub mod crypt;
 pub mod delivery;
+pub mod error_reports;
 pub mod folder;
 pub mod help;
 pub mod mcp;
