@@ -90,6 +90,16 @@ describe("the required secrets of an environment", () => {
     expect(secrets.workerName).toBe("ppt-web-staging")
   })
 
+  test("an environment's own name wins over name + environment", () => {
+    const config = fixture()
+    const production = { ...config.env?.production, name: "ppt-web-prod" }
+
+    expect(
+      environmentSecrets({ ...config, env: { production } }, "production")
+        .workerName
+    ).toBe("ppt-web-prod")
+  })
+
   test("an environment without a list inherits the top-level one", () => {
     expect(environmentSecrets(fixture(), "production").required).toEqual([
       "DATABASE_URL",
@@ -186,7 +196,7 @@ describe("command line", () => {
     expect(result.status).toBe(1)
     expect(result.stderr).toContain("Deployment refused")
     expect(result.stderr).toContain("R2_BUCKET_NAME")
-    expect(result.stderr).toContain("ppt-web-production")
+    expect(result.stderr).toContain("ppt-web-prod is not ready")
   })
 
   test("every missing secret is named", () => {
@@ -207,7 +217,7 @@ describe("command line", () => {
     const result = run(["production"], required.join(","))
 
     expect(result.status).toBe(0)
-    expect(result.stdout).toContain("ppt-web-production")
+    expect(result.stdout).toContain("ppt-web-prod:")
   })
 
   test("an unknown environment is refused before any deployment", () => {

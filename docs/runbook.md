@@ -15,7 +15,7 @@ bun x wrangler d1 execute DB --env production --remote \
 
 `Event` is the audit log: `action` (`server.enrolled`, `server.exchanged`, `server.suspended`, `subscription.created`, `release.published`…), `targetType` and `targetId`, `organizationId`, `actorUserId`, `payload`. A read query costs nothing; a hand-written write in production is not done — it goes through an API route or a migration.
 
-**The Worker's logs**: Cloudflare dashboard → *Workers* → `ppt-web-production` → *Logs* (observability enabled, 100% sampling, readable stacks), or live from `apps/web`:
+**The Worker's logs**: Cloudflare dashboard → *Workers* → `ppt-web-prod` → *Logs* (observability enabled, 100% sampling, readable stacks), or live from `apps/web`:
 
 ```bash
 bun x wrangler tail --env production
