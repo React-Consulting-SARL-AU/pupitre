@@ -1,0 +1,21 @@
+{
+  "project": "pupitre",
+  "prefix": "ppt",
+  "account": "react-consulting",
+  "apps": {
+    "web": { "path": "apps/web" },
+    "site": { "path": "apps/site" }
+  },
+  "infisical": {
+    "projectId": "ca0429fd-f918-4f24-a846-976f7b421f21"
+  },
+  "sentry": {
+    "org": "react-consulting-sarl-au-0x",
+    "projects": {
+      "web": "ppt-web",
+      "site": "ppt-site",
+      "desktop": "ppt-desktop",
+      "agent": "ppt-agent"
+    }
+  }
+}

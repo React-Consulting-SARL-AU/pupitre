@@ -103,7 +103,10 @@
     "EMAIL_FROM": "no-reply@pupitre.studio",
     "PUPITRE_DOWNLOADS_URL": "https://dl.pupitre.studio",
     "R2_MAIL_BUCKET_NAME": "ppt-mail",
-    "BILLING_MODE": "off"
+    "BILLING_MODE": "off",
+    "SENTRY_DSN": "",
+    "SENTRY_TUNNEL_DSNS": "",
+    "VITE_SENTRY_DSN": ""
   },
   "secrets": {
     "required": [
@@ -217,7 +220,11 @@
         "BILLING_MODE": "off",
         // Public: it ends up in the console's HTML. Absent locally, so only
         // production loads the beacon and widens the CSP for it.
-        "CF_WEB_ANALYTICS_TOKEN": "cd7fdbd137094d10aadb6f727d3443fe"
+        "CF_WEB_ANALYTICS_TOKEN": "cd7fdbd137094d10aadb6f727d3443fe",
+        // Public DSNs: vite.config.ts reads VITE_SENTRY_DSN into the browser bundle at build time.
+        "SENTRY_DSN": "https://72d2da0f11a40e9c4becec4260216688@o4512534589538304.ingest.de.sentry.io/4512544580960336",
+        "SENTRY_TUNNEL_DSNS": "https://72d2da0f11a40e9c4becec4260216688@o4512534589538304.ingest.de.sentry.io/4512544580960336",
+        "VITE_SENTRY_DSN": "https://72d2da0f11a40e9c4becec4260216688@o4512534589538304.ingest.de.sentry.io/4512544580960336"
       },
       "secrets": {
         "required": [

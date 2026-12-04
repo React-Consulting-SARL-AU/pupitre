@@ -24,9 +24,15 @@ const env = {
   },
 }
 
+const ctx = {
+  waitUntil(_promise: Promise<unknown>) {
+    return
+  },
+}
+
 function get(path: string, host = "pupitre.studio"): Promise<Response> {
   return Promise.resolve(
-    worker.fetch(new Request(`https://${host}${path}`), env)
+    worker.fetch(new Request(`https://${host}${path}`), env, ctx)
   )
 }
 
@@ -54,6 +60,20 @@ describe("the site worker", () => {
       expect(await response.text(), path).toContain(`lang="${lang}"`)
       expect(response.headers.get("content-type"), path).toBe("text/html")
     }
+  })
+
+  it("answers the error tunnel itself, with an empty 200 and nothing forwarded outside production", async () => {
+    const response = await worker.fetch(
+      new Request("https://pupitre.studio/api/telemetry/errors", {
+        body: "{}",
+        method: "POST",
+      }),
+      env,
+      ctx
+    )
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe("")
   })
 
   it("hands every other path to the assets", async () => {

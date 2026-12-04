@@ -4,7 +4,7 @@
 
 ## Mandatory stack
 
-Static Astro 5, served by a Cloudflare Worker with static assets (`wrangler.jsonc`, one Worker per environment, `worker/index.ts` only redirects `www` to the apex and answers 404 to a 404 page requested by name) · Tailwind 4 on `@pupitre/design` · MDX for docs, blog, legal · folder-based i18n, English at `/`, French at `/fr` · no client framework outside targeted islands · AVIF and WebP images at four widths with intrinsic dimensions.
+Static Astro 5, served by a Cloudflare Worker with static assets (`wrangler.jsonc`, one Worker per environment, `worker/index.ts` only redirects `www` to the apex, answers 404 to a 404 page requested by name and relays the browser's error reports from `POST /api/telemetry/errors` to Sentry) · Tailwind 4 on `@pupitre/design` · MDX for docs, blog, legal · folder-based i18n, English at `/`, French at `/fr` · no client framework outside targeted islands · AVIF and WebP images at four widths with intrinsic dimensions.
 
 **Banned**: component libraries, background animations, illustrations, decorative icons, hard-coded colours, any hard-coded string outside `src/content`.
 
@@ -29,7 +29,7 @@ src/components/  Nav · Footer · Hero · Steps · Section · PageHeader · Card
 src/lib/         releases.ts · docs.ts · docs-entries.ts · og.ts · og-pages.ts · feeds.ts · platform.ts · analytics.ts · affiliate.ts (`?ref=` cookie for the console, tracking only, no offer) · i18n.ts · theme.ts · seo.ts · structured-data.ts · security-txt.ts (contact from `LEGAL_CONTACTS.security`, expiry renewed at every build) · urls.ts (console, status, source code repository)
 src/assets/fonts Bricolage and JetBrains Mono, read at build time for the Open Graph images only; the pages serve the woff2 files of `@pupitre/design/fonts.css`, never Google Fonts
 scripts/         check-content.ts (parity, forbidden words, blog translations) · legal.ts (legal pages guard, Astro integration) · redirects.ts (every top-level page has its redirect) · not-found.ts (`fr/404/index.html` → `fr/404.html`, where the assets layer looks for it)
-worker/          index.ts — `www` → apex, a 404 page requested by name answers 404, then the assets; nothing else
+worker/          index.ts — `www` → apex, the error tunnel, a 404 page requested by name answers 404, then the assets; nothing else
 public/          robots.txt · _headers · _redirects · favicons and manifest, copied from the `bun --cwd=packages/design run brand` kit
 ```
 

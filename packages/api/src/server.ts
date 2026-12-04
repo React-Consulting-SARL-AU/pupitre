@@ -6,6 +6,7 @@ import {
 } from "@pupitre/auth/hooks"
 import { type Auth, CLIENT_IP_HEADER } from "@pupitre/auth/server"
 import { resolveLocale } from "@pupitre/shared/i18n"
+import { reportServerError } from "@pupitre/shared/observability/server-errors"
 import { PLATFORM_ORGANIZATION_ID } from "@pupitre/shared/platform"
 import { type AnyElysia, Elysia, ValidationError } from "elysia"
 import { authEmails } from "./emails/renderer"
@@ -79,6 +80,12 @@ function reportInternalError(error: unknown, request: Request): string {
   console.error(
     `[api] internal error ref=${ref} ${request.method} ${request.url} ${describeError(error)}`
   )
+  reportServerError(error, {
+    error_ref: ref,
+    method: request.method,
+    route: new URL(request.url).pathname,
+    surface: "api",
+  })
 
   return ref
 }

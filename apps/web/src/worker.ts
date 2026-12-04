@@ -15,6 +15,11 @@ import { handleApiRequest } from "@pupitre/api/server"
 import { createD1PrismaClient } from "@pupitre/db/d1"
 import { withPrismaClient } from "@pupitre/db/scope"
 import { MAIL_MAX_BYTES } from "@pupitre/shared/legal"
+import {
+  isErrorTunnelPath,
+  serveErrorTunnel,
+} from "@pupitre/shared/observability/error-tunnel"
+import { withErrorTracking } from "@pupitre/shared/observability/server-errors"
 import serverEntry from "@tanstack/react-start/server-entry"
 import { API_PREFIX } from "./lib/config/urls"
 import { webAnalyticsToken } from "./lib/config/web-analytics"
@@ -176,8 +181,13 @@ interface Routed {
 function route(
   request: Request,
   env: CloudflareEnv,
+  ctx: ExecutionContext,
   pathname: string
 ): Promise<Routed> {
+  if (isErrorTunnelPath(pathname)) {
+    return serveErrorTunnel(request, env, ctx).then(answered)
+  }
+
   // The socket is answered before Elysia, which cannot hand back a 101.
   if (pathname === INBOX_EVENTS_PATH) {
     return handleInboxEventsRequest(request, env).then(answered)
@@ -207,15 +217,15 @@ function answered(response: Response): Routed {
   return { response, nonce: null }
 }
 
-export default {
-  async fetch(request: Request, env: CloudflareEnv) {
+export default withErrorTracking("ppt-web", {
+  async fetch(request: Request, env: CloudflareEnv, ctx: ExecutionContext) {
     const { pathname } = new URL(request.url)
 
     configureInboxPublisher(env)
     configureRateLimits(env)
 
     const { response, nonce } = await withDatabase(env, () =>
-      route(request, env, pathname)
+      route(request, env, ctx, pathname)
     )
 
     return withSecurityHeaders(response, env, { nonce })
@@ -231,4 +241,4 @@ export default {
   async scheduled(controller: ScheduledController, env: CloudflareEnv) {
     await runScheduledWorkflows(controller.cron, controller.scheduledTime, env)
   },
-} satisfies ExportedHandler<CloudflareEnv>
+} satisfies ExportedHandler<CloudflareEnv>)
