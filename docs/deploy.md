@@ -167,7 +167,7 @@ bun x wrangler r2 bucket cors set ppt-mail --file apps/web/r2-mail-cors.json
 **Email, what comes in.** Everything written to `*@pupitre.studio` enters the platform's database, and the team replies from the console — [`contracts/platform-mail.md`](./contracts/platform-mail.md). On the zone, in *Email → Email Routing*:
 
 1. **Enable Email Routing**: Cloudflare sets the MX records and the SPF TXT on `pupitre.studio`. Email Sending's records stay; the two coexist.
-2. **Routing rules → Catch-all address → Edit**: action *Send to a Worker*, destination `ppt-web-production`, then **Enable**. No address is declared one by one.
+2. **Routing rules → Catch-all address → Edit**: action *Send to a Worker*, destination `ppt-web-prod`, then **Enable**. No address is declared one by one.
 
 The Worker must be deployed before the rule can name it: this step is therefore done after the first deployment. Verify by writing to `support@pupitre.studio` from an outside address; the thread appears in the console under `/dashboard/admin`. An exception in the handler is a **temporary** failure: Cloudflare re-presents the message, and a resend is recognized as a duplicate.
 
@@ -205,7 +205,7 @@ bun x wrangler deploy --config apps/web/dist/server/wrangler.json --keep-vars \
     | jq '[.fields[] | select(.label and .value)] | map({(.label): .value}) | add')
 ```
 
-The Worker is called `ppt-web-production`. Nothing is entered in the dashboard: the address, the scheduled tasks and the service links all come from `wrangler.jsonc`.
+The Worker is called `ppt-web-prod`. Nothing is entered in the dashboard: the address, the scheduled tasks and the service links all come from `wrangler.jsonc`.
 
 Afterwards, a secret that changes is set alone, or all at once, through the same channel:
 
@@ -231,7 +231,7 @@ curl -sI https://app.pupitre.studio/status | head -1    # 200, without being sig
 
 From here on, nothing is deployed by hand.
 
-**A Workers Builds project** on the repository, for the `ppt-web-production` Worker. Creation goes through a GitHub authorization in the dashboard — *Workers & Pages* → the Worker → *Settings* → *Build* → *Connect to Git*; it cannot be automated.
+**A Workers Builds project** on the repository, for the `ppt-web-prod` Worker. Creation goes through a GitHub authorization in the dashboard — *Workers & Pages* → the Worker → *Settings* → *Build* → *Connect to Git*; it cannot be automated.
 
 | | production |
 | --- | --- |
@@ -243,7 +243,7 @@ From here on, nothing is deployed by hand.
 
 The build migrates D1 **before** building, and the deployment refuses to go if a secret is missing: both fail before having touched the Worker in place.
 
-**One more Workers Builds project** for the marketing site, on the `ppt-site` Worker. A Pages project linked to Git can be created only in the dashboard and is never converted; the site is therefore a Worker with static assets like the console, deployable from here before the automatic one exists.
+**One more Workers Builds project** for the marketing site, on the `ppt-site-prod` Worker. A Pages project linked to Git can be created only in the dashboard and is never converted; the site is therefore a Worker with static assets like the console, deployable from here before the automatic one exists.
 
 | | production |
 | --- | --- |

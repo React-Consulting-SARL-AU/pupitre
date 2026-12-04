@@ -159,9 +159,10 @@ export function environmentSecrets(
   const declared = secrets?.required ?? []
   const billing = block.vars?.BILLING_MODE === "stripe" ? STRIPE_SECRETS : []
 
-  // Legacy environments, the mode the Vite plugin builds with: name + environment.
+  // Legacy environments, the mode the Vite plugin builds with: without its own
+  // name, an environment deploys as name + environment.
   return {
-    workerName: `${config.name ?? "unknown"}-${environment}`,
+    workerName: block.name ?? `${config.name ?? "unknown"}-${environment}`,
     required: [...new Set([...declared, ...billing])],
     varNames: Object.keys(block.vars ?? {}),
   }

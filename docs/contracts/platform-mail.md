@@ -6,7 +6,7 @@ Complements [`platform-api.md`](./platform-api.md), whose conventions it follows
 
 ## What comes in
 
-Cloudflare Email Routing carries a **catch-all** rule on the `pupitre.studio` zone: *Send to a Worker*, the console Worker (`ppt-web-production`). No address is declared one by one — `support@`, `legal@`, `privacy@`, `security@` receive, and so does any other.
+Cloudflare Email Routing carries a **catch-all** rule on the `pupitre.studio` zone: *Send to a Worker*, the console Worker (`ppt-web-prod`). No address is declared one by one — `support@`, `legal@`, `privacy@`, `security@` receive, and so does any other.
 
 The Worker exposes an `email(message, env, ctx)` handler (`apps/web/src/worker.ts`), which delegates to `handleInboundEmailMessage`. It reads `message.raw` in full, opens a Prisma client on the request's D1, and calls `ingestInboundEmail`. **It catches nothing**: an exception goes back up to Cloudflare, which treats the delivery as a temporary failure and presents it again. A lost message costs more than a message delivered twice — and a message delivered twice is recognised (see *Duplicates*).
 

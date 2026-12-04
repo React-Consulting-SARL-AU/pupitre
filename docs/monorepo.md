@@ -163,19 +163,19 @@ Two long-lived branches, and nothing else that lives longer than a pull request.
 
 | What is created | production |
 | --- | --- |
-| Worker | `ppt-web-production` |
+| Worker | `ppt-web-prod` |
 | Domain | `app.pupitre.studio` |
 | Wrangler environment | `production` |
 | D1 database | `ppt-db-enam` |
 | Emails R2 bucket | `ppt-mail`, bound as `MAIL`, private, default jurisdiction; CORS rule from `apps/web/r2-mail-cors.json` (`wrangler r2 bucket cors set`) so that the console reads and deposits attachments through a signed address; the Worker's `R2_*` token reads and writes there |
-| Email Routing | catch-all rule on the `pupitre.studio` zone → *Send to a Worker*, `ppt-web-production` |
+| Email Routing | catch-all rule on the `pupitre.studio` zone → *Send to a Worker*, `ppt-web-prod` |
 | Workflows | `ppt-expire-enrollments`, `ppt-decommission-server`, `ppt-reconcile-seats`, `ppt-evaluate-alerts`, `ppt-suspend-expired-grace`, `ppt-purge-deletions` |
 | Durable Object | `INBOX_REALTIME`, class `InboxRealtime` (migration `v1`, `new_sqlite_classes`); a single instance, `idFromName("platform")`, which stores nothing and broadcasts the mailbox's real time |
 | Durable Object | `RATE_LIMIT`, class `RateLimit` (migration `v2`, `new_sqlite_classes`); eight instances, `idFromName` of the key's hash, which carry the budgets of the API and the authentication routes — without it, each isolate would count alone |
 | Trigger | Cloudflare Builds on a push to `main` |
 | Stripe | live mode |
 
-A single online environment. There is no staging at Cloudflare: everything is tried locally, end to end — `bun dev` holds the console on a miniflare D1, the development desktop app talks to it through the `dev.pupitre.studio` tunnel, and the agent is tried on a throwaway VPS. The Worker's name is not chosen: Wrangler is in *legacy* environments, it suffixes the root name (`ppt-web`) with the environment's name. The two Cron Triggers, the domain, the bindings — D1 included — and the list of required secrets all come from `apps/web/wrangler.jsonc`: the dashboard declares none of them.
+A single online environment. There is no staging at Cloudflare: everything is tried locally, end to end — `bun dev` holds the console on a miniflare D1, the development desktop app talks to it through the `dev.pupitre.studio` tunnel, and the agent is tried on a throwaway VPS. Wrangler is in *legacy* environments: `env.production` names its Worker itself (`ppt-web-prod`, `ppt-site-prod`), otherwise Wrangler would suffix the root name with the environment's full name. The two Cron Triggers, the domain, the bindings — D1 included — and the list of required secrets all come from `apps/web/wrangler.jsonc`: the dashboard declares none of them.
 
 ### The order of creation
 
@@ -202,7 +202,7 @@ Both Workers are connected to the GitHub repository: each push to `main` — tha
 
 ### The site, a Worker with static assets
 
-`apps/site/wrangler.jsonc`: `ppt-site` on `pupitre.studio` and `www.pupitre.studio`. The asset layer serves `dist/` and reads `_headers` and `_redirects`; `worker/index.ts` only redirects `www` to the apex, which this layer refuses to write (relative URLs only).
+`apps/site/wrangler.jsonc`: `ppt-site-prod` on `pupitre.studio` and `www.pupitre.studio`. The asset layer serves `dist/` and reads `_headers` and `_redirects`; `worker/index.ts` only redirects `www` to the apex, which this layer refuses to write (relative URLs only).
 
 - Security and cache headers in `apps/site/public/_headers`: `HSTS`, `CSP`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, and one year of immutable on `/_astro/*` and `/og/*`.
 - Audience measurement: Cloudflare Web Analytics, cookieless, so no consent banner. `build:production` sets `PUBLIC_CF_WEB_ANALYTICS_TOKEN` — the site token of `pupitre.studio` from the Cloudflare dashboard (*Analytics & Logs* → *Web Analytics* → the site → *Manage site*, manual JS snippet), public since it ends up in the HTML — and only then does the page load `https://static.cloudflareinsights.com/beacon.min.js`, deferred. `bun dev`, `bun run build` and the tests load nothing. The CSP in `_headers` allows that script and the `https://cloudflareinsights.com` report endpoint. The Web Analytics site stays on manual setup: automatic injection would add a second beacon, and would also reach `app.pupitre.studio`.
