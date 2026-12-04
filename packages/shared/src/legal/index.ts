@@ -184,18 +184,18 @@ export const LegalDocumentSchema = z.object({
 type LegalDocument = z.infer<typeof LegalDocumentSchema>
 
 export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
-  { slug: "terms", order: 1, updated: "2026-10-01" },
+  { slug: "terms", order: 1, updated: "2026-12-04" },
   { slug: "licence", order: 2, updated: "2026-10-01" },
   { slug: "acceptable-use", order: 3, updated: "2026-09-24" },
-  { slug: "privacy", order: 4, updated: "2026-10-02" },
+  { slug: "privacy", order: 4, updated: "2026-12-04" },
   { slug: "data-processing", order: 5, updated: "2026-10-02" },
   { slug: "billing", order: 6, updated: "2026-10-01" },
   { slug: "cookies", order: 7, updated: "2026-10-02" },
-  { slug: "sub-processors", order: 8, updated: "2026-10-02" },
+  { slug: "sub-processors", order: 8, updated: "2026-12-04" },
   { slug: "security", order: 9, updated: "2026-10-02" },
   { slug: "third-party", order: 10, updated: "2026-11-28" },
   { slug: "legal-notice", order: 11, updated: "2026-10-01" },
-  { slug: "changes", order: 12, updated: "2026-10-02" },
+  { slug: "changes", order: 12, updated: "2026-12-04" },
 ]
 
 // Bumped whenever what the consent screen says changes: an account that agreed to an older text is asked again.
@@ -220,6 +220,17 @@ export const SUB_PROCESSORS: readonly SubProcessor[] = [
     region: {
       fr: "Société américaine, réseau mondial ; la base de données et les fichiers dans l’est de l’Amérique du Nord",
       en: "United States company, global network; the database and the files in eastern North America",
+    },
+  },
+  {
+    name: "Functional Software, Inc. (Sentry)",
+    purpose: {
+      fr: "Rapports d’erreurs anonymisés du site, de la console, de l’app et de l’agent : sans compte, email, adresse IP, nom de machine, chemin ni contenu, gardés quatre-vingt-dix jours au plus",
+      en: "Anonymised error reports from the site, the console, the app and the agent: no account, email, IP address, machine name, path or content, kept for ninety days at most",
+    },
+    region: {
+      fr: "Société américaine ; les rapports sont stockés dans l’Union européenne (Allemagne)",
+      en: "United States company; the reports are stored in the European Union (Germany)",
     },
   },
   {

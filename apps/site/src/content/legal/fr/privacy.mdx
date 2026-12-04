@@ -2,7 +2,7 @@
 title: "Confidentialité"
 description: "Ce que Pupitre collecte, ce qu’il ne collecte jamais, où ça vit, combien de temps ça reste, et comment le récupérer ou le faire supprimer."
 locale: fr
-updated: 2026-10-02
+updated: 2026-12-04
 order: 4
 ---
 
@@ -60,6 +60,10 @@ Aucune décision qui vous concerne n’est prise par un traitement automatisé s
 
 Nous n’utilisons aucun réseau publicitaire, aucun cookie publicitaire, et nous ne vendons ni ne partageons jamais de données avec un tiers pour ses propres fins.
 
+## Rapports d’erreurs
+
+Quand le site, la console, l’app desktop ou l’agent rencontre une erreur qu’il ne sait pas traiter, un rapport part vers Sentry, outil de suivi des erreurs d’une société des États-Unis nommée dans la liste des sous-traitants, dans sa région de l’Union européenne (Allemagne). Il dit quelle version a échoué, sur quel système ou navigateur, avec quel message et à quel endroit du code. Il est anonymisé avant de partir : ni compte, ni email, ni adresse IP, ni nom de machine, ni chemin de vos dossiers, ni adresse web complète, ni rien de ce que vous avez saisi ou de vos projets. Le navigateur ne s’adresse jamais lui-même à Sentry : il envoie le rapport au site ou à la console, qui le relaie sans votre adresse IP ni votre navigateur. Ces rapports servent seulement à trouver et corriger les pannes, et ne sont reliés ni à vous ni à votre compte.
+
 ## Emails transactionnels
 
 Nous envoyons ce qui fait fonctionner le compte : confirmation d’adresse, lien de connexion, invitation à une organisation, alerte sur une machine, avis sur votre licence ou sur un changement de ces documents. Ils ne se désactivent pas tant que le compte existe. Tout autre message — nouveautés, conseils — se désactive en un clic depuis le message lui-même.
@@ -78,7 +82,7 @@ L’ajout d’un sous-traitant est annoncé par email aux propriétaires de chaq
 
 En clair : tout ce que la plateforme garde est stocké et traité par Cloudflare, une société des États-Unis. Cela comprend votre compte et vos sessions, vos appareils et leurs clés publiques, votre organisation, ses membres et son journal, les métadonnées de vos machines et chaque heartbeat qu’elles envoient, les références de vos sauvegardes, votre licence, les emails que vous nous envoyez et ceux que nous vous envoyons, et les journaux techniques de la plateforme. La base de données et les fichiers sont stockés dans la région Est de l’Amérique du Nord de Cloudflare ; chaque requête passe d’abord par le centre de données Cloudflare le plus proche de vous. Le site que vous lisez et la console sont eux aussi servis par Cloudflare, et leur audience est mesurée par Cloudflare. L’équipe lit les données de la plateforme depuis le Maroc.
 
-Deux autres sociétés ne reçoivent quelque chose que si vous les choisissez : GitHub ou Google, quand vous vous connectez par l’un d’eux. Ils apprennent alors que vous vous êtes connecté à Pupitre, et le traitent selon leurs propres politiques. Stripe ne reçoit rien aujourd’hui. Aucune autre société ne reçoit vos données.
+Deux autres sociétés ne reçoivent quelque chose que si vous les choisissez : GitHub ou Google, quand vous vous connectez par l’un d’eux. Ils apprennent alors que vous vous êtes connecté à Pupitre, et le traitent selon leurs propres politiques. Stripe ne reçoit rien aujourd’hui. Sentry ne reçoit que les rapports d’erreurs anonymisés décrits plus haut, dans l’Union européenne. Aucune autre société ne reçoit vos données.
 
 ## Transferts hors du Maroc et de l’Union européenne
 
@@ -90,7 +94,7 @@ Quand une organisation établie dans l’Union européenne ou au Royaume-Uni nou
 
 ## Conservation
 
-Votre compte et votre organisation sont gardés tant que le compte existe. Supprimer le compte depuis la console le supprime immédiatement, avec vos appareils et leurs clés publiques ; une suppression que nous faisons à votre demande ou en sanction est programmée sept jours à l’avance, pour qu’une erreur puisse être rattrapée, puis exécutée. Les sessions de connexion expirent après soixante jours. Les mesures des machines sont une fenêtre glissante de sept jours. Le journal d’une organisation est gardé avec l’organisation ; quand un compte est supprimé, ses lignes perdent leur auteur. Les emails que vous nous avez envoyés sont gardés tant que l’échange peut encore servir à vous aider, et supprimés sur demande. La mesure d’audience ne contient ni adresse IP ni identifiant ; Cloudflare garde ses comptes détaillés sept jours, puis seulement un échantillon, et ils ne sont jamais reliés à votre compte.
+Votre compte et votre organisation sont gardés tant que le compte existe. Supprimer le compte depuis la console le supprime immédiatement, avec vos appareils et leurs clés publiques ; une suppression que nous faisons à votre demande ou en sanction est programmée sept jours à l’avance, pour qu’une erreur puisse être rattrapée, puis exécutée. Les sessions de connexion expirent après soixante jours. Les mesures des machines sont une fenêtre glissante de sept jours. Le journal d’une organisation est gardé avec l’organisation ; quand un compte est supprimé, ses lignes perdent leur auteur. Les emails que vous nous avez envoyés sont gardés tant que l’échange peut encore servir à vous aider, et supprimés sur demande. La mesure d’audience ne contient ni adresse IP ni identifiant ; Cloudflare garde ses comptes détaillés sept jours, puis seulement un échantillon, et ils ne sont jamais reliés à votre compte. Les rapports d’erreurs sont gardés quatre-vingt-dix jours au plus.
 ## Vos droits
 
 Vous pouvez voir, corriger, exporter et faire supprimer vos données, en limiter le traitement, vous opposer à un traitement fondé sur notre intérêt légitime, et retirer à tout moment un consentement donné, sans que cela remette en cause ce qui a été fait avant. La suppression du compte se fait depuis la console et emporte vos appareils ; vos machines continuent de fonctionner. Pour tout le reste, écrivez à `privacy@pupitre.studio` ; nous pouvons vous demander de prouver que l’adresse est la vôtre avant d’y donner suite.
