@@ -474,8 +474,8 @@ export const MODULE_DOCS: Record<ModuleId, ModuleDoc> = {
         fr: "Le contexte machine dans ~/.claude/CLAUDE.md : cette machine est un serveur Linux et non un poste de travail, où vivent les projets, et que les serveurs se pilotent avec les outils du serveur MCP pupitre, ou la commande dev, plutôt qu’en les lançant à la main.",
       },
       {
-        en: "The Pupitre skills — server-dev, project-env, branch, pr, ship — in ~/.agents/skills and in the tool’s own folder, plus the git-shipper subagent.",
-        fr: "Les skills Pupitre — server-dev, project-env, branch, pr, ship — dans ~/.agents/skills et dans le dossier propre à l’outil, ainsi que le sous-agent git-shipper.",
+        en: "The ppt plugin: the Pupitre skills — /ppt:server-dev, /ppt:project-env, /ppt:branch, /ppt:pr, /ppt:ship — and the ppt:git-shipper subagent.",
+        fr: "Le plugin ppt : les skills Pupitre — /ppt:server-dev, /ppt:project-env, /ppt:branch, /ppt:pr, /ppt:ship — et le sous-agent ppt:git-shipper.",
       },
       {
         en: "Pupitre’s MCP server, declared with claude mcp add under the name pupitre: tools to start a project and wait for it, read its logs, restart a service, query a database and follow its git, through the same limited session as the dev command.",

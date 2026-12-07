@@ -97,7 +97,7 @@ export const homeEn: HomeContent = {
       {
         title: "The server’s ports, on your computer",
         lines: [
-          "A database or a dev server listening on the server opens on localhost on your computer, through a private tunnel the app sets up for you.",
+          "A database or a dev server listening on the server opens on localhost on your computer, through a private tunnel the app sets up for you: no Tailscale, no Cloudflare Tunnel, nothing else to install.",
           "Keep a port and it comes back with the app and stays open with the window closed. Nothing is opened to the internet.",
         ],
       },
@@ -112,7 +112,7 @@ export const homeEn: HomeContent = {
         title: "A native app",
         lines: [
           "Pupitre is a native program on macOS, Windows and Linux, not a browser in a window.",
-          "It waits in the menu bar to hold your ports and answer your agents, and installs only an update the release key vouches for.",
+          "It waits in the menu bar on very little memory, to hold your ports and answer your agents, and installs only an update the release key vouches for.",
         ],
       },
     ],

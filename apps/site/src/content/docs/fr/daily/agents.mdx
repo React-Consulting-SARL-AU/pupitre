@@ -27,13 +27,13 @@ Les sept s’installent dans le compte `dev`, sur la même machine, et peuvent c
 
 Chaque module d’agent écrit le même contexte machine, sous le nom que son outil lit — `CLAUDE.md` pour Claude Code, `GEMINI.md` pour Gemini, `copilot-instructions.md` pour Copilot, `AGENTS.md` pour Codex, OpenCode et Hermes. Cursor fait exception : il n’a pas de fichier de règles global, vos règles vivent dans votre compte, et ce sont les skills qui portent ce que la machine a à dire. Il dit les choses simples qu’un agent qui travaille ici doit savoir : que c’est un serveur Linux et non un poste de travail, où vivent les projets, que les serveurs se pilotent avec les outils du serveur MCP `pupitre`, ou la commande `dev`, plutôt qu’en les lançant à la main, et que les secrets viennent du gestionnaire de secrets de la machine plutôt que d’un fichier commité.
 
-À côté viennent les skills Pupitre, dans `~/.agents/skills` et dans le dossier propre à l’outil :
+À côté viennent les skills Pupitre, tous sous le préfixe `ppt`. Claude Code les reçoit sous la forme du plugin `ppt` — `/ppt:ship`, `/ppt:server-dev`… — avec le sous-agent `ppt:git-shipper` ; les autres outils les trouvent en dossiers `ppt-<nom>` dans `~/.agents/skills` et dans leur propre dossier :
 
-- `server-dev` — démarrer et diagnostiquer un projet avec le serveur MCP ou `dev` ;
-- `project-env` — lire le port, les adresses et le domaine d’un projet dans ses [variables `PUPITRE_*`](/fr/docs/daily/projects/#variables-fournies-par-pupitre) au lieu de les écrire en dur ;
-- `branch`, `pr`, `ship` — commiter, faire un push, ouvrir une pull request, dans la convention du dépôt.
+- `ppt:server-dev` — démarrer et diagnostiquer un projet avec le serveur MCP ou `dev` ;
+- `ppt:project-env` — lire le port, les adresses et le domaine d’un projet dans ses [variables `PUPITRE_*`](/fr/docs/daily/projects/#variables-fournies-par-pupitre) au lieu de les écrire en dur ;
+- `ppt:branch`, `ppt:pr`, `ppt:ship` — commiter, faire un push, ouvrir une pull request, dans la convention du dépôt.
 
-Claude Code reçoit en plus le sous-agent `git-shipper`. Mettre à jour un module réécrit le contexte et les skills ; le désinstaller reprend ce que le module a écrit et laisse vos conversations, vos identifiants et les skills que vous avez ajoutés.
+Mettre à jour un module réécrit le contexte et les skills ; le désinstaller reprend ce que le module a écrit et laisse vos conversations, vos identifiants et les skills que vous avez ajoutés.
 
 ## Depuis votre propre client
 

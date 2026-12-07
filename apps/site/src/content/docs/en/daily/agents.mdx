@@ -27,13 +27,13 @@ All seven land in the `dev` account, on the same machine, and can live side by s
 
 Every agent module writes the same machine context, under the name its tool reads — `CLAUDE.md` for Claude Code, `GEMINI.md` for Gemini, `copilot-instructions.md` for Copilot, `AGENTS.md` for Codex, OpenCode and Hermes. Cursor is the exception: it has no global rules file, your rules live in your account, and the skills carry what the machine has to say. It says the plain things an agent working here needs to know: that this is a Linux server and not a workstation, where the projects live, that servers are driven with the tools of the `pupitre` MCP server, or the `dev` command, rather than started by hand, and that secrets come from the machine's own secret store rather than from a committed file.
 
-Beside it come the Pupitre skills, in `~/.agents/skills` and in the tool's own folder:
+Beside it come the Pupitre skills, all under the `ppt` prefix. Claude Code gets them as the `ppt` plugin — `/ppt:ship`, `/ppt:server-dev`… — along with the `ppt:git-shipper` subagent; the other tools find them as `ppt-<name>` folders in `~/.agents/skills` and in their own folder:
 
-- `server-dev` — start and diagnose a project with the MCP server or `dev`;
-- `project-env` — read a project's port, addresses and domain from its [`PUPITRE_*` variables](/docs/daily/projects/#variables-from-pupitre) instead of hardcoding them;
-- `branch`, `pr`, `ship` — commit, push, open a pull request, in the repository's own convention.
+- `ppt:server-dev` — start and diagnose a project with the MCP server or `dev`;
+- `ppt:project-env` — read a project's port, addresses and domain from its [`PUPITRE_*` variables](/docs/daily/projects/#variables-from-pupitre) instead of hardcoding them;
+- `ppt:branch`, `ppt:pr`, `ppt:ship` — commit, push, open a pull request, in the repository's own convention.
 
-Claude Code also gets the `git-shipper` subagent. Updating a module rewrites the context and the skills; uninstalling takes back what the module wrote and leaves your conversations, your credentials and the skills you added yourself.
+Updating a module rewrites the context and the skills; uninstalling takes back what the module wrote and leaves your conversations, your credentials and the skills you added yourself.
 
 ## From your own client
 

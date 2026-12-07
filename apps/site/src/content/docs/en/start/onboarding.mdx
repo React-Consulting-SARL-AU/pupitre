@@ -31,6 +31,8 @@ Only when your organisation has backups. Start from one, or from an empty server
 
 The catalogue, grouped by category. `core.system` and `core.hardening` are always included. Each module states what it installs and what it will ask you for, and presets cover the common shapes.
 
+The Exposure category is optional, and so is everything in it. Without Cloudflare Tunnel, Caddy or Tailscale, the app already brings any port of the server to `localhost` on your computer, over the SSH connection it holds: nothing to install, no port opened on the server. Take one of them only to publish an address on the internet or to reach the server from another device. See [local ports](/docs/daily/ports/).
+
 ## 6. Configuration
 
 Versions, ports, accounts, secrets. Every field says what it expects and refuses what does not have the right shape, at its own height, as you fill it in. A bubble beside the caption says where to find a value: the exact permissions a token needs, the page that issues it, what it costs to get it wrong. The action sits at the bottom.
@@ -54,6 +56,8 @@ Only when the server started from a backup. Choose the parts to bring back — d
 ## 10. Ready
 
 The app says which account it connects with and whether root is closed. The onboarding is done and does not come back.
+
+It also reminds you that the server's ports reach your computer through the app, and that Pupitre can stay running in the background: it takes little memory, and with its window closed it keeps your [kept ports](/docs/daily/ports/#keeping-one-open) and the [MCP connection](/docs/daily/mcp/) of your laptop's agents open.
 
 ## After the onboarding
 

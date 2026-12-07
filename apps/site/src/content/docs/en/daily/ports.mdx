@@ -15,6 +15,12 @@ The app starts an SSH tunnel on the connection it already has: `localhost:5432` 
 
 No port is opened on the server's firewall, no address is published, and no key leaves your computer. Closing the port ends the tunnel.
 
+## No Tailscale or Cloudflare Tunnel needed
+
+To work on the server from your own computer — a dev server in your browser, a database in your client, an API called by a simulator — local ports are enough. You do not need Tailscale, Cloudflare Tunnel, a VPN or a port opened on the server, and the onboarding never requires one.
+
+The [Exposure](/docs/services/) services are for something else: `exposure.cloudflare` and `exposure.caddy` publish an address on the internet, for a client or a webhook; `exposure.tailscale` lets your phone or another computer reach the server without the app. Install one when you need that, not before.
+
 ## Opening one
 
 Open it from the page of the service or the project that listens on it. The sidebar lists every open port, with the address to use on your computer.
@@ -26,6 +32,8 @@ If the port is already taken on your computer, the app picks another one and say
 A port you keep comes back when the app starts and after a dropped connection, and stays open once the window is closed: the app then waits in the menu bar, or the system tray. Stop keeping it and it closes with the window like any other.
 
 Kept ports are remembered on your computer, per server. They are not opened while you are signed out.
+
+Leaving Pupitre running in the background costs little: without its window it draws nothing and takes little memory, and it is what keeps these ports and the [MCP connection](/docs/daily/mcp/) of your laptop's agents alive. Turn on *Open Pupitre at login* in Settings so it is there after a restart.
 
 ## From an agent
 
