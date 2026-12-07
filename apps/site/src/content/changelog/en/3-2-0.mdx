@@ -1,0 +1,29 @@
+---
+title: Pupitre 3.2.0, service pages, ten reserved ports and skills as a plugin
+description: A service gets its own tabs for configuration, database, routes and logs; a new process reserves ten free ports; Claude Code receives Pupitre's skills as a plugin; crash reports are anonymised.
+locale: en
+version: 3.2.0
+channel: stable
+date: 2026-12-07
+order: 39
+---
+
+## The app
+
+- **Each service has its own pages.** A service opens on an Overview and gets tabs for its configuration, its database, its routes and its logs, each shown only when it has something to show. A service that stops on an error points to its Logs tab.
+- **A new process reserves ten ports.** A process added to a project, typed or detected, takes a block of ten ports that are all free, so the project's backends find room beside it.
+- **A followed log ends after fifteen minutes.** The app follows it again without asking you.
+- **Removing a service says what it is doing**, with the name of the service on the line while it runs.
+- **The onboarding says how a server's ports reach this computer.** They come through Pupitre, on localhost, with no Tailscale, Cloudflare Tunnel or open port. Pupitre keeps them and the MCP connection of your AI agents open while it runs in the background.
+- **A login link printed in a terminal opens in the browser** even when the terminal is split beside another pane.
+
+## The agent
+
+- **Claude Code receives Pupitre's skills and subagents as a plugin.** They are installed as the `ppt` plugin from a Pupitre marketplace, at user scope, through Claude Code's own command. They are updated when their content changes, and their skills are named `ppt:…`. If Claude Code does not record the plugin at the new version after installing it, the agent reports it.
+- **Codex keeps its folders of skills**, named `ppt-…`, as before.
+
+## The platform
+
+- **A crash sends an anonymised report to Sentry.** The app and the agent do this in release builds only. The privacy policy says what the report contains.
+- **The console and the site report their errors to Sentry**, anonymised.
+- **The documentation has new pages** on onboarding, agents, ports and frequently asked questions, in English and French.
