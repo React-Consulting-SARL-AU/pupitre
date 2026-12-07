@@ -8061,6 +8061,7 @@
       "type": "object",
       "const": {
         "port_span_max": 100,
+        "port_span_default": 10,
         "port_span_capability": "port_span",
         "repo_capability": "project_repo"
       }
@@ -8071,6 +8072,12 @@
         "timeout_ms": 45000,
         "output_max_bytes": 64000,
         "query_max_length": 100000
+      }
+    },
+    "Follow": {
+      "type": "object",
+      "const": {
+        "limit_ms": 900000
       }
     },
     "KeyApprovalRules": {

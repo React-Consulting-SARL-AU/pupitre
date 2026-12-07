@@ -9,7 +9,7 @@ Open a pull request for the current branch.
 
 ## Usage
 
-What the request may carry; `pr` is this skill, not a shell command.
+What the request may carry; `{{ppt}}pr` is this skill, not a shell command.
 
     pr                        title and description derived from the commits
     pr <title>                this title
@@ -21,8 +21,8 @@ What the request may carry; `pr` is this skill, not a shell command.
     gh auth status            gh is logged in when the owner installed the GitHub tool
     git status -sb            the current branch is not main
 
-If you are on `main`, go through the `branch` skill first. If the tree carries
-uncommitted changes, go through the `ship` skill first — a PR only describes what
+If you are on `main`, go through the `{{ppt}}branch` skill first. If the tree carries
+uncommitted changes, go through the `{{ppt}}ship` skill first — a PR only describes what
 is committed and pushed.
 
 ## Procedure

@@ -88,13 +88,18 @@ fn first_install_lays_down_the_cli_the_context_and_the_skills() {
     assert!(written.contains(PROJECTS_DIR) && written.contains(SKILLS_DIR), "the machine context must name the folders:\n{written}");
 
     for path in [
-        format!("{SKILLS_DIR}/project-env/SKILL.md"),
-        format!("{SKILLS_DIR}/ship/SKILL.md"),
-        format!("{CONFIG_DIR}/skills/project-env/SKILL.md"),
-        format!("{CONFIG_DIR}/agents/git-shipper.md"),
+        format!("{CONFIG_DIR}/pupitre/.claude-plugin/marketplace.json"),
+        format!("{CONFIG_DIR}/pupitre/ppt/skills/project-env/SKILL.md"),
+        format!("{CONFIG_DIR}/pupitre/ppt/skills/ship/SKILL.md"),
+        format!("{CONFIG_DIR}/pupitre/ppt/agents/git-shipper.md"),
     ] {
         assert!(laid(&fake, &path), "{path} was not laid down");
     }
+
+    assert!(
+        run.contains("(dev) /home/dev/.local/bin/claude plugin install ppt@pupitre --scope user"),
+        "the ppt plugin is not installed:\n{run}"
+    );
 
     answers_its_version(&fake);
 

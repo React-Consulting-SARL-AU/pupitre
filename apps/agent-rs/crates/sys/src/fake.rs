@@ -13,6 +13,7 @@ mod dev;
 mod files;
 mod mcp;
 mod mise;
+mod plugin;
 mod programs;
 
 pub use context::SysContext;
@@ -403,6 +404,10 @@ impl FakeState {
 
         if args.len() > 1 && args[0] == "mcp" {
             return self.mcp(cmd);
+        }
+
+        if args.len() > 1 && args[0] == "plugin" && program == "claude" {
+            return self.plugin(cmd);
         }
 
         match program {

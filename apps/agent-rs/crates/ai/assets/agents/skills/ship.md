@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Commit and push the work in progress on the current branch — one commit whose message follows the repository's convention, then a push. Use it when asked to commit, to push, to save the changes or to "ship". To start on a new branch, see the branch skill; to open a pull request, the pr skill.
+description: Commit and push the work in progress on the current branch — one commit whose message follows the repository's convention, then a push. Use it when asked to commit, to push, to save the changes or to "ship". To start on a new branch, see the {{ppt}}branch skill; to open a pull request, the {{ppt}}pr skill.
 ---
 
 # ship
@@ -9,7 +9,7 @@ Commit the working tree and push it, on the branch you are already on.
 
 ## Usage
 
-What the request may carry; `ship` is this skill, not a shell command.
+What the request may carry; `{{ppt}}ship` is this skill, not a shell command.
 
     ship                      commit everything modified, then push
     ship <message>            this subject (or these instructions) for the message
@@ -18,8 +18,8 @@ What the request may carry; `ship` is this skill, not a shell command.
 
 ## Who does the work
 
-**Claude Code**: delegate entirely to the `git-shipper` subagent — a single
-`Agent` call, `subagent_type: "git-shipper"`, `run_in_background: false`. Pass it
+**Claude Code**: delegate entirely to the `ppt:git-shipper` subagent — a single
+`Agent` call, `subagent_type: "ppt:git-shipper"`, `run_in_background: false`. Pass it
 the repository path, the scope (files, or "everything modified"), whether to
 push, the dictated message if there is one, and one or two lines about the *why*
 of the change when it cannot be read from the diff. Do not re-read the diff nor

@@ -39,12 +39,25 @@ pub struct DbQueryConstants {
 
 pub static DB_QUERY: LazyLock<DbQueryConstants> = LazyLock::new(|| const_of("DbQuery"));
 
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct FollowConstants {
+    pub limit_ms: i64,
+}
+
+pub static FOLLOW: LazyLock<FollowConstants> = LazyLock::new(|| const_of("Follow"));
+
 pub static FIELD_FORMATS: LazyLock<BTreeMap<String, String>> = LazyLock::new(|| const_of("FieldFormats"));
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{enumeration, validate_value};
+
+    #[test]
+    fn a_followed_journal_lasts_the_quarter_hour_the_schema_gives() {
+        assert_eq!(FOLLOW.limit_ms, 900_000);
+    }
 
     #[test]
     fn presets_come_from_the_schema() {
