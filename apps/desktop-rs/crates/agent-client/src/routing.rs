@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::launch::Purpose;
 
-pub use contract::commands::timeout_of;
+pub use contract::commands::{call_timeout, timeout_of};
 
 /// A followed journal holds its channel while it is read; a long or channel-holding command takes the work one.
 pub fn purpose_of(cmd: &str, params: Option<&Value>, polled: bool) -> Purpose {

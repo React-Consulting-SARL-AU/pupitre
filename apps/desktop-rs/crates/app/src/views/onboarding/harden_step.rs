@@ -473,6 +473,7 @@ pub fn done_step(
                     ),
             ),
         )
+        .child(Callout::new(CalloutTone::Info, words.done_ports).fix(Some(words.done_ports_detail)))
         .footer(
             ActionBar::new().child(
                 Button::new("onboarding-finish", words.finish)

@@ -24,6 +24,7 @@ use crate::views::services::list::category_of;
 use crate::views::services::removal::{losses_of, removal_button, removal_outcome};
 use crate::views::services::routes::routes;
 use crate::views::services::store::{Control, ServiceDetail, ServicesStore};
+use crate::views::services::tabs::{self, ServiceTab};
 
 fn back(cx: &mut App) {
     Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(View::Services, cx));
@@ -196,50 +197,78 @@ pub fn panel(
         screen = screen.notice(refused("service-problem", problem, cx));
     }
 
-    if let Some(login) = detail.login.as_ref() {
-        screen = screen.child(account(login, cx));
-    }
-
     if detail.unit.is_some() && detail.state == contract::ServiceState::Failed {
-        screen = screen.child(Callout::new(
+        screen = screen.notice(Callout::new(
             CalloutTone::Danger,
             fill(words.control_failed_hint, &[("name", &detail.name)]),
         ));
     }
-
-    let database = category_of(module) == "database";
-
-    screen = screen
-        .children(credentials(&detail.credentials, database, store, cx))
-        .children(config(
-            module,
-            &detail.name,
-            manifest.as_ref(),
-            detail.configured,
-            store,
-            cx,
-        ))
-        .children(database_sections(module, store, cx))
-        .children(routes(store, cx));
 
     let server = Servers::get(cx)
         .read(cx)
         .active()
         .unwrap_or_default()
         .to_owned();
+    let database = category_of(module) == "database";
+
+    let overview: Vec<AnyElement> = detail
+        .login
+        .as_ref()
+        .map(|login| account(login, cx))
+        .into_iter()
+        .chain(credentials(&detail.credentials, database, store, cx))
+        .chain(forward(detail.port, &server, store, cx))
+        .collect();
+    let configuration = config(
+        module,
+        &detail.name,
+        manifest.as_ref(),
+        detail.configured,
+        store,
+        cx,
+    );
+    let engine = database_sections(module, store, cx);
+    let served = routes(store, cx);
+
+    let mut pages: Vec<(ServiceTab, Vec<AnyElement>)> = vec![
+        (ServiceTab::Overview, overview),
+        (
+            ServiceTab::Configuration,
+            configuration.into_iter().collect(),
+        ),
+        (ServiceTab::Database, engine),
+        (ServiceTab::Routes, served.into_iter().collect()),
+    ];
 
     if detail.unit.is_some() {
-        let (server, module, name) = (server.clone(), module.to_owned(), detail.name.clone());
+        pages.push((ServiceTab::Logs, Vec::new()));
+    }
+
+    pages.retain(|(tab, sections)| *tab == ServiceTab::Logs || !sections.is_empty());
+
+    let shown: Vec<ServiceTab> = pages.iter().map(|(tab, _)| *tab).collect();
+    let on_screen = tabs::current(&shown, store.read(cx).tab());
+
+    if shown.len() > 1 {
+        screen = screen.tabs(tabs::tab_bar(&shown, on_screen, store, cx));
+    }
+
+    if on_screen == ServiceTab::Logs {
+        let (module, name) = (module.to_owned(), detail.name.clone());
         let journal = window.use_keyed_state(
             ElementId::Name(format!("service-journal-{module}").into()),
             cx,
             move |_, cx| ServiceJournal::new(Runtime::client(cx), server, module, name, cx),
         );
 
-        screen = screen.child(journal);
+        return screen.child(journal).into_any_element();
     }
 
-    screen
-        .children(forward(detail.port, &server, store, cx))
-        .into_any_element()
+    let sections = pages
+        .into_iter()
+        .find(|(tab, _)| *tab == on_screen)
+        .map(|(_, sections)| sections)
+        .unwrap_or_default();
+
+    screen.children(sections).into_any_element()
 }

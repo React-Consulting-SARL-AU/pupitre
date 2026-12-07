@@ -30,6 +30,7 @@ use crate::views::files::paths::within;
 use crate::views::forwards::store::{Forwards, Opening, Refused};
 use crate::views::install::managed::BACKUP_MODULE;
 use crate::views::project::dns::{publish, records};
+use crate::views::services::tabs::ServiceTab;
 use crate::views::terminals::Terminals;
 use crate::views::transfers;
 use crate::views::transfers::queue::Transfers;
@@ -103,6 +104,7 @@ pub enum Removal {
 /// Electron's `services` store: the open service, its controls, credentials, removal, and the add flow's switch.
 pub struct ServicesStore {
     open: Option<String>,
+    tab: ServiceTab,
     detail: Load<ServiceDetail>,
     adding: bool,
     problem: Option<CallError>,
@@ -225,6 +227,7 @@ impl ServicesStore {
 
             Self {
                 open: None,
+                tab: ServiceTab::Overview,
                 detail: Load::Loading,
                 adding: false,
                 problem: None,
@@ -421,8 +424,18 @@ impl ServicesStore {
     /// Read once when the page opens on a module, and again on Refresh.
     pub fn show(&mut self, module: &str, cx: &mut Context<Self>) {
         if self.open.as_deref() != Some(module) {
+            self.tab = ServiceTab::Overview;
             self.read(module, cx);
         }
+    }
+
+    pub fn tab(&self) -> ServiceTab {
+        self.tab
+    }
+
+    pub fn set_tab(&mut self, tab: ServiceTab, cx: &mut Context<Self>) {
+        self.tab = tab;
+        cx.notify();
     }
 
     pub fn read(&mut self, module: &str, cx: &mut Context<Self>) {
@@ -914,6 +927,13 @@ impl ServicesStore {
     #[cfg(test)]
     pub fn open_module(&self) -> Option<&str> {
         self.open.as_deref()
+    }
+
+    #[cfg(test)]
+    pub fn answered(&mut self, detail: ServiceDetail, cx: &mut Context<Self>) {
+        self.detail = Load::Ready(detail);
+        self.configure(cx);
+        cx.notify();
     }
 }
 

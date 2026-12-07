@@ -76,7 +76,7 @@ pub fn screen(window: &mut Window, cx: &mut App) -> AnyElement {
 pub fn project_terminals(project: &str, window: &mut Window, cx: &mut App) -> AnyElement {
     let store = Terminals::get(cx);
 
-    store.update(cx, |store, cx| store.ensure(project, cx));
+    store.update(cx, |store, cx| store.open_on_arrival(project, cx));
     tabs::tabs(Some(project), Row::Shell, &SHELL, &store, window, cx)
 }
 

@@ -1,6 +1,9 @@
 use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, Window, div};
 use ui::scale::u;
-use ui::{ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, Dialog, IconName, TypeExt};
+use ui::{
+    ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, Dialog, IconName, TypeExt,
+    WaitingLine,
+};
 
 use crate::i18n::{Strings, fill, t};
 use crate::stores::navigation::{Navigation, View};
@@ -69,7 +72,13 @@ pub fn removal_button(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
-    if losses.refusal.is_some() || !matches!(store.read(cx).removal(), Removal::Idle) {
+    let removing = match store.read(cx).removal() {
+        Removal::Idle => false,
+        Removal::Running => true,
+        Removal::Done { .. } | Removal::Failed(_) => return None,
+    };
+
+    if losses.refusal.is_some() {
         return None;
     }
 
@@ -141,6 +150,7 @@ pub fn removal_button(
                 Button::new("service-remove", words.removal_button)
                     .icon(IconName::X)
                     .variant(ButtonVariant::Danger)
+                    .loading(removing)
                     .on_click(move |_, _, cx| {
                         opener.update(cx, |asking, cx| {
                             *asking = true;
@@ -166,7 +176,14 @@ pub fn removal_outcome(name: &str, store: &Entity<ServicesStore>, cx: &App) -> O
     };
 
     match store.read(cx).removal() {
-        Removal::Idle | Removal::Running => None,
+        Removal::Idle => None,
+        Removal::Running => Some(
+            WaitingLine::new(
+                "service-removal-running",
+                fill(words.removal_running, &[("name", name)]),
+            )
+            .into_any_element(),
+        ),
         Removal::Done { failed } if failed.is_empty() => Some(
             Callout::new(
                 CalloutTone::Ok,

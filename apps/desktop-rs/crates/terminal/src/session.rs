@@ -58,9 +58,17 @@ impl TmuxLauncher for SshTmuxLauncher {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionEvent {
     /// `replay` marks the screen redrawn at the attach, which the program did not just write.
-    Data { bytes: Vec<u8>, replay: bool },
+    Data {
+        bytes: Vec<u8>,
+        replay: bool,
+    },
+    Copied {
+        text: String,
+    },
     /// `clean` when tmux said `%exit`: its program ended; otherwise the link to the server broke.
-    Exit { clean: bool },
+    Exit {
+        clean: bool,
+    },
 }
 
 type Stdin = Arc<Mutex<Option<Box<dyn Write + Send>>>>;
@@ -111,6 +119,11 @@ fn sent(events: &UnboundedSender<SessionEvent>, event: AttachEvent) -> bool {
             events
                 .unbounded_send(SessionEvent::Data { bytes, replay })
                 .ok();
+
+            false
+        }
+        AttachEvent::Copied { text } => {
+            events.unbounded_send(SessionEvent::Copied { text }).ok();
 
             false
         }

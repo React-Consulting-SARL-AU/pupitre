@@ -1,6 +1,7 @@
 use gpui::{
     AnyElement, App, Context, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Render, Styled, Window, div, prelude::FluentBuilder,
+    KeyDownEvent, MouseButton, MouseDownEvent, NavigationDirection, ParentElement, Render, Styled,
+    Window, div, prelude::FluentBuilder,
 };
 use gpui_base::{h_resizable, resizable_panel};
 use ui::scale::{on, u};
@@ -181,6 +182,13 @@ fn live_region(cx: &mut App) -> LiveRegion {
     LiveRegion::new(said.polite.clone(), said.assertive.clone())
 }
 
+fn walk(direction: NavigationDirection, cx: &mut App) {
+    Navigation::get(cx).update(cx, |navigation, cx| match direction {
+        NavigationDirection::Back => navigation.back(cx),
+        NavigationDirection::Forward => navigation.forward(cx),
+    });
+}
+
 impl Shell {
     fn main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let strings = t(cx);
@@ -289,11 +297,14 @@ impl Render for Shell {
         div()
             .key_context("Shell")
             .track_focus(&self.focus)
-            .on_action(|_: &Back, _, cx| {
-                Navigation::get(cx).update(cx, |navigation, cx| navigation.back(cx));
-            })
-            .on_action(|_: &Forward, _, cx| {
-                Navigation::get(cx).update(cx, |navigation, cx| navigation.forward(cx));
+            .on_action(|_: &Back, _, cx| walk(NavigationDirection::Back, cx))
+            .on_action(|_: &Forward, _, cx| walk(NavigationDirection::Forward, cx))
+            // Captured, so a terminal or an editor under the pointer never swallows the side buttons.
+            .capture_any_mouse_down(|event: &MouseDownEvent, _, cx| {
+                if let MouseButton::Navigate(direction) = event.button {
+                    cx.stop_propagation();
+                    walk(direction, cx);
+                }
             })
             .on_action(|_: &OpenPalette, window, cx| {
                 Palette::get(cx).update(cx, |palette, cx| palette.open(window, cx));
@@ -334,12 +345,13 @@ impl Render for Shell {
 
 #[cfg(test)]
 mod tests {
-    use gpui::TestAppContext;
+    use gpui::{AppContext as _, Modifiers, TestAppContext};
 
     use super::*;
     use crate::i18n::Locale;
     use crate::stores::navigation::View;
     use crate::testing::{press, settle, shell_window};
+    use crate::views::shell::sidebar::SERVER_GROUPS;
 
     #[gpui::test]
     fn a_closed_gate_holds_every_page_but_the_settings(cx: &mut TestAppContext) {
@@ -376,6 +388,38 @@ mod tests {
             "the gate stands in for the dashboard"
         );
         assert!(drawn(View::Settings, cx), "the settings stay reachable");
+    }
+
+    #[gpui::test]
+    fn the_sidebar_holds_back_the_servers_pages_until_it_answers(cx: &mut TestAppContext) {
+        cx.update(|cx| crate::testing::app(Locale::Fr, cx));
+
+        let (_, window) = cx.add_window_view(|window, cx| {
+            let shell = cx.new(Shell::new);
+            gpui_base::Root::new(shell, window, cx)
+        });
+        let drawn = |window: &mut gpui::VisualTestContext| {
+            settle(&window.executor());
+            window.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+
+            window.debug_bounds(SERVER_GROUPS).is_some()
+        };
+
+        assert!(
+            !drawn(window),
+            "the server's pages, projects and terminals wait for its snapshot"
+        );
+        assert!(
+            window.debug_bounds(MAIN_PANEL).is_some(),
+            "the connection screen is drawn meanwhile"
+        );
+
+        window.update(|_, cx| crate::testing::show_recording("demo-atelier", cx));
+
+        assert!(drawn(window), "a server that answered shows its pages");
     }
 
     #[gpui::test]
@@ -440,5 +484,34 @@ mod tests {
             cx.update(|_, cx| Navigation::get(cx).read(cx).view()),
             View::Services
         );
+    }
+
+    #[gpui::test]
+    fn the_mouse_side_buttons_walk_back_and_forward(cx: &mut TestAppContext) {
+        let cx = shell_window(Locale::En, cx);
+        let view = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| Navigation::get(cx).read(cx).view())
+        };
+        let on_the_page = gpui::point(gpui::px(600.), gpui::px(300.));
+        let side = |direction| MouseButton::Navigate(direction);
+
+        cx.update(|_, cx| {
+            Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(View::Services, cx));
+        });
+        cx.simulate_mouse_down(
+            on_the_page,
+            side(NavigationDirection::Back),
+            Modifiers::none(),
+        );
+
+        assert_eq!(view(cx), View::Dashboard);
+
+        cx.simulate_mouse_down(
+            on_the_page,
+            side(NavigationDirection::Forward),
+            Modifiers::none(),
+        );
+
+        assert_eq!(view(cx), View::Services);
     }
 }

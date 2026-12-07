@@ -2,8 +2,9 @@ use std::collections::VecDeque;
 use std::time::Instant;
 
 use crate::commands::{
-    Captured, continue_command, control_line, keys_commands, parse_state, paste_commands, pasted,
-    pause_after_command, resize_command, restore_commands, restore_sequence,
+    Captured, continue_command, control_line, is_own_paste, keys_commands, parse_state,
+    paste_commands, pasted, pause_after_command, resize_command, restore_commands,
+    restore_sequence, show_buffer_command,
 };
 use crate::control::{ControlEvent, ControlParser};
 use crate::flow::Flow;
@@ -19,12 +20,20 @@ pub struct AttachRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AttachEvent {
-    Data { bytes: Vec<u8>, replay: bool },
+    Data {
+        bytes: Vec<u8>,
+        replay: bool,
+    },
+    /// A program on the server copied this into a tmux buffer (turbo's `c`, `tmux load-buffer -w`).
+    Copied {
+        text: String,
+    },
     Exit,
 }
 
 enum Step {
     Ignore,
+    Copied,
     History,
     Screen,
     Saved,
@@ -188,6 +197,16 @@ impl Attach {
 
                 None
             }
+            ControlEvent::Notification { name, arguments } if name == "paste-buffer-changed" => {
+                let buffer = arguments
+                    .into_iter()
+                    .next()
+                    .filter(|buffer| !is_own_paste(buffer))?;
+
+                self.send(&show_buffer_command(&buffer), Step::Copied);
+
+                None
+            }
             // Until the screen is drawn, every byte is already in what the captures return.
             ControlEvent::Output { pane, data } if self.pane.as_deref() == Some(pane.as_str()) => {
                 Some(AttachEvent::Data {
@@ -202,6 +221,10 @@ impl Attach {
     fn answered(&mut self, step: Step, ok: bool, lines: Vec<Vec<u8>>) -> Option<AttachEvent> {
         match step {
             Step::Ignore => None,
+            // tmux prints the buffer raw and ends it with one newline of its own.
+            Step::Copied => ok.then(|| AttachEvent::Copied {
+                text: text(lines).join("\n"),
+            }),
             Step::History => {
                 self.history = text(lines);
 
@@ -422,6 +445,34 @@ mod tests {
         assert_eq!(
             String::from_utf8(attach.take_outbox()).expect("commands are text"),
             "set-buffer -b pupitre-paste \"ls\"\npaste-buffer -p -r -d -b pupitre-paste\nsend-keys -H 03\n"
+        );
+    }
+
+    #[test]
+    fn hands_over_what_a_program_copied_into_a_tmux_buffer_but_not_its_own_paste() {
+        let mut attach = Attach::new(&request());
+
+        attach.receive(recorded().as_bytes());
+        attach.take_outbox();
+
+        assert!(
+            attach
+                .receive(b"%paste-buffer-changed pupitre-paste\n")
+                .is_empty()
+        );
+        assert!(attach.take_outbox().is_empty());
+
+        attach.receive(b"%paste-buffer-changed buffer3\n");
+
+        assert_eq!(
+            String::from_utf8(attach.take_outbox()).expect("commands are text"),
+            "show-buffer -b \"buffer3\"\n"
+        );
+        assert_eq!(
+            attach.receive("%begin 3 1 1\n$ vp dev\nété\n\n%end 3 1 1\n".as_bytes()),
+            [AttachEvent::Copied {
+                text: "$ vp dev\nété\n".into()
+            }]
         );
     }
 

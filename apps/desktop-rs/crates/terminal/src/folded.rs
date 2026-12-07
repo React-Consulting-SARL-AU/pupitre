@@ -19,29 +19,53 @@ pub struct FoldedLine {
     pub pieces: Vec<Piece>,
 }
 
+const PANE_BORDERS: [char; 3] = ['│', '┃', '║'];
+
 fn margin(text: &str) -> usize {
     text.chars().count() - text.trim_start().chars().count()
 }
 
-/// A wrap continues at column zero (terminal) or at the box margin (a TUI that lays out its own text).
+/// The border of a pane drawn beside another (turbo's task list), and where the pane's text starts after it.
+fn pane_of(text: &str) -> Option<(usize, usize)> {
+    let border = text.chars().position(|c| PANE_BORDERS.contains(&c))?;
+    let padding = text
+        .chars()
+        .skip(border + 1)
+        .take_while(|c| c.is_whitespace())
+        .count();
+
+    Some((border, border + 1 + padding))
+}
+
+/// A wrap continues at column zero (terminal), at the box margin (a TUI that lays out its own text),
+/// or past the border of a pane drawn beside another.
 pub fn fold_rows(rows: &[ScreenRow], cols: usize) -> Vec<FoldedLine> {
     let mut lines = Vec::new();
     let mut open: Option<FoldedLine> = None;
     let mut edge = 0;
+    let mut pane = None;
     let mut at_edge = false;
 
     for (index, row) in rows.iter().enumerate() {
         let length = row.text.chars().count();
         let left = margin(&row.text);
-        let continues = length > left && (left == edge || (at_edge && left == 0));
+        let beside = pane_of(&row.text);
 
-        match open.as_mut() {
-            Some(line) if continues => {
-                line.text.extend(row.text.chars().skip(left));
+        let skip = if at_edge && beside.is_some() && beside == pane {
+            beside.map(|(_, start)| start)
+        } else if left == edge || (at_edge && left == 0) {
+            Some(left)
+        } else {
+            None
+        };
+
+        match (open.as_mut(), skip.filter(|skip| length > *skip)) {
+            (Some(line), Some(skip)) => {
+                line.text.extend(row.text.chars().skip(skip));
                 line.pieces.push(Piece {
                     row: index,
-                    from: left,
-                    length: length - left,
+                    from: skip,
+                    length: length - skip,
                 });
             }
             _ => {
@@ -55,6 +79,7 @@ pub fn fold_rows(rows: &[ScreenRow], cols: usize) -> Vec<FoldedLine> {
                     }],
                 });
                 edge = left;
+                pane = beside;
             }
         }
 
@@ -119,5 +144,29 @@ mod tests {
         );
         assert_eq!(locate(&framed[0], 9), Some((1, 1)));
         assert_eq!(locate(&framed[0], 11), None);
+    }
+
+    #[test]
+    fn rejoins_a_pane_beside_another_without_its_border() {
+        let lines = fold_rows(
+            &[
+                row(&format!("ab   │ {}", "c".repeat(4))),
+                row("     │ de"),
+                row("     │ f"),
+            ],
+            11,
+        );
+
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].text, "ab   │ ccccde");
+        assert_eq!(
+            lines[0].pieces[1],
+            Piece {
+                row: 1,
+                from: 7,
+                length: 2
+            }
+        );
+        assert_eq!(lines[1].text, "     │ f");
     }
 }

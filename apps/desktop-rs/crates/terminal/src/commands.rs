@@ -39,6 +39,14 @@ pub fn tmux_quoted(text: &str) -> String {
     quoted
 }
 
+pub fn is_own_paste(buffer: &str) -> bool {
+    buffer == PASTE_BUFFER
+}
+
+pub fn show_buffer_command(buffer: &str) -> String {
+    format!("show-buffer -b {}", tmux_quoted(buffer))
+}
+
 /// tmux brackets the paste only if the program asked for it, which only tmux knows after an attach.
 pub fn paste_commands(text: &str) -> Vec<String> {
     let mut parts: Vec<String> = Vec::new();

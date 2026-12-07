@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use pupitre_contract::commands::{
-    DEFAULT_TIMEOUT, checked_params, needs_privilege, requires_privilege, timeout_of,
+    DEFAULT_TIMEOUT, FOLLOW_LIMIT, call_timeout, checked_params, follow_ran_its_course,
+    needs_privilege, requires_privilege, timeout_of,
 };
 use pupitre_contract::compat::{
     Compatibility, Side, agent_floor_for, compatibility, generation_of, generations,
@@ -33,6 +34,39 @@ fn timeouts_follow_the_shared_table() {
     assert_eq!(timeout_of("enroll"), Duration::from_secs(60));
     assert_eq!(timeout_of("service.start"), Duration::from_secs(240));
     assert_eq!(timeout_of("fs.read"), DEFAULT_TIMEOUT);
+}
+
+#[test]
+fn a_followed_journal_is_given_the_agents_quarter_hour_and_a_minute() {
+    let follow = json!({ "name": "shop", "process": "web", "follow": true });
+    let tail = json!({ "name": "shop", "process": "web", "lines": 50 });
+
+    assert_eq!(
+        call_timeout("project.logs", Some(&follow)),
+        Duration::from_secs(16 * 60)
+    );
+    assert_eq!(
+        call_timeout(
+            "service.logs",
+            Some(&json!({ "id": "db.postgres", "follow": true }))
+        ),
+        Duration::from_secs(16 * 60)
+    );
+    assert_eq!(call_timeout("project.logs", Some(&tail)), DEFAULT_TIMEOUT);
+    assert_eq!(
+        call_timeout("install", Some(&follow)),
+        timeout_of("install")
+    );
+    assert_eq!(call_timeout("ping", None), timeout_of("ping"));
+}
+
+#[test]
+fn only_a_follow_the_agent_ended_at_its_limit_is_reopened() {
+    assert_eq!(FOLLOW_LIMIT, Duration::from_secs(15 * 60));
+    assert!(follow_ran_its_course(
+        FOLLOW_LIMIT + Duration::from_millis(40)
+    ));
+    assert!(!follow_ran_its_course(Duration::from_millis(5)));
 }
 
 #[test]

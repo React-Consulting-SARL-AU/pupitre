@@ -258,6 +258,7 @@ pub struct Terminals {
     copied: Option<String>,
     copied_reset: Option<Task<()>>,
     logins_opened: HashSet<String>,
+    arrived: HashSet<String>,
     renaming: Option<(String, Entity<InputState>)>,
     rename_events: Option<Subscription>,
     login_forwards: HashMap<String, Vec<String>>,
@@ -343,6 +344,7 @@ impl Terminals {
             copied: None,
             copied_reset: None,
             logins_opened: HashSet::new(),
+            arrived: HashSet::new(),
             renaming: None,
             rename_events: None,
             login_forwards: HashMap::new(),
@@ -782,8 +784,12 @@ impl Terminals {
         cx.notify();
     }
 
-    /// A project's terminals open on a shell right away; agents stay the reader's choice.
-    pub fn ensure(&mut self, project: &str, cx: &mut Context<Self>) {
+    /// A project's terminals open on a shell the first time they are shown; one the reader closed stays closed.
+    pub fn open_on_arrival(&mut self, project: &str, cx: &mut Context<Self>) {
+        if !self.arrived.insert(project.to_owned()) {
+            return;
+        }
+
         if self.group(Some(project), Row::Shell).is_empty() {
             self.open(Some(project.to_owned()), TabKind::Shell, None, cx);
         }
@@ -1064,6 +1070,7 @@ impl Terminals {
         self.search = None;
         self.search_events = None;
         self.logins_opened.clear();
+        self.arrived.clear();
         self.strips.clear();
         self.chip_focus.clear();
 

@@ -5,16 +5,22 @@ use contract::schema::{
 use contract::{Pkgmgr, Process, Project};
 
 use crate::views::project::ports::{
-    FIRST_PORT, Held, LAST_PORT, PortRow, RowProblem, first_row, follow_name, free_port, next_key,
-    route_patches, route_requests, row_problem, rows_from_detection, rows_from_process, rows_ready,
-    span_ports, start_command, valid_label,
+    FIRST_PORT, Held, LAST_PORT, PortRow, RowProblem, first_row, follow_name, free_port, free_span,
+    next_key, route_patches, route_requests, row_problem, rows_from_detection, rows_from_process,
+    rows_ready, span_ports, start_command, valid_label,
 };
 
 const HOST: &str = "127.0.0.1";
 const ROOT_DIR: &str = ".";
 const USUAL_IDS: [&str; 5] = ["app", "api", "web", "worker", "docs"];
 
-pub const PORT_SPAN_MAX: i64 = 100;
+pub const PORT_SPAN_MAX: i64 = contract::schema::PORT_SPAN_MAX as i64;
+const PORT_SPAN_DEFAULT: i64 = contract::schema::PORT_SPAN_DEFAULT as i64;
+
+/// The ports a new process reserves: the contract's default, or one for an agent that predates spans.
+pub fn new_span(spans: bool) -> i64 {
+    if spans { PORT_SPAN_DEFAULT } else { 1 }
+}
 
 pub const PACKAGE_MANAGERS: [Pkgmgr; 7] = [
     Pkgmgr::Bun,
@@ -218,7 +224,12 @@ pub fn span_problem(processes: &[ProcessDraft], index: usize, held: &Held) -> Op
         .then_some(SpanProblem::SpanTaken)
 }
 
-pub fn added_process(processes: &[ProcessDraft], held: &Held, publish: bool) -> ProcessDraft {
+pub fn added_process(
+    processes: &[ProcessDraft],
+    held: &Held,
+    publish: bool,
+    span: i64,
+) -> ProcessDraft {
     let id = USUAL_IDS
         .iter()
         .find(|usual| !processes.iter().any(|current| current.id == **usual))
@@ -235,7 +246,10 @@ pub fn added_process(processes: &[ProcessDraft], held: &Held, publish: bool) -> 
         .max(FIRST_PORT - 1)
         + 1;
 
-    draft_of(&id, vec![first_row(free_port(&taken, from), publish)])
+    ProcessDraft {
+        span,
+        ..draft_of(&id, vec![first_row(free_span(&taken, from, span), publish)])
+    }
 }
 
 fn from_detected(detected: &ProjectDetectResultProcessesItem, publish: bool) -> ProcessDraft {
@@ -264,35 +278,68 @@ fn from_detected(detected: &ProjectDetectResultProcessesItem, publish: bool) -> 
     }
 }
 
-pub fn on_free_ports(processes: &[ProcessDraft], held: &Held) -> Vec<ProcessDraft> {
+/// Each process moved onto a block where its whole span is free, its routes inside the span moving with it.
+pub fn on_free_ports(processes: &[ProcessDraft], held: &Held, span: i64) -> Vec<ProcessDraft> {
     let mut claimed = held.ports.clone();
 
     processes
         .iter()
-        .map(|current| ProcessDraft {
-            rows: current
+        .map(|current| {
+            let wanted = main_port(current);
+            let span = if span > 1 {
+                span.max(current.span).max(reach(current, wanted))
+            } else {
+                current.span
+            };
+            let main = free_span(&claimed, wanted, span);
+
+            claimed.extend(span_ports(main, span));
+
+            let rows = current
                 .rows
                 .iter()
                 .map(|row| {
-                    let port = free_port(&claimed, row.port);
+                    let port = if (wanted..wanted + span).contains(&row.port) {
+                        main + row.port - wanted
+                    } else {
+                        let port = free_port(&claimed, row.port);
 
-                    claimed.push(port);
+                        claimed.push(port);
+                        port
+                    };
 
                     PortRow {
                         port,
                         ..row.clone()
                     }
                 })
-                .collect(),
-            ..current.clone()
+                .collect();
+
+            ProcessDraft {
+                rows,
+                span,
+                ..current.clone()
+            }
         })
         .collect()
+}
+
+/// How many ports from the main one the process's own routes reach, when they fit in a span.
+fn reach(draft: &ProcessDraft, main: i64) -> i64 {
+    draft
+        .rows
+        .iter()
+        .map(|row| row.port - main + 1)
+        .filter(|reach| (1..=PORT_SPAN_MAX).contains(reach))
+        .max()
+        .unwrap_or(1)
 }
 
 pub fn processes_from_detection(
     result: &ProjectDetectResult,
     publish: bool,
     held: &Held,
+    span: i64,
 ) -> Vec<ProcessDraft> {
     let drafts: Vec<ProcessDraft> = result
         .processes
@@ -300,7 +347,7 @@ pub fn processes_from_detection(
         .map(|detected| from_detected(detected, publish))
         .collect();
 
-    on_free_ports(&drafts, held)
+    on_free_ports(&drafts, held, span)
 }
 
 pub fn processes_from_project(processes: &[Process]) -> Vec<ProcessDraft> {
@@ -582,11 +629,12 @@ pub fn applied(
     edit: Edit,
     held: &Held,
     publish: bool,
+    span: i64,
 ) -> Vec<ProcessDraft> {
     let mut next = processes.to_vec();
 
     match edit {
-        Edit::AddProcess => next.push(added_process(processes, held, publish)),
+        Edit::AddProcess => next.push(added_process(processes, held, publish, span)),
         Edit::RemoveProcess(key) if next.len() > 1 => next.retain(|draft| draft.key != key),
         Edit::RemoveProcess(_) => {}
         edit => {
@@ -761,10 +809,27 @@ mod tests {
             ports: vec![3001],
             hostnames: Vec::new(),
         };
-        let added = added_process(&drafts, &held, false);
+        let added = added_process(&drafts, &held, false, 1);
 
         assert_eq!(added.id, "api");
         assert_eq!(main_port(&added), 3002);
+    }
+
+    #[test]
+    fn an_added_process_reserves_ten_ports_on_a_block_wholly_free() {
+        let drafts = vec![ProcessDraft {
+            span: 10,
+            ..first_process(3000, false)
+        }];
+        let held = Held {
+            ports: vec![3015],
+            hostnames: Vec::new(),
+        };
+        let added = added_process(&drafts, &held, false, new_span(true));
+
+        assert_eq!(added.span, 10);
+        assert_eq!(main_port(&added), 3016);
+        assert_eq!(new_span(false), 1);
     }
 
     #[test]
@@ -817,11 +882,31 @@ mod tests {
             ports: vec![3000],
             hostnames: Vec::new(),
         };
-        let drafts = processes_from_detection(&result, false, &held);
+        let drafts = processes_from_detection(&result, false, &held, 1);
 
         assert_eq!(main_port(&drafts[0]), 3001);
         assert_eq!(main_port(&drafts[1]), 3002);
         assert_eq!(command_of(&drafts[0]), "pnpm dev --port 3001");
         assert_eq!(drafts[1].dir, "api");
+    }
+
+    #[test]
+    fn detected_processes_each_take_ten_free_ports_and_their_backends_move_along() {
+        let result: ProjectDetectResult = serde_json::from_str(
+            r#"{"processes":[{"id":"gateway","dir":".","pkgmgr":"bun","routes":[{"label":"gateway","port":3000},{"label":"auth","port":3001},{"label":"files","port":3014}]},{"id":"web","dir":"web","pkgmgr":"bun","port_hint":3000}]}"#,
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+        let held = Held {
+            ports: vec![3005],
+            hostnames: Vec::new(),
+        };
+        let drafts = processes_from_detection(&result, false, &held, new_span(true));
+        let ports =
+            |draft: &ProcessDraft| draft.rows.iter().map(|row| row.port).collect::<Vec<_>>();
+
+        assert_eq!(drafts[0].span, 15);
+        assert_eq!(ports(&drafts[0]), vec![3006, 3007, 3020]);
+        assert_eq!(drafts[1].span, 10);
+        assert_eq!(main_port(&drafts[1]), 3021);
     }
 }

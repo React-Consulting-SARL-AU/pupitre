@@ -256,6 +256,39 @@ mod tests {
     }
 
     #[test]
+    fn is_read_back_whole_from_a_pane_drawn_beside_a_task_list() {
+        const WRANGLER: &str = "https://dash.cloudflare.com/oauth2/auth?response_type=code&client_id=54d11594-84e4-41aa-b438-e81b8fa78ee7&redirect_uri=http%3A%2F%2Flocalhost%3A8976%2Foauth%2Fcallback&scope=k2.read%20offline_access&state=WxjiAZTo&code_challenge=JpvURTkw&code_challenge_method=S256";
+        const COLS: usize = 80;
+        const LIST: usize = 22;
+
+        let pane = COLS - LIST - 2;
+        let text = format!("Opening a link in your default browser: {WRANGLER}");
+        let pieces: Vec<String> = text
+            .as_bytes()
+            .chunks(pane)
+            .map(|piece| String::from_utf8_lossy(piece).into_owned())
+            .collect();
+        let mut screen = vec![format!("{:<LIST$}│ $ vp dev", " »  @pro-drinks/admin#dev")];
+
+        for (index, piece) in pieces.iter().enumerate() {
+            let task = if index == 0 {
+                " ◎  @pro-drinks/db"
+            } else {
+                ""
+            };
+
+            screen.push(format!("{task:<LIST$}│ {piece}"));
+        }
+
+        screen.push(format!("{:<LIST$}│", ""));
+
+        assert_eq!(
+            login_address(&screen, COLS, None),
+            address("dash.cloudflare.com", WRANGLER)
+        );
+    }
+
+    #[test]
     fn does_not_mistake_a_piece_of_the_known_address_for_a_new_one() {
         let known = address("claude.ai", CLAUDE);
         let first = folded(CLAUDE, COLS, 0).remove(0);

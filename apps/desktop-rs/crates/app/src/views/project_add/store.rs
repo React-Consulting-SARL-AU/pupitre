@@ -29,15 +29,15 @@ use crate::views::project::ports::{FIRST_PORT, Held, RowProblem, held_by, held_s
 use crate::views::project::process_card::ProcessForm;
 use crate::views::project::processes::{
     Edit, Exposure, ProcessDraft, ProcessProblem, SpanProblem, applied, exposure_of, first_process,
-    follow_processes, on_free_ports, process_problem, process_requests, processes_from_detection,
-    processes_from_project, processes_ready, published_subdomains, row_problems, span_problem,
+    follow_processes, new_span, on_free_ports, process_problem, process_requests,
+    processes_from_detection, processes_from_project, processes_ready, published_subdomains,
+    row_problems, span_problem,
 };
 use crate::views::project_add::github::{self, Kept, Repos, digest, source, token};
 
 const LOG_KEPT: usize = 500;
 const TAIL: i64 = 200;
 const SETTLE_POLL: Duration = Duration::from_secs(2);
-const PORT_SPAN_CAPABILITY: &str = "port_span";
 
 /// About a minute of polling; a slower start is not a failure, the outcome keeps following the state.
 pub const SETTLE_READS: usize = 30;
@@ -315,6 +315,7 @@ impl ProcessForm for ProjectAdd {
             edit,
             &self.held(),
             self.exposure.is_some(),
+            new_span(self.spans()),
         );
 
         self.refresh(
@@ -422,7 +423,7 @@ impl ProjectAdd {
                 hello
                     .capabilities
                     .iter()
-                    .any(|held| held == PORT_SPAN_CAPABILITY)
+                    .any(|held| held == contract::schema::PORT_SPAN_CAPABILITY)
             });
 
             let _ = this.update(cx, |form, cx| {
@@ -432,7 +433,8 @@ impl ProjectAdd {
                 }));
 
                 if !form.edited.processes && form.known.ready().is_some() {
-                    let processes = on_free_ports(&form.draft.processes, &form.held());
+                    let processes =
+                        on_free_ports(&form.draft.processes, &form.held(), new_span(spans));
 
                     form.refresh(
                         Draft {
@@ -930,7 +932,12 @@ impl ProjectAdd {
             }
         };
 
-        let processes = processes_from_detection(&result, self.exposure.is_some(), &self.held());
+        let processes = processes_from_detection(
+            &result,
+            self.exposure.is_some(),
+            &self.held(),
+            new_span(self.spans()),
+        );
 
         self.detection = Detection::Read { source, result };
         self.step = Step::Config;

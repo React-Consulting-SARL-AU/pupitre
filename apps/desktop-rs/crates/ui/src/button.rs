@@ -10,7 +10,7 @@ use crate::clipped::Clipped;
 use crate::focus::{Look, child_id, ring};
 use crate::icon::IconName;
 use crate::scale::u;
-use crate::spinner::Spinner;
+use crate::spinner::{Spinner, held_wait};
 use crate::theme::{ActiveTheme, Theme};
 use crate::tooltip::with_tooltip;
 use crate::typography::TypeExt;
@@ -245,7 +245,8 @@ impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let paints = self.variant.paints(&theme);
-        let blocked = self.disabled || self.loading;
+        let loading = held_wait(&self.id, self.loading, window, cx);
+        let blocked = self.disabled || loading;
         let group: SharedString = format!("button-{}", self.id).into();
 
         let shown = match self.look {
@@ -259,7 +260,7 @@ impl RenderOnce for Button {
             ButtonSize::Md => (8., 14., 6., 13.),
         };
 
-        let glyph = if self.loading {
+        let glyph = if loading {
             Some(
                 Spinner::new(child_id(&self.id, "spinner"), shown.ink)
                     .size(glyph + 1.)
@@ -310,7 +311,7 @@ impl RenderOnce for Button {
             })
             .border_color(shown.border)
             .bg(shown.fill)
-            .when(self.disabled && !self.loading, |button| button.opacity(0.4))
+            .when(self.disabled && !loading, |button| button.opacity(0.4))
             .when(!blocked, |button| button.cursor(CursorStyle::PointingHand))
             .when(self.look == Look::Focused, |button| {
                 button.shadow(ring(&theme))

@@ -88,6 +88,7 @@
       "type": "object",
       "const": {
         "default_ms": 60000,
+        "follow_ms": 960000,
         "commands": {
           "agent.upgrade": 1800000,
           "backup.run": 1800000,

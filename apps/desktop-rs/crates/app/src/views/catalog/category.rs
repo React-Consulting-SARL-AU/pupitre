@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, div};
-use ui::Section;
 use ui::scale::u;
 use ui::tokens::SPACE_GUTTER;
+use ui::{Callout, CalloutTone, Section};
 
 use super::module_card::module_card;
 use super::selection::{Blocked, CategoryGroup};
@@ -26,7 +26,14 @@ pub fn category_section(
         module_card(module, selected.contains(&module.id), reason, store, cx)
     });
 
+    let words = &locale.strings().catalog;
+    let exposure_note = (group.category == "exposure").then(|| {
+        Callout::new(CalloutTone::Info, words.exposure_optional)
+            .fix(Some(words.exposure_optional_detail))
+    });
+
     Section::new(category_name(locale, group.category))
+        .children(exposure_note)
         .child(
             div()
                 .grid()
