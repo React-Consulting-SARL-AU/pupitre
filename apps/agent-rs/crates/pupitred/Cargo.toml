@@ -37,9 +37,13 @@ modules.workspace = true
 platform.workspace = true
 probe.workspace = true
 protocol.workspace = true
+regex.workspace = true
 registry.workspace = true
 runtime.workspace = true
+rustls-graviola = "0.4"
+rustls-native-certs = "0.8"
 selfupdate.workspace = true
+sentry = { version = "0.49", default-features = false, features = ["backtrace", "contexts", "panic", "ureq"] }
 serde.workspace = true
 serde_json.workspace = true
 state.workspace = true
@@ -48,6 +52,7 @@ sys.workspace = true
 time.workspace = true
 tmux.workspace = true
 tool.workspace = true
+ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider"] }
 
 [dev-dependencies]
 modtest.workspace = true

@@ -84,7 +84,7 @@ fn first_install_lays_down_the_cli_under_its_version_and_the_skills() {
     let owner = fake.lock().owners.get(&binary_path(VERSION)).cloned().unwrap_or_default();
     assert_eq!(owner, "dev:dev", "the CLI belongs to dev");
 
-    for path in [format!("{SKILLS_DIR}/project-env/SKILL.md"), format!("{CONFIG_DIR}/skills/ship/SKILL.md")] {
+    for path in [format!("{SKILLS_DIR}/ppt-project-env/SKILL.md"), format!("{CONFIG_DIR}/skills/ppt-ship/SKILL.md")] {
         assert!(laid(&fake, &path), "{path} was not laid down");
     }
 

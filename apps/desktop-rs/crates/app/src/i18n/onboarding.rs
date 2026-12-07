@@ -20,6 +20,8 @@ pub struct Onboarding {
     pub done_root_closed: &'static str,
     pub done_root_kept: &'static str,
     pub done_root_open: &'static str,
+    pub done_ports: &'static str,
+    pub done_ports_detail: &'static str,
 
     pub organization_title: &'static str,
     pub organization_role: &'static str,
@@ -171,6 +173,8 @@ pub(super) const EN: Onboarding = Onboarding {
     done_root_closed: "Root access is closed: no one gets onto this machine with that account.",
     done_root_kept: "Root access stayed open, as you asked: by key only.",
     done_root_open: "Root access stayed open: run the securing again once the cause is settled.",
+    done_ports: "The ports of this server reach this computer through Pupitre, on localhost: no Tailscale, Cloudflare Tunnel or open port needed.",
+    done_ports_detail: "Leave Pupitre running in the background: it takes little memory, and it keeps these forwards and the MCP connection of your AI agents open once its window is closed.",
 
     organization_title: "Enrolled for {organization}",
     organization_role: "Your role there: {role}.",
@@ -325,6 +329,8 @@ pub(super) const FR: Onboarding = Onboarding {
     done_root_closed: "L'accès root est fermé : plus personne n'entre sur cette machine avec ce compte.",
     done_root_kept: "L'accès root est resté ouvert, comme demandé : par clé seulement.",
     done_root_open: "L'accès root est resté ouvert : relancez la sécurisation une fois la cause réglée.",
+    done_ports: "Les ports de ce serveur arrivent sur cet ordinateur par Pupitre, en localhost : ni Tailscale, ni Cloudflare Tunnel, ni port ouvert nécessaires.",
+    done_ports_detail: "Laissez Pupitre tourner en arrière-plan : il prend peu de mémoire, et garde ces redirections et la connexion MCP de vos agents IA ouvertes une fois sa fenêtre fermée.",
 
     organization_title: "Rattaché à {organization}",
     organization_role: "Votre rôle : {role}.",

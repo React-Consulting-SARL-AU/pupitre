@@ -19,6 +19,7 @@ mod cli_mcp;
 mod cli_migrate;
 mod cli_resume;
 mod cli_uninstall;
+mod error_reports;
 
 #[cfg(test)]
 mod tests;
@@ -60,6 +61,7 @@ pub(crate) struct Cli {
 
 fn main() {
     protocol::silence_handler_panics();
+    error_reports::install();
 
     let argv: Vec<String> = std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()).collect();
     let code =

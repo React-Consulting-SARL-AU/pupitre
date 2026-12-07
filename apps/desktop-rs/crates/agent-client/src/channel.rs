@@ -16,7 +16,7 @@ use crate::client::{Call, ChannelState, ClientOptions};
 use crate::error::{CallError, Refusal};
 use crate::launch::{Launcher, Purpose, SUDO_PROMPT, Spawned};
 use crate::resume::{RESUMABLE, finished, replay_steps, report_of_run, step_key};
-use crate::routing::timeout_of;
+use crate::routing::{call_timeout, timeout_of};
 
 /// No envelope comes near this; a remote that is not the agent could, and the app must not swell with it.
 pub(crate) const LINE_LIMIT: usize = 4 * 1024 * 1024;
@@ -347,7 +347,7 @@ impl Channel {
 
         let timeout = timeout
             .or_else(|| self.options.timeouts.get(cmd).copied())
-            .unwrap_or_else(|| timeout_of(cmd));
+            .unwrap_or_else(|| call_timeout(cmd, params.as_ref()));
 
         if !RESUMABLE.contains(&cmd) {
             let request = Outgoing {

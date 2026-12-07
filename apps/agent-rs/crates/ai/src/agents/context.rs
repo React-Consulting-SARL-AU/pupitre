@@ -1,4 +1,4 @@
-use super::{MCP_NAME, PLAYWRIGHT_NAME, PREFERENCES, PROJECTS_DIR, SKILLS_DIR};
+use super::{MCP_NAME, PLAYWRIGHT_NAME, PLUGIN_NAME, PREFERENCES, PROJECTS_DIR, SKILLS_DIR};
 
 fn machine_header() -> String {
     format!(
@@ -17,7 +17,7 @@ fn machine_header() -> String {
   son adresse publique, que protège une clé ; connecte-toi avec un compte de test du projet, clique,
   remplis, lis la console, capture.
 - Ports, hôtes, adresses et domaine d'un projet sont dans son environnement, en `PUPITRE_*` :
-  lis-les, ne les écris jamais en dur (skill `project-env`).
+  lis-les, ne les écris jamais en dur (skill `{PLUGIN_NAME}:project-env`).
 - Les secrets d'un projet sont dans son `.env.local`, écrit par l'agent : jamais dans un
   fichier commité, jamais sur une ligne de commande.
 - Root appartient au propriétaire. Pas de sudo, même quand il ne demande pas de mot de passe ;
@@ -26,14 +26,16 @@ fn machine_header() -> String {
 
 ## Les skills
 
-Ils vivent dans {SKILLS_DIR}, et couvrent ce qui revient sans cesse :
+Tous portent le préfixe `{PLUGIN_NAME}` : dans Claude Code, ils forment le plugin `{PLUGIN_NAME}`
+(`/{PLUGIN_NAME}:ship`, le subagent `{PLUGIN_NAME}:git-shipper`) ; ailleurs, ils vivent dans
+{SKILLS_DIR} sous `{PLUGIN_NAME}-<nom>` (`{PLUGIN_NAME}-ship`). Ils couvrent ce qui revient sans cesse :
 
-- `server-dev` — démarrer, diagnostiquer, synchroniser un projet avec le serveur MCP
+- `{PLUGIN_NAME}:server-dev` — démarrer, diagnostiquer, synchroniser un projet avec le serveur MCP
   `{MCP_NAME}` ou `dev` ; ce qui demande root.
-- `project-env` — les variables `PUPITRE_*` que reçoit chaque projet : port, adresses
+- `{PLUGIN_NAME}:project-env` — les variables `PUPITRE_*` que reçoit chaque projet : port, adresses
   locale et publique, routes, voisins, domaine.
-- `ship`, `branch`, `pr` — commiter, pusher, ouvrir une pull request, dans la
-  convention du dépôt.
+- `{PLUGIN_NAME}:ship`, `{PLUGIN_NAME}:branch`, `{PLUGIN_NAME}:pr` — commiter, pusher, ouvrir une
+  pull request, dans la convention du dépôt.
 "
     )
 }

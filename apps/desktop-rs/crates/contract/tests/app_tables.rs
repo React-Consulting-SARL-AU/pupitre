@@ -34,7 +34,11 @@ fn numbers(pairs: &[(&str, u64)]) -> Value {
 #[test]
 fn command_timeouts_equal_app_json() {
     assert_eq!(
-        json!({ "default_ms": DEFAULT_TIMEOUT_MS, "commands": numbers(COMMAND_TIMEOUTS_MS) }),
+        json!({
+            "default_ms": DEFAULT_TIMEOUT_MS,
+            "follow_ms": FOLLOW_TIMEOUT_MS,
+            "commands": numbers(COMMAND_TIMEOUTS_MS)
+        }),
         app("CommandTimeouts")
     );
 }

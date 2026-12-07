@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
-use gpui::{AppContext, Context, Entity, EventEmitter, Subscription, Task};
+use gpui::{AppContext, ClipboardItem, Context, Entity, EventEmitter, Subscription, Task};
 
 use agent_client::Refusal;
 
@@ -307,6 +307,9 @@ impl TerminalTab {
                 timing::mark(step, &self.spec.id, bytes.len());
                 self.show(delivery, cx);
                 self.schedule_flush(cx);
+            }
+            SessionEvent::Copied { text } => {
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
             }
             SessionEvent::Exit { clean } => {
                 let rest = self.batch.flush(now);

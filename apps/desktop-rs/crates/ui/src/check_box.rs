@@ -10,10 +10,12 @@ use crate::focus::{Look, ring};
 use crate::icon::IconName;
 use crate::scale::u;
 use crate::theme::{ActiveTheme, Theme};
-use crate::tokens::{RADIUS_SM, RADIUS_XS};
+use crate::tokens::{FONT_CAPTION_SIZE, FONT_CONTROL_SIZE, RADIUS_SM, RADIUS_XS};
 use crate::typography::TypeExt;
 
 type Change = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+
+const LINE_HEIGHT: f32 = 1.5;
 
 /// Draws the square on `element`: the box itself, so its focus ring sits on the square,
 /// or a plain box inside a line whose ring goes round the whole line.
@@ -198,6 +200,11 @@ impl RenderOnce for CheckLine {
         let live = !self.disabled && self.look == Look::Live;
         let group: SharedString = format!("check-line-{}", self.id).into();
         let hover_edge = colors.ink_3;
+        let text_size = if self.small {
+            FONT_CAPTION_SIZE
+        } else {
+            FONT_CONTROL_SIZE
+        };
 
         gpui_base::Checkbox::new(self.id)
             .checked(self.checked)
@@ -218,7 +225,7 @@ impl RenderOnce for CheckLine {
                     line.gap_3().text_control().text_color(colors.ink_2)
                 }
             })
-            .line_height(relative(1.5))
+            .line_height(relative(LINE_HEIGHT))
             .when(self.disabled, |line| line.opacity(0.6))
             .when(!self.disabled, |line| {
                 line.cursor(CursorStyle::PointingHand)
@@ -236,19 +243,23 @@ impl RenderOnce for CheckLine {
                 },
             )
             .child(
-                div().flex().items_center().min_h(u(21.)).child(
-                    square(
-                        div(),
-                        self.checked,
-                        self.disabled,
-                        false,
-                        self.look == Look::Hover,
-                        &theme,
-                    )
-                    .when(live && !self.checked, |square| {
-                        square.group_hover(group, move |style| style.border_color(hover_edge))
-                    }),
-                ),
+                div()
+                    .flex()
+                    .items_center()
+                    .h(u(text_size * LINE_HEIGHT))
+                    .child(
+                        square(
+                            div(),
+                            self.checked,
+                            self.disabled,
+                            false,
+                            self.look == Look::Hover,
+                            &theme,
+                        )
+                        .when(live && !self.checked, |square| {
+                            square.group_hover(group, move |style| style.border_color(hover_edge))
+                        }),
+                    ),
             )
             .child(
                 div()

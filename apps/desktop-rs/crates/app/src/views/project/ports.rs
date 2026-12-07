@@ -152,10 +152,16 @@ pub fn free_subdomain(name: &str, taken: &[String]) -> String {
 }
 
 pub fn free_port(taken: &[i64], from: i64) -> i64 {
-    let held: HashSet<i64> = taken.iter().copied().collect();
+    free_span(taken, from, 1)
+}
 
-    (from.max(FIRST_PORT)..=LAST_PORT)
-        .find(|port| !held.contains(port))
+/// The first port from `from` on where `span` ports in a row are all free.
+pub fn free_span(taken: &[i64], from: i64, span: i64) -> i64 {
+    let held: HashSet<i64> = taken.iter().copied().collect();
+    let span = span.max(1);
+
+    (from.max(FIRST_PORT)..=LAST_PORT - span + 1)
+        .find(|first| (*first..first + span).all(|port| !held.contains(&port)))
         .unwrap_or(FIRST_PORT)
 }
 

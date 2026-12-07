@@ -55,6 +55,10 @@ Un serveur est attribué à une personne. Deux personnes qui ont besoin de la m�
 
 Sur votre serveur. Quand un agent travaille, ce qu’il lit part du serveur vers le fournisseur de modèle que vous avez choisi, sur votre compte, jamais par Pupitre. La plateforme stocke votre compte, votre organisation et les clés publiques de vos appareils ; de chaque serveur, son nom, son adresse, son architecture et la version de l’agent, les services et les sessions de terminal qu’il fait tourner, ses relevés de santé sur sept jours, et l’état de ses sauvegardes. Elle ne stocke aucun code, aucun secret, aucun log, et aucun contenu venu de vos machines.
 
+## Ai-je besoin de Tailscale ou de Cloudflare Tunnel pour atteindre les ports de mon serveur ?
+
+Non. L’app amène n’importe quel port du serveur sur `localhost`, sur votre ordinateur, par la connexion SSH qu’elle tient déjà, sans rien installer ni ouvrir de port sur le serveur. Tailscale, Cloudflare Tunnel et Caddy sont facultatifs, pour publier une adresse sur internet ou joindre le serveur depuis un autre appareil. Laissez Pupitre tourner en arrière-plan, ce qui prend peu de mémoire, et vos ports gardés comme la connexion MCP de vos agents restent ouverts fenêtre fermée. Voir les [ports locaux](/fr/docs/daily/ports/).
+
 ## Qui peut voir un projet que je publie ?
 
 Personne sans clé d’accès. Une adresse publiée demande une clé. L’app ajoute celle de votre ordinateur quand elle ouvre l’adresse, et vous créez les autres pour un collègue, un client ou un script. Un processus peut rester public pour recevoir des webhooks. Voir l’[accès aux adresses](/fr/docs/daily/access/).

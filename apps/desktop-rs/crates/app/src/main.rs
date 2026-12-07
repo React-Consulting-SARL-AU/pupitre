@@ -42,6 +42,7 @@ fn main() {
 
     env_logger::init();
     runtime::crash::install_crash_report();
+    let _error_reports = runtime::error_reports::install();
 
     let env = |name: &str| std::env::var(name).ok();
     let args = match args::parse(&arguments, env) {

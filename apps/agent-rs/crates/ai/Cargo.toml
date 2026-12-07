@@ -21,6 +21,7 @@ modules.workspace = true
 regex.workspace = true
 runtime.workspace = true
 serde.workspace = true
+sha2 = "0.10"
 sudo.workspace = true
 sys.workspace = true
 

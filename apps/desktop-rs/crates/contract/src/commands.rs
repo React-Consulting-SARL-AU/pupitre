@@ -3,8 +3,8 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::schema::{
-    COMMAND_TIMEOUTS_MS, DEFAULT_TIMEOUT_MS, LIMITED_COMMANDS, PRIVILEGE_FLAGS,
-    PRIVILEGE_UNPROTECTS,
+    COMMAND_TIMEOUTS_MS, DEFAULT_TIMEOUT_MS, FOLLOW_LIMIT_MS, FOLLOW_TIMEOUT_MS, LIMITED_COMMANDS,
+    PRIVILEGE_FLAGS, PRIVILEGE_UNPROTECTS,
 };
 
 pub use crate::schema::{
@@ -47,6 +47,27 @@ pub fn timeout_of(command: &str) -> Duration {
         .map_or(DEFAULT_TIMEOUT, |(_, millis)| {
             Duration::from_millis(*millis)
         })
+}
+
+pub const FOLLOW_LIMIT: Duration = Duration::from_millis(FOLLOW_LIMIT_MS);
+
+/// The agent ended the follow at its limit, so a new one picks it up; one that ended sooner is not reopened.
+pub fn follow_ran_its_course(lasted: Duration) -> bool {
+    lasted >= FOLLOW_LIMIT
+}
+
+/// A followed journal runs until the agent ends it, far past its command's own timeout.
+pub fn call_timeout(command: &str, params: Option<&Value>) -> Duration {
+    let follows = params
+        .and_then(|params| params.get("follow"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    if follows && FOLLOW_COMMANDS.contains(&command) {
+        return Duration::from_millis(FOLLOW_TIMEOUT_MS);
+    }
+
+    timeout_of(command)
 }
 
 // Reachable by anything running as `dev`: a command stays privileged until it is listed as limited.

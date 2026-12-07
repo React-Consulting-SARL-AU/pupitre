@@ -1,9 +1,8 @@
 use gpui::{
-    AnyElement, App, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, prelude::FluentBuilder, relative,
+    AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    SharedString, Styled, Window, div, prelude::FluentBuilder, relative,
 };
 
-use crate::label::Label;
 use crate::scale::u;
 use crate::theme::ActiveTheme;
 use crate::typography::TypeExt;
@@ -69,7 +68,15 @@ impl RenderOnce for Field {
             .flex()
             .items_center()
             .gap(u(6.))
-            .child(Label::new(self.label))
+            .child(
+                div()
+                    .flex_none()
+                    .font_ui()
+                    .text_control()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(colors.ink_2)
+                    .child(self.label),
+            )
             .when(self.required, |name| {
                 name.child(
                     div()

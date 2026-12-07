@@ -12,7 +12,7 @@ use crate::views::access::store::Access;
 use crate::views::project::dns::{publish, records, release};
 use crate::views::project::ports::{Held, RowProblem, held_by, held_subdomains, hostnames_of};
 use crate::views::project::processes::{
-    Edit, Exposure, ProcessDraft, ProcessProblem, SpanProblem, applied, follow_processes,
+    Edit, Exposure, ProcessDraft, ProcessProblem, SpanProblem, applied, follow_processes, new_span,
     process_patches, process_problem, processes_from_project, processes_ready, row_problems,
     span_problem,
 };
@@ -192,7 +192,13 @@ impl ProjectConfig {
 
     pub fn edit(&mut self, edit: Edit, cx: &mut Context<Self>) {
         let exposure = self.exposure.is_some();
-        let next = applied(&self.draft.processes, edit, &self.held, exposure);
+        let next = applied(
+            &self.draft.processes,
+            edit,
+            &self.held,
+            exposure,
+            new_span(self.spans()),
+        );
         let followed = follow_processes(
             &next,
             &self.project.name,
@@ -471,12 +477,14 @@ mod tests {
             Edit::Cmd(server, "./gradlew run".into()),
             &Held::default(),
             true,
+            1,
         );
         config.draft.processes = applied(
             &config.draft.processes,
             Edit::RowPublish(server, row, false),
             &Held::default(),
             true,
+            1,
         );
 
         assert_eq!(config.restarts(), vec!["server".to_owned()]);

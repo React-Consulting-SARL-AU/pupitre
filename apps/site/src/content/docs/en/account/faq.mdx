@@ -55,6 +55,10 @@ A server is assigned to one person. Two people who need the same machine share i
 
 On your server. When an agent works, what it reads goes from the server to the model provider you chose, on your account, never through Pupitre. The platform stores your account, your organisation and the public keys of your devices; of each server, its name, address, architecture and agent version, the services and terminal sessions it runs, its health readings over seven days, and the status of its backups. It stores no code, no secrets, no logs, and no contents from your machines.
 
+## Do I need Tailscale or Cloudflare Tunnel to reach my server's ports?
+
+No. The app brings any port of the server to `localhost` on your computer, over the SSH connection it already holds, with nothing to install and no port opened on the server. Tailscale, Cloudflare Tunnel and Caddy are optional, for publishing an address on the internet or reaching the server from another device. Leave Pupitre running in the background, which takes little memory, and your kept ports and your agents' MCP connection stay open with the window closed. See [local ports](/docs/daily/ports/).
+
 ## Who can see a project I publish?
 
 Nobody without an access key. A published address asks for one. The app adds your computer's key when it opens the address, and you create others for a colleague, a client or a script. A process can stay public to receive webhooks. See [access to addresses](/docs/daily/access/).

@@ -646,6 +646,12 @@ const TABLES: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "app",
+        "FOLLOW_TIMEOUT_MS",
+        "u64",
+        "/$defs/CommandTimeouts/const/follow_ms",
+    ),
+    (
+        "app",
         "COMMAND_TIMEOUTS_MS",
         "numbers",
         "/$defs/CommandTimeouts/const/commands",
@@ -788,6 +794,30 @@ const TABLES: &[(&str, &str, &str, &str)] = &[
         "UPDATE_MANIFEST",
         "str",
         "/$defs/Releases/const/update_manifest",
+    ),
+    (
+        "schema",
+        "PORT_SPAN_MAX",
+        "u64",
+        "/$defs/ProjectRules/const/port_span_max",
+    ),
+    (
+        "schema",
+        "PORT_SPAN_DEFAULT",
+        "u64",
+        "/$defs/ProjectRules/const/port_span_default",
+    ),
+    (
+        "schema",
+        "PORT_SPAN_CAPABILITY",
+        "str",
+        "/$defs/ProjectRules/const/port_span_capability",
+    ),
+    (
+        "schema",
+        "FOLLOW_LIMIT_MS",
+        "u64",
+        "/$defs/Follow/const/limit_ms",
     ),
     (
         "schema",

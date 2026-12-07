@@ -34,7 +34,7 @@ fn first_install_lays_down_the_cli_the_context_and_the_skills() {
     let written = text(&fake, &format!("{CONFIG_DIR}/GEMINI.md"));
     assert!(written.contains(PROJECTS_DIR) && written.contains(SKILLS_DIR), "the machine context must name the folders:\n{written}");
 
-    for path in [format!("{SKILLS_DIR}/project-env/SKILL.md"), format!("{CONFIG_DIR}/skills/ship/SKILL.md")] {
+    for path in [format!("{SKILLS_DIR}/ppt-project-env/SKILL.md"), format!("{CONFIG_DIR}/skills/ppt-ship/SKILL.md")] {
         assert!(laid(&fake, &path), "{path} was not laid down");
     }
 

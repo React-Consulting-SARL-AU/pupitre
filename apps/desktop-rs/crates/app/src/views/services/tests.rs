@@ -9,6 +9,7 @@ use crate::views::forwards::store::Forwards;
 use crate::views::services::store::{
     Control, database_of_dump, database_shell, engine_of, exposure_of,
 };
+use crate::views::services::tabs::{self, ServiceTab};
 use crate::views::terminals::{Row, Terminals};
 use contract::schema::{TunnelStatusResult, TunnelSyncResultProvider, TunnelSyncResultState};
 
@@ -73,6 +74,47 @@ fn a_service_opened_from_the_list_shows_its_page(cx: &mut TestAppContext) {
             .open_module()
             .map(str::to_owned)),
         Some("db.postgres".to_owned())
+    );
+}
+
+#[gpui::test]
+fn a_service_page_opens_on_its_overview_and_keeps_the_tab_picked_until_another_service(
+    cx: &mut TestAppContext,
+) {
+    let cx = shell_window(Locale::En, cx);
+    let open = |module: &'static str, cx: &mut gpui::VisualTestContext| {
+        cx.update(|_, cx| {
+            Navigation::get(cx).update(cx, |navigation, cx| navigation.open_service(module, cx));
+        });
+        testing::settle(&cx.executor());
+    };
+    let tab =
+        |cx: &mut gpui::VisualTestContext| cx.update(|_, cx| ServicesStore::get(cx).read(cx).tab());
+
+    open("db.postgres", cx);
+
+    assert_eq!(tab(cx), ServiceTab::Overview);
+
+    cx.update(|_, cx| {
+        ServicesStore::get(cx).update(cx, |store, cx| store.set_tab(ServiceTab::Database, cx));
+    });
+    testing::settle(&cx.executor());
+
+    assert_eq!(tab(cx), ServiceTab::Database);
+
+    open("db.redis", cx);
+
+    assert_eq!(tab(cx), ServiceTab::Overview);
+}
+
+#[test]
+fn a_picked_tab_with_nothing_to_show_falls_back_to_the_first_that_has_something() {
+    let shown = [ServiceTab::Configuration, ServiceTab::Logs];
+
+    assert_eq!(tabs::current(&shown, ServiceTab::Logs), ServiceTab::Logs);
+    assert_eq!(
+        tabs::current(&shown, ServiceTab::Database),
+        ServiceTab::Configuration
     );
 }
 

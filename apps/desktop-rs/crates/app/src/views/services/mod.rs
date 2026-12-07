@@ -9,7 +9,10 @@ mod list;
 mod panel;
 mod removal;
 mod routes;
+#[cfg(all(test, target_os = "macos"))]
+mod screenshots;
 mod store;
+mod tabs;
 #[cfg(test)]
 mod tests;
 

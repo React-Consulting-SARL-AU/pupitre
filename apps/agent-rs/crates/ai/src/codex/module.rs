@@ -33,7 +33,7 @@ pub fn target() -> Target {
         config_dir: CONFIG_DIR.into(),
         context_file: "AGENTS.md",
         skills: true,
-        subagents: false,
+        plugin: false,
         mcp: Some(agents::codex_mcp(&CLI.path())),
     }
 }

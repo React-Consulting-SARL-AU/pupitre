@@ -1,6 +1,6 @@
 ---
 name: branch
-description: Move the work in progress onto a new git branch, commit it and push it, in one step. Use it when asked for a branch for these changes, or to "create a branch, commit and push". To stay on the current branch, see the ship skill.
+description: Move the work in progress onto a new git branch, commit it and push it, in one step. Use it when asked for a branch for these changes, or to "create a branch, commit and push". To stay on the current branch, see the {{ppt}}ship skill.
 ---
 
 # branch
@@ -9,7 +9,7 @@ Move the work in progress onto a fresh branch and push it.
 
 ## Usage
 
-What the request may carry; `branch` is this skill, not a shell command.
+What the request may carry; `{{ppt}}branch` is this skill, not a shell command.
 
     branch                       the name is derived from the change
     branch <name>                this name
@@ -18,8 +18,8 @@ What the request may carry; `branch` is this skill, not a shell command.
 
 ## Who does the work
 
-**Claude Code**: delegate to the `git-shipper` subagent (one `Agent` call,
-`subagent_type: "git-shipper"`, `run_in_background: false`), giving it the steps
+**Claude Code**: delegate to the `ppt:git-shipper` subagent (one `Agent` call,
+`subagent_type: "ppt:git-shipper"`, `run_in_background: false`), giving it the steps
 below in order, the file scope, the dictated message if there is one, and one or
 two lines of *why*.
 
@@ -40,7 +40,7 @@ two lines of *why*.
    same prefixes (`feat/`, `fix/`, `chore/`…), same separator, same language, in
    kebab-case, short.
 
-4. **Commit and push** following the rules of the `ship` skill: read first
+4. **Commit and push** following the rules of the `{{ppt}}ship` skill: read first
    (status, diff, log style), stage the exact paths and never `-A`, message in
    the repository's convention, then `git push -u origin <name>`. Never
    `--force`, never `--no-verify`.
@@ -48,4 +48,4 @@ two lines of *why*.
 ## Report
 
 The branch, the subject, the push result, in one or two lines. If the repository
-has a GitHub remote, offer the command from the `pr` skill.
+has a GitHub remote, offer the command from the `{{ppt}}pr` skill.

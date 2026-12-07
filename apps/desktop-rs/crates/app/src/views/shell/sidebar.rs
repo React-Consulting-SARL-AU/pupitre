@@ -1,7 +1,7 @@
 use contract::Project;
 use gpui::{
-    AnyElement, App, ElementId, Global, IntoElement, ParentElement, Styled, Transformation, div,
-    percentage, prelude::FluentBuilder, svg,
+    AnyElement, App, ElementId, Global, InteractiveElement, IntoElement, ParentElement, Styled,
+    Transformation, div, percentage, prelude::FluentBuilder, svg,
 };
 use serde_json::json;
 use ui::scale::u;
@@ -27,6 +27,9 @@ use crate::views::{forwards, transfers};
 /// The server's less-used pages: folded so the projects stay high; the one on screen keeps it open.
 const FOLDED: [View; 3] = [View::Activity, View::Backups, View::Access];
 const MORE_KEY: &str = "sidebarMore";
+
+/// The server's pages, projects and terminals, drawn once its snapshot is read.
+pub const SERVER_GROUPS: &str = "sidebar-server-groups";
 
 struct MoreOpen(bool);
 
@@ -102,7 +105,7 @@ pub fn sidebar(cx: &mut App) -> AnyElement {
 
     let mut project_entries: Vec<AnyElement> = Vec::new();
 
-    if read && projects.is_empty() {
+    if projects.is_empty() {
         project_entries.push(
             div()
                 .px_3()
@@ -155,25 +158,34 @@ pub fn sidebar(cx: &mut App) -> AnyElement {
                 .child(view_entry(View::Settings, IconName::Settings, here, cx)),
         );
 
+    // Until the server answers, nothing of it is drawn: its pages would open on the connection screen.
+    let server_groups = read.then(|| {
+        div()
+            .debug_selector(|| SERVER_GROUPS.into())
+            .flex()
+            .flex_col()
+            .child(div().pt_2().child(group(
+                strings.shell.sidebar_server,
+                div().into_any_element(),
+                server_entries(here, cx),
+            )))
+            .child(group(
+                strings.shell.sidebar_projects,
+                add_project.into_any_element(),
+                project_entries,
+            ))
+            .child(group(
+                strings.shell.sidebar_terminals,
+                new_terminal.into_any_element(),
+                terminal_entries(here, cx),
+            ))
+    });
+
     let list = div()
         .flex()
         .flex_col()
         .min_h_full()
-        .child(div().pt_2().child(group(
-            strings.shell.sidebar_server,
-            div().into_any_element(),
-            server_entries(here, cx),
-        )))
-        .child(group(
-            strings.shell.sidebar_projects,
-            add_project.into_any_element(),
-            project_entries,
-        ))
-        .child(group(
-            strings.shell.sidebar_terminals,
-            new_terminal.into_any_element(),
-            terminal_entries(here, cx),
-        ))
+        .children(server_groups)
         .child(div().flex_1())
         .child(footer);
 

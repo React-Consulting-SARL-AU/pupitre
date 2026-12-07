@@ -59,9 +59,6 @@ fn update(cx: &App) -> AnyElement {
     let version = state.version.clone().unwrap_or_default();
 
     match state.status {
-        UpdateStatus::Checking => {
-            WaitingLine::new("about-update", words.about_checking).into_any_element()
-        }
         UpdateStatus::Available | UpdateStatus::Downloading => {
             let line = match state.percent {
                 Some(percent) => fill(
@@ -94,7 +91,7 @@ fn update(cx: &App) -> AnyElement {
             .action(restart)
             .into_any_element()
         }
-        UpdateStatus::Idle | UpdateStatus::Error => {
+        UpdateStatus::Idle | UpdateStatus::Error | UpdateStatus::Checking => {
             let said: AnyElement = if state.status == UpdateStatus::Error {
                 let (line, fix) = failure(&state, cx);
 
@@ -108,9 +105,16 @@ fn update(cx: &App) -> AnyElement {
                     .child(words.about_up_to_date)
                     .into_any_element()
             };
-            let check = Button::new("about-check", words.about_check)
+            let checking = state.status == UpdateStatus::Checking;
+            let label = if checking {
+                words.about_checking
+            } else {
+                words.about_check
+            };
+            let check = Button::new("about-check", label)
                 .icon(IconName::RefreshCw)
                 .size(ButtonSize::Sm)
+                .loading(checking)
                 .on_click(move |_, _, cx| updates.update(cx, |updates, cx| updates.check(cx)));
 
             div()

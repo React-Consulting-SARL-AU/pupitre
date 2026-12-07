@@ -16,6 +16,13 @@ pub(crate) static CATALOG: &[(&str, Message)] = &[
         },
     ),
     (
+        "module.ai.plugin.uninstalled",
+        Message {
+            fr: "Claude Code n'a pas enregistré le plugin %s en version %s après son installation",
+            en: "Claude Code did not record the %s plugin at version %s after it was installed",
+        },
+    ),
+    (
         "module.ai.settings.unreadable",
         Message {
             fr: "%s n'est pas du JSON lisible, il est laissé tel quel : %s", en: "%s is not readable JSON and is left as it is: %s"

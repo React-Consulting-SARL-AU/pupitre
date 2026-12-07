@@ -11,7 +11,7 @@ use crate::focus::{Look, child_id, ring};
 use crate::icon::IconName;
 use crate::scale::u;
 use crate::service_logo::logo_mark;
-use crate::spinner::Spinner;
+use crate::spinner::{Spinner, held_wait};
 use crate::theme::{ActiveTheme, Theme};
 use crate::tokens::RADIUS_SM;
 use crate::tooltip::with_tooltip;
@@ -197,7 +197,8 @@ impl RenderOnce for IconButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let paints = paints(self.variant, self.toggled, &theme);
-        let blocked = self.disabled || self.loading;
+        let loading = held_wait(&self.id, self.loading, window, cx);
+        let blocked = self.disabled || loading;
         let live = !blocked && self.look == Look::Live;
         let group: SharedString = format!("icon-button-{}", self.id).into();
 
@@ -207,7 +208,7 @@ impl RenderOnce for IconButton {
             Look::Live | Look::Focused => &paints.rest,
         };
 
-        let glyph = if self.loading {
+        let glyph = if loading {
             Spinner::new(child_id(&self.id, "spinner"), shown.ink)
                 .size(self.glyph)
                 .into_any_element()
@@ -242,7 +243,7 @@ impl RenderOnce for IconButton {
             .border_1()
             .border_color(shown.border)
             .bg(shown.fill)
-            .when(self.disabled && !self.loading, |button| button.opacity(0.4))
+            .when(self.disabled && !loading, |button| button.opacity(0.4))
             .when(!blocked, |button| button.cursor(CursorStyle::PointingHand))
             .when(self.look == Look::Focused, |button| {
                 button.shadow(ring(&theme))

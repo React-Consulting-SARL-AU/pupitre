@@ -10,6 +10,7 @@ import {
 import {
   COMMAND_TIMEOUTS_MS,
   DEFAULT_TIMEOUT_MS,
+  FOLLOW_TIMEOUT_MS,
 } from "../agent-protocol/timeouts"
 import { CONNECTION_KINDS } from "../catalog"
 import { KEY_APPROVAL_HEADER, KEY_APPROVAL_NAMESPACE } from "../keys"
@@ -49,7 +50,11 @@ export const APP_CONTRACT_DEFINITIONS: Readonly<Record<string, z.ZodType>> = {
 export const APP_CONTRACT_CONSTANTS: Readonly<Record<string, JsonObject>> = {
   CommandTimeouts: {
     type: "object",
-    const: { default_ms: DEFAULT_TIMEOUT_MS, commands: COMMAND_TIMEOUTS_MS },
+    const: {
+      default_ms: DEFAULT_TIMEOUT_MS,
+      follow_ms: FOLLOW_TIMEOUT_MS,
+      commands: COMMAND_TIMEOUTS_MS,
+    },
   },
   // `unprotects`: `protected: false` on the object at that path or any of its `processes`; `flag`: `true` at that path.
   PrivilegeEscalations: {

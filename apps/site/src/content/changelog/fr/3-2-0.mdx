@@ -1,0 +1,29 @@
+---
+title: Pupitre 3.2.0, pages de service, dix ports réservés et skills en plugin
+description: Un service gagne ses onglets de configuration, de base de données, de routes et de logs ; un nouveau processus réserve dix ports libres ; Claude Code reçoit les skills de Pupitre en plugin ; les rapports de plantage sont anonymisés.
+locale: fr
+version: 3.2.0
+channel: stable
+date: 2026-12-07
+order: 39
+---
+
+## L'app
+
+- **Chaque service a ses propres pages.** Un service s'ouvre sur une Vue d'ensemble et gagne des onglets pour sa configuration, sa base de données, ses routes et ses logs, chacun affiché seulement quand il a quelque chose à montrer. Un service qui s'arrête sur une erreur renvoie à son onglet Logs.
+- **Un nouveau processus réserve dix ports.** Un processus ajouté à un projet, saisi ou détecté, prend un bloc de dix ports tous libres, pour que les backends du projet trouvent de la place à côté.
+- **Un log suivi se termine au bout de quinze minutes.** L'app le suit de nouveau sans rien vous demander.
+- **Le retrait d'un service indique ce qu'il fait**, avec le nom du service sur la ligne pendant qu'il tourne.
+- **L'onboarding dit comment les ports d'un serveur arrivent sur cet ordinateur.** Ils passent par Pupitre, en localhost, sans Tailscale, Cloudflare Tunnel ni port ouvert. Pupitre garde ces redirections et la connexion MCP de vos agents IA ouvertes tant qu'il tourne en arrière-plan.
+- **Un lien de connexion affiché dans un terminal s'ouvre dans le navigateur**, même quand le terminal est coupé à côté d'un autre volet.
+
+## L'agent
+
+- **Claude Code reçoit les skills et les subagents de Pupitre en plugin.** Ils sont installés sous le nom de plugin `ppt`, depuis une place de marché Pupitre, à la portée utilisateur, par la commande de Claude Code elle-même. Ils sont mis à jour quand leur contenu change, et leurs skills s'appellent `ppt:…`. Si Claude Code n'enregistre pas le plugin à la nouvelle version après l'installation, l'agent le signale.
+- **Codex garde ses dossiers de skills**, nommés `ppt-…`, comme avant.
+
+## La plateforme
+
+- **Un plantage envoie un rapport anonymisé à Sentry.** L'app et l'agent le font dans les versions de production seulement. La politique de confidentialité dit ce que contient le rapport.
+- **La console et le site signalent leurs erreurs à Sentry**, de façon anonymisée.
+- **La documentation a de nouvelles pages** sur l'onboarding, les agents, les ports et les questions fréquentes, en anglais comme en français.

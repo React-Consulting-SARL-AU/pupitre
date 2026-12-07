@@ -38,9 +38,9 @@ fn first_install_lays_down_the_cli_the_context_and_the_skills() {
     assert!(written.contains(PROJECTS_DIR) && written.contains(SKILLS_DIR), "the machine context must name the folders:\n{written}");
 
     for path in [
-        format!("{SKILLS_DIR}/project-env/SKILL.md"),
-        format!("{SKILLS_DIR}/ship/SKILL.md"),
-        format!("{CONFIG_DIR}/skills/project-env/SKILL.md"),
+        format!("{SKILLS_DIR}/ppt-project-env/SKILL.md"),
+        format!("{SKILLS_DIR}/ppt-ship/SKILL.md"),
+        format!("{CONFIG_DIR}/skills/ppt-project-env/SKILL.md"),
     ] {
         assert!(laid(&fake, &path), "{path} was not laid down");
     }

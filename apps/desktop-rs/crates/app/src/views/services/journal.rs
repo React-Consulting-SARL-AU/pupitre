@@ -1,8 +1,10 @@
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 use agent_client::{AgentClient, Call, CallError};
 use contract::ProjectLogsResult;
+use contract::commands::follow_ran_its_course;
 use contract::schema::ServiceLogsParams;
 use futures::StreamExt;
 use futures::channel::mpsc;
@@ -95,11 +97,19 @@ impl ServiceJournal {
                 }
             };
 
-            if let Either::Left((Err(error), _)) = select(Box::pin(call), Box::pin(drain)).await {
-                let _ = this.update(cx, |journal, cx| {
-                    journal.ended = Some(error);
-                    cx.notify();
-                });
+            let started = Instant::now();
+
+            match select(Box::pin(call), Box::pin(drain)).await {
+                Either::Left((Err(error), _)) => {
+                    let _ = this.update(cx, |journal, cx| {
+                        journal.ended = Some(error);
+                        cx.notify();
+                    });
+                }
+                Either::Left((Ok(_), _)) if follow_ran_its_course(started.elapsed()) => {
+                    let _ = this.update(cx, |journal, cx| journal.start(cx));
+                }
+                Either::Left(_) | Either::Right(_) => {}
             }
         }));
     }

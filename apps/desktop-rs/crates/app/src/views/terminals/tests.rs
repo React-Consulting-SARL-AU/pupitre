@@ -216,6 +216,34 @@ fn closes_an_idle_shell_at_once_and_numbers_the_next_ones(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn a_projects_first_shell_opens_on_arrival_and_stays_closed_once_closed(cx: &mut TestAppContext) {
+    demo(cx);
+
+    let store = cx.update(Terminals::get);
+    let shells = |store: &gpui::Entity<Terminals>, cx: &mut TestAppContext| {
+        store.read_with(cx, |store, _| {
+            store
+                .group(Some("shop"), Row::Shell)
+                .iter()
+                .map(|terminal| terminal.id.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+
+    store.update(cx, |store, cx| store.open_on_arrival("shop", cx));
+    store.update(cx, |store, cx| store.open_on_arrival("shop", cx));
+
+    let opened = shells(&store, cx);
+
+    assert_eq!(opened.len(), 1);
+
+    store.update(cx, |store, cx| store.close(&opened[0], true, cx));
+    store.update(cx, |store, cx| store.open_on_arrival("shop", cx));
+
+    assert!(shells(&store, cx).is_empty());
+}
+
+#[gpui::test]
 fn refuses_a_project_the_server_never_declared_in_the_screens_words(cx: &mut TestAppContext) {
     demo(cx);
 

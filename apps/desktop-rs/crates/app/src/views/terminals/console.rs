@@ -1,7 +1,8 @@
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use agent_client::{Call, CallError};
+use contract::commands::follow_ran_its_course;
 use contract::{ProcessState, ProjectLogsParams, ProjectLogsResult};
 use futures::StreamExt;
 use futures::channel::mpsc;
@@ -365,15 +366,42 @@ impl Consoles {
                 }
             };
 
-            if let Either::Left((Err(error), _)) = select(Box::pin(call), Box::pin(shown)).await {
-                consoles
-                    .update(cx, |consoles, cx| {
-                        consoles.settle(&console, generation, ConsoleState::Failed(error), cx);
-                    })
-                    .ok();
+            let started = Instant::now();
+
+            match select(Box::pin(call), Box::pin(shown)).await {
+                Either::Left((Err(error), _)) => {
+                    consoles
+                        .update(cx, |consoles, cx| {
+                            consoles.settle(&console, generation, ConsoleState::Failed(error), cx);
+                        })
+                        .ok();
+                }
+                Either::Left((Ok(_), _)) if follow_ran_its_course(started.elapsed()) => {
+                    consoles
+                        .update(cx, |consoles, cx| {
+                            consoles.follow_again(&console, generation, cx);
+                        })
+                        .ok();
+                }
+                Either::Left(_) | Either::Right(_) => {}
             }
         }));
         cx.notify();
+    }
+
+    fn follow_again(&mut self, id: &str, generation: u64, cx: &mut Context<Self>) {
+        let why = self
+            .held
+            .get(id)
+            .filter(|held| held.generation == generation)
+            .and_then(|held| match &held.state {
+                ConsoleState::Journal(why) => Some(why.clone()),
+                ConsoleState::Opening | ConsoleState::Live | ConsoleState::Failed(_) => None,
+            });
+
+        if let Some(why) = why {
+            self.follow_journal(id, generation, why, cx);
+        }
     }
 
     /// The view's session ended with its window: the process stopped, or restarted under a new one.

@@ -70,7 +70,7 @@ impl FollowOptions {
         }
 
         if self.limit.is_zero() {
-            self.limit = Duration::minutes(15);
+            self.limit = Duration::milliseconds(contract::FOLLOW.limit_ms);
         }
 
         self

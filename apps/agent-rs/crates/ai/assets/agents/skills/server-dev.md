@@ -99,7 +99,7 @@ accepted.
 **One main port per process, between 1024 and 65535**, free across every project.
 A process that listens on more — a gateway and its backends — reserves a span
 from its main port on, which no other project can declare: it reads the span in
-`PUPITRE_PORT_RANGE` (skill `project-env`), and the owner sets its width in the
+`PUPITRE_PORT_RANGE` (skill `{{ppt}}project-env`), and the owner sets its width in the
 app. `status` and `project_list` name the project that holds a process's port
 (`held_by`); `project_start` refuses that process until the port is free.
 Pin the port on the command line, not in the repository's configuration, so the

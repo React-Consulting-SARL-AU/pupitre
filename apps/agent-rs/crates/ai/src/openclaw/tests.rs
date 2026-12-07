@@ -78,7 +78,7 @@ fn first_install_lays_down_the_gateway_the_providers_and_the_skills() {
     assert!(active(&fake), "the gateway must be enabled");
 
     assert!(
-        laid(&fake, &format!("{CONFIG_DIR}/skills/server-dev/SKILL.md")) && laid(&fake, &format!("{SKILLS_DIR}/ship/SKILL.md")),
+        laid(&fake, &format!("{CONFIG_DIR}/skills/ppt-server-dev/SKILL.md")) && laid(&fake, &format!("{SKILLS_DIR}/ppt-ship/SKILL.md")),
         "the skills must be laid down in both folders"
     );
     assert!(!present(&fake, &format!("{CONFIG_DIR}/AGENTS.md")), "OpenClaw writes its own AGENTS.md in its workspace; the module must not");

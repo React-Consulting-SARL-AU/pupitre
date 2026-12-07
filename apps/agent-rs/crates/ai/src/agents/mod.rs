@@ -8,6 +8,7 @@ mod allow;
 mod browser;
 mod context;
 mod mcp;
+mod plugin;
 mod retired;
 
 pub use allow::ALLOW_RULE;
@@ -16,6 +17,7 @@ pub use browser::{
     browser_laid_everywhere, lay_browser, lay_browser_everywhere, remove_browser_server,
 };
 pub use mcp::{MCP_NAME, MCP_SUBCOMMAND, Mcp, Server, claude_mcp, codex_mcp, unregister};
+pub use plugin::{MARKETPLACE_NAME, PLUGIN_NAME, marketplace_dir, plugin_id};
 
 pub const USER: &str = shell::USER;
 pub const HOME: &str = shell::HOME;
@@ -25,6 +27,9 @@ pub const PROJECTS_DIR: &str = "/home/dev/projects";
 
 const CONTEXT_MODE: u32 = 0o644;
 const SKILLS_SUFFIX: &str = ".md";
+
+/// Where a skill names another one: `ppt:` inside the plugin, `ppt-` in a client that only reads skill folders.
+const PREFIX_PLACEHOLDER: &str = "{{ppt}}";
 
 macro_rules! content {
     ($path:literal) => {
@@ -51,7 +56,8 @@ pub struct Target {
     pub config_dir: String,
     pub context_file: &'static str,
     pub skills: bool,
-    pub subagents: bool,
+    /// The skills and subagents come as the `ppt` plugin, installed through the client's CLI, rather than as folders.
+    pub plugin: bool,
     pub mcp: Option<Mcp>,
 }
 
@@ -70,7 +76,7 @@ pub fn deploy(ctx: &Context, target: &Target) -> Result<()> {
     write_context(ctx, target)?;
     retired::retire_skills(ctx, target)?;
     write_skills(ctx, target)?;
-    write_subagents(ctx, target)?;
+    plugin::lay_plugin(ctx, target)?;
     mcp::register_mcp(ctx, target)?;
     allow::allow_tools(ctx, target, "allow-mcp-tools", ALLOW_RULE)?;
 
@@ -92,6 +98,10 @@ pub fn configured(ctx: &Context, target: &Target) -> bool {
         return false;
     }
 
+    if target.plugin && !plugin::plugin_laid(ctx, target) {
+        return false;
+    }
+
     if target.context_file.is_empty() {
         return skills_present(ctx, target);
     }
@@ -100,11 +110,28 @@ pub fn configured(ctx: &Context, target: &Target) -> bool {
 }
 
 fn skills_present(ctx: &Context, target: &Target) -> bool {
-    SKILLS.iter().all(|(name, body)| file::same(ctx, &skill_path(&format!("{}/skills", target.config_dir), name), body.as_bytes()))
+    SKILLS
+        .iter()
+        .all(|(name, body)| file::same(ctx, &flat_skill_path(&format!("{}/skills", target.config_dir), name), flat(body).as_bytes()))
 }
 
-fn skill_path(dir: &str, name: &str) -> String {
-    format!("{dir}/{}/SKILL.md", name.strip_suffix(SKILLS_SUFFIX).unwrap_or(name))
+fn skill_folder(name: &str) -> &str {
+    name.strip_suffix(SKILLS_SUFFIX).unwrap_or(name)
+}
+
+fn flat_skill_path(dir: &str, name: &str) -> String {
+    format!("{dir}/{PLUGIN_NAME}-{}/SKILL.md", skill_folder(name))
+}
+
+fn namespaced(body: &str) -> String {
+    body.replace(PREFIX_PLACEHOLDER, &format!("{PLUGIN_NAME}:"))
+}
+
+/// Outside a plugin nothing namespaces a skill: its folder and its own name carry the prefix.
+fn flat(body: &str) -> String {
+    let prefix = format!("{PLUGIN_NAME}-");
+
+    body.replacen("\nname: ", &format!("\nname: {prefix}"), 1).replace(PREFIX_PLACEHOLDER, &prefix)
 }
 
 pub fn forget(ctx: &Context, target: &Target) -> Result<()> {
@@ -125,7 +152,7 @@ fn write_context(ctx: &Context, target: &Target) -> Result<()> {
 
 /// Real copies in both folders rather than a symlink, so each one compares by content.
 fn write_skills(ctx: &Context, target: &Target) -> Result<()> {
-    if !target.skills {
+    if !target.skills || target.plugin {
         return Ok(());
     }
 
@@ -134,27 +161,9 @@ fn write_skills(ctx: &Context, target: &Target) -> Result<()> {
 
         for (name, body) in SKILLS {
             for dir in [SKILLS_DIR.to_string(), format!("{}/skills", target.config_dir)] {
-                if place(ctx, &skill_path(&dir, name), body.as_bytes())? == Outcome::Done {
+                if place(ctx, &flat_skill_path(&dir, name), flat(body).as_bytes())? == Outcome::Done {
                     outcome = Outcome::Done;
                 }
-            }
-        }
-
-        Ok(outcome)
-    })
-}
-
-fn write_subagents(ctx: &Context, target: &Target) -> Result<()> {
-    if !target.subagents {
-        return Ok(());
-    }
-
-    ctx.step("write-subagents", || {
-        let mut outcome = Outcome::Skipped;
-
-        for (name, body) in SUBAGENTS {
-            if place(ctx, &format!("{}/agents/{name}", target.config_dir), body.as_bytes())? == Outcome::Done {
-                outcome = Outcome::Done;
             }
         }
 

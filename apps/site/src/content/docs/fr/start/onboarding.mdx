@@ -31,6 +31,8 @@ Seulement quand votre organisation a des sauvegardes. Repartez de l’une d’el
 
 Le catalogue, groupé par catégorie. `core.system` et `core.hardening` sont toujours inclus. Chaque module annonce ce qu’il installe et ce qu’il vous demandera, et des préréglages couvrent les formes courantes.
 
+La catégorie Exposition est facultative, comme tout ce qu’elle contient. Sans Cloudflare Tunnel, Caddy ni Tailscale, l’app amène déjà n’importe quel port du serveur sur `localhost`, sur votre ordinateur, par la connexion SSH qu’elle tient : rien à installer, aucun port ouvert sur le serveur. Prenez l’un d’eux seulement pour publier une adresse sur internet ou joindre le serveur depuis un autre appareil. Voir les [ports locaux](/fr/docs/daily/ports/).
+
 ## 6. Configuration
 
 Versions, ports, comptes, secrets. Chaque champ dit ce qu’il attend et refuse ce qui n’a pas la forme voulue, à sa hauteur, au moment où vous le remplissez. Une bulle à côté du libellé dit où trouver une valeur : les permissions exactes d’un token, la page qui le délivre, ce qu’il en coûte de se tromper. L’action est en bas.
@@ -54,6 +56,8 @@ Seulement quand le serveur est reparti d’une sauvegarde. Choisissez les partie
 ## 10. Prêt
 
 L’app dit avec quel compte elle se connecte et si root est fermé. L’onboarding est fini et ne revient pas.
+
+Il rappelle aussi que les ports du serveur arrivent sur votre ordinateur par l’app, et que Pupitre peut rester allumé en arrière-plan : il prend peu de mémoire et, fenêtre fermée, garde ouverts vos [ports gardés](/fr/docs/daily/ports/#en-garder-un-ouvert) et la [connexion MCP](/fr/docs/daily/mcp/) des agents de votre ordinateur.
 
 ## Après l’onboarding
 

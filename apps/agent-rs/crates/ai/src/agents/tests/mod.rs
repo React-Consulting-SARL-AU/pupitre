@@ -9,16 +9,21 @@ mod browser;
 mod content;
 mod deploy;
 mod mcp;
+mod plugin;
 
 const CLAUDE_CLI: &str = "/home/dev/.local/bin/claude";
 const CODEX_CLI: &str = "/home/dev/.local/share/mise/shims/codex";
 
 fn demo() -> Target {
-    Target { config_dir: format!("{HOME}/.demo"), context_file: "DEMO.md", skills: true, subagents: true, mcp: None }
+    Target { config_dir: format!("{HOME}/.demo"), context_file: "DEMO.md", skills: true, plugin: false, mcp: None }
 }
 
 fn with_claude() -> Target {
     Target { mcp: Some(claude_mcp(CLAUDE_CLI)), ..demo() }
+}
+
+fn with_plugin() -> Target {
+    Target { plugin: true, ..with_claude() }
 }
 
 fn with_codex() -> Target {

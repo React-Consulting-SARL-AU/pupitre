@@ -39,6 +39,7 @@ pub enum IconName {
     CloudCog,
     Copy,
     Cpu,
+    Database,
     DatabaseBackup,
     Dices,
     Download,
@@ -101,6 +102,7 @@ pub enum IconName {
     ReplaceAll,
     RotateCcw,
     RotateCw,
+    Route,
     Save,
     Scale,
     ScanSearch,
@@ -130,7 +132,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    pub const ALL: [IconName; 122] = [
+    pub const ALL: [IconName; 124] = [
         Self::Activity,
         Self::Archive,
         Self::ArchiveRestore,
@@ -165,6 +167,7 @@ impl IconName {
         Self::CloudCog,
         Self::Copy,
         Self::Cpu,
+        Self::Database,
         Self::DatabaseBackup,
         Self::Dices,
         Self::Download,
@@ -227,6 +230,7 @@ impl IconName {
         Self::ReplaceAll,
         Self::RotateCcw,
         Self::RotateCw,
+        Self::Route,
         Self::Save,
         Self::Scale,
         Self::ScanSearch,
@@ -291,6 +295,7 @@ impl IconName {
             Self::CloudCog => "icons/cloud-cog.svg",
             Self::Copy => "icons/copy.svg",
             Self::Cpu => "icons/cpu.svg",
+            Self::Database => "icons/database.svg",
             Self::DatabaseBackup => "icons/database-backup.svg",
             Self::Dices => "icons/dices.svg",
             Self::Download => "icons/download.svg",
@@ -353,6 +358,7 @@ impl IconName {
             Self::ReplaceAll => "icons/replace-all.svg",
             Self::RotateCcw => "icons/rotate-ccw.svg",
             Self::RotateCw => "icons/rotate-cw.svg",
+            Self::Route => "icons/route.svg",
             Self::Save => "icons/save.svg",
             Self::Scale => "icons/scale.svg",
             Self::ScanSearch => "icons/scan-search.svg",

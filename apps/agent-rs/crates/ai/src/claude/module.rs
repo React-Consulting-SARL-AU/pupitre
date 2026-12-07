@@ -14,13 +14,7 @@ pub const PROGRAM: &str = "claude";
 pub(super) const CONFIG_DIR: &str = "/home/dev/.claude";
 
 pub fn target() -> Target {
-    Target {
-        config_dir: CONFIG_DIR.into(),
-        context_file: "CLAUDE.md",
-        skills: true,
-        subagents: true,
-        mcp: Some(agents::claude_mcp(BIN_PATH)),
-    }
+    Target { config_dir: CONFIG_DIR.into(), context_file: "CLAUDE.md", skills: true, plugin: true, mcp: Some(agents::claude_mcp(BIN_PATH)) }
 }
 
 pub struct Module;
