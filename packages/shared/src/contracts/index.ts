@@ -29,11 +29,13 @@ import { ConfigRevisionSchema } from "../agent-protocol/migrate"
 import { DB_QUERY, SecretEventSchema } from "../agent-protocol/secrets"
 import {
   PORT_SPAN_CAPABILITY,
+  PORT_SPAN_DEFAULT,
   PORT_SPAN_MAX,
   PROJECT_REPO_CAPABILITY,
   ProjectSchema,
 } from "../agent-protocol/state"
 import { EnrollSecretsSchema } from "../agent-protocol/system"
+import { FOLLOW_LIMIT_MS } from "../agent-protocol/timeouts"
 import {
   BACKUP_BUCKET_PATTERN,
   BACKUP_CONTAINER,
@@ -227,6 +229,7 @@ export const CONTRACT_CONSTANTS: Readonly<Record<string, JsonObject>> = {
     type: "object",
     const: {
       port_span_max: PORT_SPAN_MAX,
+      port_span_default: PORT_SPAN_DEFAULT,
       port_span_capability: PORT_SPAN_CAPABILITY,
       repo_capability: PROJECT_REPO_CAPABILITY,
     },
@@ -234,6 +237,10 @@ export const CONTRACT_CONSTANTS: Readonly<Record<string, JsonObject>> = {
   DbQuery: {
     type: "object",
     const: DB_QUERY,
+  },
+  Follow: {
+    type: "object",
+    const: { limit_ms: FOLLOW_LIMIT_MS },
   },
   // No namespace nor header: they name the product, so the agent holds them itself, checked against the fixtures.
   KeyApprovalRules: {

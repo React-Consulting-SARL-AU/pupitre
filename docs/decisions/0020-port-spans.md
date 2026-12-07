@@ -34,4 +34,6 @@ Date: 2026-10-27 · Status: accepted · The Rust app carries it since 3.0.0 ([00
 
 **The apps.** The Electron app only; the Rust app ([0019](./0019-desktop-in-rust-gpui.md)) takes it up when it ports the project screens. The process form gains a "Ports réservés" `NumberField` under the command, default 1, with the resulting range read out in its help ("3000 – 3009"), refused when out of bounds or overlapping another process. A process the agent says is `held_by` another project's window says so on its row. Nothing the app keeps on the laptop changes shape, so no app migration.
 
+**Since 2026-12-07** the app opens every new process, typed or detected, at `PORT_SPAN_DEFAULT` = 10 ports (`packages/shared`, `ProjectRules.port_span_default`) on a block wholly free, so a project's backends find room without a second visit; the agent's own default for an absent field stays 1.
+
 **AI agents.** `project_list` of the MCP server returns `port_span` and `held_by`; the `project-env` and `server-dev` skills say that a repository spreading over several ports declares a span and reads `PUPITRE_PORT_RANGE`.

@@ -14,6 +14,12 @@ const PLATFORM_MS = 60_000
 // Systemd gets three minutes, then a tunnel diagnoses for thirty seconds; the app outlasts both.
 const UNIT_MS = 240_000
 
+// The agent ends a followed journal after this; the reader opens a new follow.
+export const FOLLOW_LIMIT_MS = 900_000
+
+// A call with `follow: true` outlasts the agent's own end by the default minute.
+export const FOLLOW_TIMEOUT_MS = FOLLOW_LIMIT_MS + DEFAULT_TIMEOUT_MS
+
 export const COMMAND_TIMEOUTS_MS: Partial<Record<CommandName, number>> = {
   "agent.upgrade": LONG_MS,
   "backup.run": LONG_MS,
@@ -45,7 +51,6 @@ export const COMMAND_TIMEOUTS_MS: Partial<Record<CommandName, number>> = {
   "project.sync": LONG_MS,
   "project.update": DEFAULT_TIMEOUT_MS,
   report: QUICK_MS,
-  // A follow holds the channel as long as `project.logs` does.
   "service.logs": DEFAULT_TIMEOUT_MS,
   "service.restart": UNIT_MS,
   "service.start": UNIT_MS,

@@ -187,6 +187,9 @@ export const PROJECT_ROOT_DIR = "."
 
 export const PORT_SPAN_MAX = 100
 
+// What a new process reserves when its form opens, so its backends find room beside it.
+export const PORT_SPAN_DEFAULT = 10
+
 // Announced in hello's capabilities by an agent that reads port_span.
 export const PORT_SPAN_CAPABILITY = "port_span"
 

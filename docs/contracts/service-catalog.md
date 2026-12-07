@@ -160,7 +160,7 @@ A module whose CLI connects to an account also implements `Login`: it asks the C
 
 | Id | Does | Fields |
 | --- | --- | --- |
-| `ai.claude` | Claude Code, login through the URL displayed in the app's terminal, project context, Pupitre skills (server-dev, project-env, branch, PR, ship), the `pupitre` [MCP server](./mcp.md) declared with `claude mcp add` | — |
+| `ai.claude` | Claude Code, login through the URL displayed in the app's terminal, project context, the Pupitre skills and the `git-shipper` subagent as the `ppt` plugin (`/ppt:ship`…), laid in `~/.claude/pupitre` and installed with `claude plugin install`, the `pupitre` [MCP server](./mcp.md) declared with `claude mcp add` | — |
 | `ai.codex` | Codex, same, the MCP server declared with `codex mcp add` | — |
 | `ai.cursor` | Cursor CLI (`cursor-agent`), Cursor's archive under `~/.local/share/cursor-agent/versions`, `agent` and `cursor-agent` links in `~/.local/bin`, Pupitre skills in `~/.cursor/skills`; no machine context, Cursor has no global rules file | — |
 | `ai.gemini` | Gemini CLI through mise, machine context in `~/.gemini/GEMINI.md`, Pupitre skills in `~/.gemini/skills` | — |
