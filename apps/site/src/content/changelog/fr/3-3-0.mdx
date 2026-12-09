@@ -1,0 +1,29 @@
+---
+title: Pupitre 3.3.0, T3 Code sur votre serveur
+description: T3 Code entre au catalogue comme service sur le serveur, et l'app l'ouvre dans l'app T3 Code de votre ordinateur par un tunnel que Pupitre garde ouvert.
+locale: fr
+version: 3.3.0
+channel: stable
+date: 2026-12-09
+order: 40
+---
+
+## L'app
+
+- **Ouvrir dans T3 Code.** La page du service T3 Code a une section T3 Code sur cet ordinateur. Son bouton ouvre un tunnel vers le serveur, lui demande un lien d'appairage valable cinq minutes et le remet à l'app T3 Code de votre ordinateur, qui vous demande de confirmer le nouvel environnement.
+- **Si le T3 Code du serveur répond par une adresse d'appairage que Pupitre ne reconnaît pas**, l'app le dit et vous propose de mettre à jour les services du serveur, T3 Code compris.
+
+## L'agent
+
+- **T3 Code entre au catalogue.** Le service installe le lanceur `t3` via mise sur le Node de la machine, puis fait tourner le serveur de T3 Code en service systemd `pupitre-t3code`, sous `dev`, sur 127.0.0.1 et le port de votre choix, 3773 par défaut. Il pilote les agents de code installés sur le serveur, dont Claude Code, Codex et OpenCode, avec leurs propres connexions. Il demande Node.js sur le serveur.
+- **Un appairage demandé pendant que le serveur de T3 Code est arrêté est refusé**, avec le démarrage du service comme remède.
+- **La désinstallation de T3 Code** retire le lanceur, son runtime et le service ; les projets et les fils restent sous `~/.t3`.
+- **Les sauvegardes contiennent `~/.t3`**, sans `~/.t3/runtime` ni `~/.t3/caches`, que T3 Code télécharge et reconstruit.
+
+## La plateforme
+
+- **Le site présente T3 Code** dans le catalogue et sur la page d'accueil, avec sa propre page de documentation en anglais comme en français.
+
+## Limites connues
+
+- **T3 Code ne joint le serveur que tant que Pupitre tourne** : le serveur n'écoute que sur 127.0.0.1, et le tunnel est celui de Pupitre.
