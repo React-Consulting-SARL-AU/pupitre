@@ -239,6 +239,14 @@ export const CATALOG: CatalogGroup[] = [
         },
       },
       {
+        id: "ai.t3code",
+        name: { en: "T3 Code", fr: "T3 Code" },
+        detail: {
+          en: "T3 Code’s server, its threads on the machine, paired in one gesture with the T3 Code app on your computer through a tunnel Pupitre keeps open.",
+          fr: "Le serveur de T3 Code, ses fils de discussion sur la machine, appairé d’un geste à l’app T3 Code de votre ordinateur par un tunnel que Pupitre garde ouvert.",
+        },
+      },
+      {
         id: "ai.browser",
         name: { en: "Headless browser", fr: "Navigateur headless" },
         detail: {

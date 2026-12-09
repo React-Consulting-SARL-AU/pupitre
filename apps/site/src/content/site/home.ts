@@ -33,7 +33,7 @@ export interface StackItem {
 export const STACK: readonly StackItem[] = [
   { name: "Claude Code", module: "ai.claude" },
   { name: "Codex", module: "ai.codex" },
-  { name: "Hermes", module: "ai.hermes" },
+  { name: "T3 Code", module: "ai.t3code" },
   { name: "Node.js", module: "runtime.node" },
   { name: "Bun", mark: "bun" },
   { name: "Python", module: "runtime.python" },

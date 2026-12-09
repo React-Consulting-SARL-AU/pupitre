@@ -622,6 +622,28 @@ export const MODULE_DOCS: Record<ModuleId, ModuleDoc> = {
       fr: "Les canaux — Telegram, Discord, WhatsApp — se branchent par openclaw onboard dans un terminal sur le serveur : l’assistant demande les tokens des bots et écrit ~/.openclaw/openclaw.json, que le module ne touche jamais. Node 24, le défaut du module Node.js, est ce qu’il lui faut : une machine réglée sur Node 22 ou 20 doit passer à 24 d’abord, et l’installation le dit avant de rien faire. La désinstallation reprend le CLI, les fournisseurs et le service ; l’espace de travail, les sessions et les canaux restent sous ~/.openclaw.",
     },
   },
+  "ai.t3code": {
+    installs: [
+      {
+        en: "The t3 launcher through mise on the machine’s Node, then the runtime it fetches from T3 Code’s GitHub releases and checks against their published digests, under ~/.t3.",
+        fr: "Le lanceur t3 via mise sur le Node de la machine, puis le runtime qu’il télécharge depuis les releases GitHub de T3 Code et vérifie par leurs empreintes publiées, sous ~/.t3.",
+      },
+      {
+        en: "The T3 Code server as the pupitre-t3code systemd service, run by dev on 127.0.0.1 and the chosen port, with the coding agents’ CLIs on its PATH.",
+        fr: "Le serveur T3 Code en service systemd pupitre-t3code, lancé par dev sur 127.0.0.1 et le port choisi, avec les CLI des agents de code sur son PATH.",
+      },
+    ],
+    asks: [
+      {
+        en: "The port the server listens on, 3773 by default; any free one does, since it never leaves the machine.",
+        fr: "Le port sur lequel le serveur écoute, 3773 par défaut ; n’importe lequel de libre convient, puisqu’il ne quitte jamais la machine.",
+      },
+    ],
+    notes: {
+      en: "Open in T3 Code, on the service’s page in the app, opens a tunnel to the server, asks it for a five-minute pairing link and hands it to the T3 Code app on your computer, which asks you to confirm the new environment. The paired session lasts thirty days and reconnects on its own whenever the tunnel is back, so T3 Code reaches the server while Pupitre runs. T3 Code drives the agents installed on the server — Claude Code, Codex, OpenCode, Cursor — with their own sign-ins. Uninstalling takes back the CLI, its runtime and the service; projects and threads stay under ~/.t3.",
+      fr: "Ouvrir dans T3 Code, sur la page du service dans l’app, ouvre un tunnel vers le serveur, lui demande un lien d’appairage valable cinq minutes et le remet à l’app T3 Code de votre ordinateur, qui vous demande de confirmer le nouvel environnement. La session appairée dure trente jours et se reconnecte d’elle-même dès que le tunnel revient : T3 Code joint donc le serveur tant que Pupitre tourne. T3 Code pilote les agents installés sur le serveur — Claude Code, Codex, OpenCode, Cursor — avec leurs propres connexions. La désinstallation reprend le CLI, son runtime et le service ; les projets et les fils restent sous ~/.t3.",
+    },
+  },
   "ai.browser": {
     installs: [
       {
