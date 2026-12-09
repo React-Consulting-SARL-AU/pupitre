@@ -286,6 +286,7 @@ describe("module ids", () => {
       "ai.opencode",
       "ai.hermes",
       "ai.openclaw",
+      "ai.t3code",
       "ai.browser",
       "editor.jetbrains",
       "editor.vscode",

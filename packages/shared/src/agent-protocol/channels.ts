@@ -27,4 +27,5 @@ export const CREDENTIAL_COMMANDS = [
   "service.status",
   "db.url",
   "service.secret",
+  "agent.pair",
 ] as const satisfies readonly CommandName[]

@@ -404,6 +404,7 @@
         "project.debug",
         "project.attach",
         "agent.open",
+        "agent.pair",
         "sessions.list",
         "sessions.clean",
         "processes.list",
@@ -4070,6 +4071,41 @@
       "required": [
         "command",
         "session"
+      ]
+    },
+    "AgentPairParams": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "t3code"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$"
+        }
+      },
+      "required": [
+        "kind",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "AgentPairResult": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "expires_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "expires_at"
       ]
     },
     "SessionsListParams": {
@@ -7840,6 +7876,7 @@
         "ai.opencode",
         "ai.hermes",
         "ai.openclaw",
+        "ai.t3code",
         "ai.browser",
         "editor.jetbrains",
         "editor.vscode",
@@ -7929,6 +7966,7 @@
             "ai.opencode",
             "ai.hermes",
             "ai.openclaw",
+            "ai.t3code",
             "ai.browser",
             "editor.jetbrains",
             "editor.vscode",
@@ -8047,13 +8085,16 @@
           ".config/opencode",
           ".openclaw",
           ".config/hermes",
+          ".t3",
           ".npmrc",
           ".docker/config.json",
           ".zsh_history"
         ],
         "home_excluded": [
           ".ssh/authorized_keys",
-          ".claude/remote"
+          ".claude/remote",
+          ".t3/runtime",
+          ".t3/caches"
         ]
       }
     },

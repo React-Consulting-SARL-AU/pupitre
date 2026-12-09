@@ -53,6 +53,7 @@ const CONTRACT_COMMANDS = [
   "project.debug",
   "project.attach",
   "agent.open",
+  "agent.pair",
   "sessions.list",
   "sessions.clean",
   "processes.list",

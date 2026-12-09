@@ -58,6 +58,8 @@ import { AgentMigrateResultSchema } from "./migrate"
 import {
   AgentOpenParamsSchema,
   AgentOpenResultSchema,
+  AgentPairParamsSchema,
+  AgentPairResultSchema,
   ProcessesListResultSchema,
   ProcessKillParamsSchema,
   SessionsCleanResultSchema,
@@ -279,6 +281,10 @@ export const COMMANDS = {
     params: AgentOpenParamsSchema,
     result: AgentOpenResultSchema,
   },
+  "agent.pair": {
+    params: AgentPairParamsSchema,
+    result: AgentPairResultSchema,
+  },
   "sessions.list": {
     params: EmptyParamsSchema,
     result: SessionsListResultSchema,
@@ -478,6 +484,7 @@ export const LIMITED_COMMANDS = [
   "project.debug",
   "project.attach",
   "agent.open",
+  "agent.pair",
   "sessions.list",
   "sessions.clean",
   "processes.list",
