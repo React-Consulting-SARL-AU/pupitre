@@ -102,6 +102,42 @@ pub(crate) static CATALOG: &[(&str, Message)] = &[
         },
     ),
     (
+        "module.ai.t3code.summary",
+        Message {
+            fr: "Le serveur de T3 Code posé par mise sur le Node de la machine, en service systemd sur 127.0.0.1. T3 Code, sur votre ordinateur, s'y relie par un tunnel depuis Pupitre et pilote Claude Code, Codex ou OpenCode sur ce serveur.",
+            en: "T3 Code's server installed through mise on the machine's Node, as a systemd service on 127.0.0.1. T3 Code on your computer links to it through a tunnel from Pupitre and drives Claude Code, Codex or OpenCode on this server.",
+        },
+    ),
+    ("module.ai.t3code.port.label", Message { fr: "Port", en: "Port" }),
+    (
+        "module.ai.t3code.port.help",
+        Message {
+            fr: "Le serveur n'écoute que sur 127.0.0.1 : il n'est joignable qu'à travers le tunnel de Pupitre.",
+            en: "The server listens on 127.0.0.1 only: it is reached through Pupitre's tunnel and nothing else.",
+        },
+    ),
+    (
+        "modules.t3code.pair.stopped",
+        Message {
+            fr: "Le serveur de T3 Code est arrêté : aucun appareil ne peut s'y relier",
+            en: "T3 Code's server is stopped: no device can link to it",
+        },
+    ),
+    (
+        "modules.t3code.pair.stopped.fix",
+        Message {
+            fr: "Démarrez le service T3 Code, puis reliez cet ordinateur", en: "Start the T3 Code service, then link this computer"
+        },
+    ),
+    ("modules.t3code.pair.failed", Message { fr: "T3 Code n'a pas créé de lien de pairage : %s", en: "T3 Code made no pairing link: %s" }),
+    (
+        "modules.t3code.pair.unreadable",
+        Message {
+            fr: "T3 Code a répondu sans adresse de pairage sur 127.0.0.1 : sa version ne parle peut-être plus la même langue que cet agent",
+            en: "T3 Code answered without a pairing address on 127.0.0.1: its version may no longer speak this agent's language",
+        },
+    ),
+    (
         "module.ai.opencode.summary",
         Message {
             fr: "OpenCode installé pour dev, avec le contexte de la machine et les skills Pupitre. Open source et sans fournisseur imposé : opencode auth login branche un abonnement Claude, ChatGPT ou Copilot, ou la clé d'un des fournisseurs qu'il connaît.",

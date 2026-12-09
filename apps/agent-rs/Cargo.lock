@@ -1122,6 +1122,7 @@ dependencies = [
  "pupitre-login",
  "pupitre-modtest",
  "pupitre-modules",
+ "pupitre-protocol",
  "pupitre-runtime",
  "pupitre-sudo",
  "pupitre-sys",
