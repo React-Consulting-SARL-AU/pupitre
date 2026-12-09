@@ -5,10 +5,11 @@ use std::time::Duration;
 use agent_client::{Call, CallError};
 use contract::ServiceState;
 use contract::schema::{
-    DbDumpParams, DbDumpResult, DbImportResult, DbShellResult, DbUrlParamsEngine, DbUrlResult,
-    FsListResult, FsListResultEntriesItem, FsRemoveParams, FsRemoveResult, FsStatResultKind,
-    ModuleConfigParams, ServiceRestartResult, ServiceStopResultLogin, TunnelStatusResult,
-    UninstallParams, UninstallResult,
+    AgentPairParams, AgentPairParamsKind, AgentPairResult, DbDumpParams, DbDumpResult,
+    DbImportResult, DbShellResult, DbUrlParamsEngine, DbUrlResult, FsListResult,
+    FsListResultEntriesItem, FsRemoveParams, FsRemoveResult, FsStatResultKind, ModuleConfigParams,
+    ServiceRestartResult, ServiceStopResultLogin, TunnelStatusResult, UninstallParams,
+    UninstallResult,
 };
 use gpui::{
     App, AppContext, ClipboardItem, Context, Entity, Global, PathPromptOptions, Subscription,
@@ -18,6 +19,7 @@ use terminal::run::{TabKind, TerminalCommand, completions, work_root};
 
 use crate::i18n::t;
 use crate::runtime::Runtime;
+use crate::stores::account::device_name;
 use crate::stores::load::Load;
 use crate::stores::navigation::{Navigation, View};
 use crate::stores::pending::{Gestures, Pending};
@@ -30,6 +32,7 @@ use crate::views::files::paths::within;
 use crate::views::forwards::store::{Forwards, Opening, Refused};
 use crate::views::install::managed::BACKUP_MODULE;
 use crate::views::project::dns::{publish, records};
+use crate::views::services::pairing::{PAIR_COMMAND, PairingProblem, pairing_label, pairing_link};
 use crate::views::services::tabs::ServiceTab;
 use crate::views::terminals::Terminals;
 use crate::views::transfers;
@@ -113,6 +116,7 @@ pub struct ServicesStore {
     copied: Option<String>,
     removal: Removal,
     forward_refused: Option<Refused>,
+    pairing: Option<PairingProblem>,
     /// Read with an exposure module's page, for the routes it serves.
     tunnel: Option<TunnelStatusResult>,
     tunnel_problem: Option<CallError>,
@@ -235,6 +239,7 @@ impl ServicesStore {
                 copied: None,
                 removal: Removal::Idle,
                 forward_refused: None,
+                pairing: None,
                 tunnel: None,
                 tunnel_problem: None,
                 configuring: None,
@@ -297,6 +302,7 @@ impl ServicesStore {
         self.copied = None;
         self.removal = Removal::Idle;
         self.forward_refused = None;
+        self.pairing = None;
         self.tunnel = None;
         self.tunnel_problem = None;
         self.configuring = None;
@@ -922,6 +928,58 @@ impl ServicesStore {
     pub fn dismiss_forward(&mut self, cx: &mut Context<Self>) {
         self.forward_refused = None;
         cx.notify();
+    }
+
+    pub fn pairing_problem(&self) -> Option<&PairingProblem> {
+        self.pairing.as_ref()
+    }
+
+    pub fn is_pairing(&self) -> bool {
+        self.pending.is(PAIR_COMMAND)
+    }
+
+    /// The tunnel is kept: T3 Code holds its paired session for weeks and reconnects whenever the tunnel is back.
+    pub fn pair(&mut self, port: u16, cx: &mut Context<Self>) {
+        let (Some(server), Some(module)) = (active(cx), self.open.clone()) else {
+            return;
+        };
+        let opening = Opening {
+            keep: true,
+            ..Opening::default()
+        };
+        let opened = Forwards::get(cx).update(cx, |forwards, cx| {
+            forwards.open(&server, i64::from(port), Some(&module), opening, cx)
+        });
+
+        let forward = match opened {
+            Ok(forward) => forward,
+            Err(refused) => {
+                self.pairing = Some(PairingProblem::Forward(refused));
+                cx.notify();
+
+                return;
+            }
+        };
+
+        let client = Runtime::client(cx);
+        let params = AgentPairParams {
+            kind: AgentPairParamsKind::T3code,
+            label: pairing_label(&device_name()),
+        };
+        let work = async move {
+            client
+                .call::<AgentPairResult>(&server, PAIR_COMMAND, params, Call::new())
+                .await
+        };
+
+        self.pairing = None;
+        self.gesture(PAIR_COMMAND, cx, work, move |this, answer, cx| match answer
+            .map(|pairing| pairing_link(&pairing.url, forward.local_port))
+        {
+            Ok(Some(link)) => cx.open_url(&link),
+            Ok(None) => this.pairing = Some(PairingProblem::Unreadable),
+            Err(error) => this.pairing = Some(PairingProblem::Agent(error)),
+        });
     }
 
     #[cfg(test)]

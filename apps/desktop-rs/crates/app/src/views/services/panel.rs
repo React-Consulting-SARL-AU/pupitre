@@ -21,6 +21,7 @@ use crate::views::services::database::database as database_sections;
 use crate::views::services::forward::forward;
 use crate::views::services::journal::ServiceJournal;
 use crate::views::services::list::category_of;
+use crate::views::services::pairing::pairing;
 use crate::views::services::removal::{losses_of, removal_button, removal_outcome};
 use crate::views::services::routes::routes;
 use crate::views::services::store::{Control, ServiceDetail, ServicesStore};
@@ -217,6 +218,7 @@ pub fn panel(
         .map(|login| account(login, cx))
         .into_iter()
         .chain(credentials(&detail.credentials, database, store, cx))
+        .chain(pairing(module, detail.port, &server, store, cx))
         .chain(forward(detail.port, &server, store, cx))
         .collect();
     let configuration = config(

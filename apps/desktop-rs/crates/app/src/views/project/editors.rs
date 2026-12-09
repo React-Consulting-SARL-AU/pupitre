@@ -102,7 +102,7 @@ fn path_ok(path: &str) -> bool {
         && !path.split('/').any(|segment| segment == "..")
 }
 
-fn encoded(value: &str) -> String {
+pub(crate) fn encoded(value: &str) -> String {
     value
         .bytes()
         .map(|byte| {

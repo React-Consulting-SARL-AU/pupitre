@@ -5,7 +5,7 @@ mod config;
 mod config_view;
 mod diff_view;
 pub(crate) mod dns;
-mod editors;
+pub(crate) mod editors;
 mod env;
 pub(crate) mod fields;
 mod git_state;
