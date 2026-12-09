@@ -93,6 +93,14 @@ export const VENDOR_SOURCES: readonly VendorSource[] = [
     retrieved: "2026-09-07",
   },
   {
+    id: "ai.t3code",
+    title: "T3 Code",
+    source:
+      "https://github.com/pingdotgg/t3code/blob/3ecdb3200441b438066ea941cd0179e07420907f/apps/docs/public/logo.svg",
+    monochrome: true,
+    retrieved: "2026-12-09",
+  },
+  {
     id: "tool.infisical",
     title: "Infisical",
     source:

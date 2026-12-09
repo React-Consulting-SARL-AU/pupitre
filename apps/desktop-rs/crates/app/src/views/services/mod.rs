@@ -6,6 +6,7 @@ mod database;
 mod forward;
 mod journal;
 mod list;
+mod pairing;
 mod panel;
 mod removal;
 mod routes;
@@ -26,6 +27,7 @@ use crate::stores::snapshot::Snapshot;
 use crate::views::scaffold::Screen;
 use crate::views::updates::modules::module_panel;
 
+pub use pairing::{PAIR_COMMAND, T3CODE};
 pub use store::ServicesStore;
 
 /// The services of the machine; a service's page when the navigation names one; the add flow when asked.

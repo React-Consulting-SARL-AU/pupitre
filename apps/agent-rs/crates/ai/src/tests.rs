@@ -4,7 +4,7 @@ use std::sync::Arc;
 use modtest::{Passing, TranscriptOptions};
 use modules::Registry;
 
-use crate::{browser, claude, codex, hermes};
+use crate::{browser, claude, codex, hermes, t3code};
 
 /// The transcript is amd64's on every machine that runs it.
 fn registry() -> Registry {
@@ -15,6 +15,7 @@ fn registry() -> Registry {
     registry.register(claude::Module);
     registry.register(codex::Module);
     registry.register(hermes::Module);
+    registry.register(t3code::Module);
     registry.register(browser::Module { arch: "amd64", ..browser::Module::default() });
 
     registry
@@ -27,8 +28,13 @@ fn transcripts() {
 
 #[test]
 fn the_four_manifests_match_the_catalog() {
-    let fields: BTreeMap<&str, Vec<&str>> =
-        BTreeMap::from([(claude::ID, vec![]), (codex::ID, vec![]), (hermes::ID, vec!["providers", "always_on"]), (browser::ID, vec![])]);
+    let fields: BTreeMap<&str, Vec<&str>> = BTreeMap::from([
+        (claude::ID, vec![]),
+        (codex::ID, vec![]),
+        (hermes::ID, vec!["providers", "always_on"]),
+        (t3code::ID, vec!["port"]),
+        (browser::ID, vec![]),
+    ]);
 
     for module in registry().all() {
         let manifest = module.manifest();
@@ -76,6 +82,7 @@ fn the_whole_lot_registers() {
         hermes::ID,
         crate::openclaw::ID,
         crate::opencode::ID,
+        t3code::ID,
     ] {
         assert!(ids.iter().any(|registered| registered == id), "{id} is not registered: {ids:?}");
     }

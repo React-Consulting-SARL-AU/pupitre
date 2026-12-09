@@ -2,11 +2,42 @@ import { describe, expect, it } from "bun:test"
 import {
   AgentOpenParamsSchema,
   AgentOpenResultSchema,
+  AgentPairParamsSchema,
+  AgentPairResultSchema,
   ProcessesListResultSchema,
   ProcessKillParamsSchema,
   SessionsCleanResultSchema,
   SessionsListResultSchema,
 } from "./processes"
+
+describe("AgentPairParamsSchema and AgentPairResultSchema", () => {
+  it("pair a device with T3 Code under the computer's name", () => {
+    expect(
+      AgentPairParamsSchema.safeParse({
+        kind: "t3code",
+        label: "MacBook Pro de Jordan.local",
+      }).success
+    ).toBe(true)
+    expect(
+      AgentPairResultSchema.safeParse({
+        url: "http://127.0.0.1:3773/pair#token=ABC123",
+        expires_at: "2026-12-09T19:25:30.086Z",
+      }).success
+    ).toBe(true)
+  })
+
+  it("refuse a label the CLI would read as a flag, or an unknown kind", () => {
+    for (const label of ["--scope", "", "a".repeat(65), "x;rm"]) {
+      expect(
+        AgentPairParamsSchema.safeParse({ kind: "t3code", label }).success
+      ).toBe(false)
+    }
+
+    expect(
+      AgentPairParamsSchema.safeParse({ kind: "claude", label: "mac" }).success
+    ).toBe(false)
+  })
+})
 
 describe("AgentOpenParamsSchema and AgentOpenResultSchema", () => {
   it("open one of the agents on a project", () => {

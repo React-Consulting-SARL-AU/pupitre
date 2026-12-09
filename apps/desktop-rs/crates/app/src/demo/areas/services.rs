@@ -8,7 +8,9 @@ use super::{Answer, Demo, Refused};
 use crate::demo::events::{line, pause};
 use crate::demo::logs::{Dice, seed_of};
 use crate::demo::now_ms;
+use crate::views::services::{PAIR_COMMAND, T3CODE};
 
+const T3CODE_PORT: u16 = 3773;
 const JOURNAL_TAIL: usize = 24;
 const JOURNAL_EVERY_MS: u64 = 1800;
 
@@ -139,7 +141,29 @@ fn logs(demo: &Demo, recorded: &Service, params: &Value) -> Answer {
     Ok(json!({ "lines": [] }))
 }
 
+/// The address points at the demo's own loopback, so nothing on it answers T3 Code.
+fn pairing(demo: &Demo) -> Answer {
+    let Some(t3code) = known(demo).into_iter().find(|service| service.id == T3CODE) else {
+        return Err(Refused {
+            code: "service_not_found",
+            message: "T3 Code is not installed on this server.".to_owned(),
+            fix: Some("Install T3 Code from the catalogue.".to_owned()),
+        });
+    };
+    let port = t3code.port.unwrap_or(T3CODE_PORT);
+    let expires = chrono::Utc::now() + chrono::Duration::minutes(5);
+
+    Ok(json!({
+        "url": format!("http://127.0.0.1:{port}/pair#token=demo"),
+        "expires_at": expires.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    }))
+}
+
 pub fn answer(demo: &Demo, cmd: &str, params: &Value) -> Option<Answer> {
+    if cmd == PAIR_COMMAND {
+        return Some(pairing(demo));
+    }
+
     let wanted = match cmd {
         "service.status" | "service.logs" => None,
         "service.start" | "service.restart" => Some(ServiceState::Running),

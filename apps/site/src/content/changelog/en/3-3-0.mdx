@@ -1,0 +1,29 @@
+---
+title: Pupitre 3.3.0, T3 Code on your server
+description: T3 Code joins the catalogue as a service on the server, and the app opens it in the T3 Code app on your computer through a tunnel Pupitre keeps open.
+locale: en
+version: 3.3.0
+channel: stable
+date: 2026-12-09
+order: 40
+---
+
+## The app
+
+- **Open in T3 Code.** The T3 Code service's page has a T3 Code on this computer section. Its button opens a tunnel to the server, asks the server for a five-minute pairing link and hands it to the T3 Code app on your computer, which asks you to confirm the new environment.
+- **If the server's T3 Code answers with a pairing address Pupitre does not recognise**, the app says so and asks you to update the server's services, T3 Code among them.
+
+## The agent
+
+- **T3 Code is in the catalogue.** The service installs the `t3` launcher through mise on the machine's Node, then runs T3 Code's server as the `pupitre-t3code` systemd service, as `dev`, on 127.0.0.1 and the port you choose, 3773 by default. It drives the coding agents installed on the server, Claude Code, Codex and OpenCode among them, with their own sign-ins. It needs Node.js on the server.
+- **A pairing asked while T3 Code's server is stopped is refused**, with starting the service as the fix.
+- **Uninstalling T3 Code** removes the launcher, its runtime and the service; projects and threads stay under `~/.t3`.
+- **Backups hold `~/.t3`**, without `~/.t3/runtime` and `~/.t3/caches`, which T3 Code downloads and rebuilds.
+
+## The platform
+
+- **The site lists T3 Code** in the catalogue and on the home page, with its own documentation page in English and French.
+
+## Known limitations
+
+- **T3 Code reaches the server only while Pupitre runs**: the server listens on 127.0.0.1 only, and the tunnel is Pupitre's.

@@ -13,7 +13,9 @@ pub mod hermes;
 pub mod openclaw;
 pub mod opencode;
 pub mod providers;
+pub mod t3code;
 
+mod commands;
 mod gateway;
 mod npm;
 mod path;
@@ -29,7 +31,10 @@ pub fn register(registry: &mut Registry) {
     registry.register(hermes::Module);
     registry.register(openclaw::Module);
     registry.register(opencode::Module);
+    registry.register(t3code::Module);
 }
+
+pub use commands::register_commands;
 
 /// A CLI runs when called: installed reads as running, absent as unknown.
 fn running(mut status: Status) -> Status {

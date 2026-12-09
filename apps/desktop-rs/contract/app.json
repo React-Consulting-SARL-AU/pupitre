@@ -170,7 +170,8 @@
         "credential": [
           "service.status",
           "db.url",
-          "service.secret"
+          "service.secret",
+          "agent.pair"
         ]
       }
     },

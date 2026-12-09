@@ -5312,7 +5312,7 @@ dependencies = [
 
 [[package]]
 name = "pupitre-agent-client"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "async-io",
  "futures",
@@ -5329,7 +5329,7 @@ dependencies = [
 
 [[package]]
 name = "pupitre-contract"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -5346,7 +5346,7 @@ dependencies = [
 
 [[package]]
 name = "pupitre-data"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -5365,7 +5365,7 @@ dependencies = [
 
 [[package]]
 name = "pupitre-desktop"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "async-io",
  "base64 0.22.1",
@@ -5422,7 +5422,7 @@ dependencies = [
 
 [[package]]
 name = "pupitre-integration"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "pupitre-local-mcp",
  "pupitre-system",
@@ -5432,7 +5432,7 @@ dependencies = [
 
 [[package]]
 name = "pupitre-local-mcp"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "pupitre-contract",
  "regex",
@@ -5443,7 +5443,7 @@ dependencies = [
 
 [[package]]
 name = "pupitre-platform"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -5466,7 +5466,7 @@ dependencies = [
 
 [[package]]
 name = "pupitre-system"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "auto-launch",
  "gpui-base",
@@ -5488,7 +5488,7 @@ dependencies = [
 
 [[package]]
 name = "pupitre-terminal"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "alacritty_terminal",
  "futures",
@@ -5507,7 +5507,7 @@ dependencies = [
 
 [[package]]
 name = "pupitre-ui"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "gpui-base",
  "gpui-pre",
@@ -5517,7 +5517,7 @@ dependencies = [
 
 [[package]]
 name = "pupitre-updater"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",

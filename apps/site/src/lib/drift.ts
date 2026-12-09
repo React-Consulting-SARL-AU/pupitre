@@ -31,7 +31,7 @@ const POSITIONS: Record<DriftPlace, readonly Position[]> = {
       delay: 240,
     },
     {
-      name: "Hermes",
+      name: "T3 Code",
       side: "start",
       top: 32,
       out: 35,

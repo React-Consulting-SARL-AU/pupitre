@@ -65,6 +65,8 @@ fn a_backup_carries_every_part_sealed_for_the_recipient() {
     assert!(home.contains(&".ssh/id_ed25519".into()) && !home.contains(&".ssh/authorized_keys".into()), "{home:?}");
     assert!(home.contains(&".claude.json".into()) && home.contains(&".claude/settings.json".into()), "{home:?}");
     assert!(!home.iter().any(|name| name.starts_with(".claude/remote")), "{home:?}");
+    assert!(home.contains(&".t3/userdata/state.sqlite".into()), "{home:?}");
+    assert!(!home.iter().any(|name| name.starts_with(".t3/runtime") || name.starts_with(".t3/caches")), "{home:?}");
 
     let project = names(&opened(&bucket, &format!("{}/project-intranet.pupitre", result.key)));
     assert!(project.contains(&".git/HEAD".into()) && project.contains(&".env.local".into()), "{project:?}");

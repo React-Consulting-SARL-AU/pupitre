@@ -82,15 +82,18 @@ export const BACKUP_HOME_PATHS = [
   ".config/opencode",
   ".openclaw",
   ".config/hermes",
+  ".t3",
   ".npmrc",
   ".docker/config.json",
   ".zsh_history",
 ] as const
 
-// The platform rewrites authorized_keys; a running Claude binary cannot be written over.
+// The platform rewrites authorized_keys; Claude's binaries and T3 Code's runtime download again and cannot be written over while running.
 export const BACKUP_HOME_EXCLUDED = [
   ".ssh/authorized_keys",
   ".claude/remote",
+  ".t3/runtime",
+  ".t3/caches",
 ] as const
 
 // Written in the RE2 subset so the agent reads it as is.

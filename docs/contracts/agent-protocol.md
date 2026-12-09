@@ -276,6 +276,7 @@ A route's `subdomain` accepts **several labels separated by dots**. A single one
 | Command | Parameters |
 | --- | --- |
 | `agent.open` | `{ kind: "claude" \| "codex" \| "cursor" \| "gemini" \| "copilot" \| "opencode" \| "hermes", project }`: returns the tmux command the app attaches in a terminal, always `tmux new-session …`: the app runs its arguments in tmux's control mode and refuses any other line |
+| `agent.pair` | `{ kind: "t3code", label }` → `{ url, expires_at }`: runs `t3 pair --ttl 5m --label <label>` as `dev` against the `ai.t3code` server and returns its pairing address, `http://127.0.0.1:<port>/pair#token=…`, reachable only on the server's loopback, and the moment its one-time token expires. `label` matches `PAIRING_LABEL_PATTERN` (`packages/shared`), names the device in T3 Code's list of connections, and never starts with a dash. The app forwards the port, puts its own local address in place of the server's and opens `t3code://pair?pairingUrl=…`, which T3 Code asks the reader to confirm. A credential command: the address is opened, never kept. `service_not_found` without `ai.t3code` installed, `bad_request` with the start as its fix when its server is not running |
 | `sessions.list` | — : pid, duration, RAM, kind, command |
 | `sessions.clean` | — |
 | `processes.list` | — |

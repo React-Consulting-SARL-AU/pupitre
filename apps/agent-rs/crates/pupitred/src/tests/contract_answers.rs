@@ -108,6 +108,7 @@ fn answer_cases(platform_url: &str) -> Vec<AnswerCase> {
         case("project.env", web.clone()),
         case("project.down", web.clone()),
         case("agent.open", json!({"kind": "claude", "project": "web"})),
+        case("agent.pair", json!({"kind": "t3code", "label": "laptop"})),
         case("sessions.list", none.clone()),
         case("processes.list", none.clone()),
         case("process.kill", json!({"pid": 5200})),
@@ -292,6 +293,10 @@ fn seed_machine(setup: &Setup) {
         ..Proc::default()
     });
     state.units.insert("ssh".to_string(), UnitState::Active);
+    state.files.insert(runtime::mise::PATH.to_string(), b"mise".to_vec());
+    state.tools.insert("npm:t3".to_string(), "0.1.15".to_string());
+    state.units.insert(ai::t3code::UNIT.to_string(), UnitState::Active);
+    state.answer("pair --ttl 5m", "Pairing URL: http://127.0.0.1:3773/pair#token=X\nExpires: 2026-12-09T19:25:30.086Z\n");
     state.modes.insert(sudo::BINARY.to_string(), 0o755);
     state.modes.insert(sudo::PATH.to_string(), 0o440);
 }

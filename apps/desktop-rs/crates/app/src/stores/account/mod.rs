@@ -108,7 +108,7 @@ fn device_key(keys: Option<&Path>) -> Result<String, String> {
 }
 
 /// The computer's name as the platform lists it among the owner's devices.
-fn device_name() -> String {
+pub(crate) fn device_name() -> String {
     std::process::Command::new("hostname")
         .output()
         .ok()

@@ -148,6 +148,98 @@ fn a_tunnel_opened_from_a_service_is_named_after_it_and_opened_once(cx: &mut Tes
     );
 }
 
+#[test]
+fn the_pairing_link_points_t3_code_at_this_computers_end_of_the_tunnel() {
+    let link = pairing::pairing_link("http://127.0.0.1:3773/pair#token=Ab9-_x", 41_773);
+
+    assert_eq!(
+        link.as_deref(),
+        Some("t3code://pair?pairingUrl=http%3A%2F%2F127.0.0.1%3A41773%2Fpair%23token%3DAb9-_x")
+    );
+}
+
+#[test]
+fn only_a_loopback_pairing_address_becomes_a_link() {
+    for url in [
+        "http://10.0.0.4:3773/pair#token=x",
+        "https://127.0.0.1:3773/pair#token=x",
+        "http://127.0.0.1:3773/settings",
+        "",
+    ] {
+        assert_eq!(pairing::pairing_link(url, 41_773), None, "{url}");
+    }
+}
+
+#[test]
+fn the_computers_name_becomes_a_label_the_agent_accepts() {
+    assert_eq!(
+        pairing::pairing_label("Jordans-MacBook-Pro.local"),
+        "Jordans-MacBook-Pro.local"
+    );
+    assert_eq!(pairing::pairing_label("Mac de Jérôme"), "Mac de J-r-me");
+    assert_eq!(pairing::pairing_label("--x;rm"), "x-rm");
+    assert_eq!(pairing::pairing_label("ééé"), "Pupitre");
+    assert_eq!(pairing::pairing_label(&"a".repeat(80)).len(), 64);
+}
+
+#[gpui::test]
+fn opening_t3_code_keeps_a_tunnel_and_says_an_unreachable_agent(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+
+    let store = cx.update(ServicesStore::get);
+    let forwards = cx.update(Forwards::get);
+
+    store.update(cx, |store, cx| store.show(T3CODE, cx));
+    testing::settle(&cx.executor());
+    store.update(cx, |store, cx| store.pair(3773, cx));
+
+    assert!(store.read_with(cx, |store, _| store.is_pairing()));
+
+    testing::settle(&cx.executor());
+
+    let opened = forwards.read_with(cx, |forwards, _| forwards.list());
+
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0].remote_port, 3773);
+    assert_eq!(opened[0].label, T3CODE);
+    assert!(
+        opened[0].kept,
+        "T3 Code reconnects through the tunnel later"
+    );
+    assert!(store.read_with(cx, |store, _| {
+        !store.is_pairing()
+            && matches!(
+                store.pairing_problem(),
+                Some(pairing::PairingProblem::Agent(_))
+            )
+    }));
+}
+
+#[gpui::test]
+fn a_tunnel_refused_for_t3_code_is_said_without_asking_the_agent(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+
+    let store = cx.update(ServicesStore::get);
+
+    store.update(cx, |store, cx| store.show(T3CODE, cx));
+    testing::settle(&cx.executor());
+    store.update(cx, |store, cx| store.pair(0, cx));
+
+    assert!(store.read_with(cx, |store, _| {
+        !store.is_pairing()
+            && matches!(
+                store.pairing_problem(),
+                Some(pairing::PairingProblem::Forward(_))
+            )
+    }));
+}
+
 #[gpui::test]
 fn a_port_that_does_not_exist_is_refused_on_the_page(cx: &mut TestAppContext) {
     cx.update(|cx| {

@@ -240,6 +240,7 @@ impl Cli {
         });
 
         modules::register_commands(&mut server, engine.clone());
+        ai::register_commands(&mut server, engine.clone());
         core_modules::register_commands(&mut server, engine.clone());
         db::register_commands(&mut server, engine.clone());
         exposure::register_commands(&mut server, engine.clone());
