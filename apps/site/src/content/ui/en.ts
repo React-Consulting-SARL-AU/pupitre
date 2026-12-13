@@ -20,7 +20,7 @@ export const en = {
   "theme.light": "Light",
   "theme.dark": "Dark",
 
-  "locale.alternateName": "Français",
+  "locale.legend": "Language",
 
   "footer.tagline":
     "A desktop app that turns any Ubuntu VPS into a workshop for AI agents, and a compiled agent installed on that server.",

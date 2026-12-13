@@ -1,6 +1,7 @@
 ---
 import {
   alternateLocale,
+  LOCALES,
   localeFromPath,
   localizePath,
   translator,
@@ -11,18 +12,34 @@ interface Props {
 }
 
 const pathname = Astro.url.pathname
-const locale = localeFromPath(pathname)
-const target = alternateLocale(locale)
-const t = translator(locale)
+const activeLocale = localeFromPath(pathname)
+const target = alternateLocale(activeLocale)
+const t = translator(activeLocale)
 const { href = localizePath(pathname, target) } = Astro.props
+
+const hrefOf = (locale: string) => (locale === activeLocale ? pathname : href)
 ---
 
-<a
-  href={href}
-  hreflang={target}
-  lang={target}
-  aria-label={t("locale.alternateName")}
-  class="label rounded-full px-2.5 py-2 text-ink-3 hover:bg-raised hover:text-ink"
+<fieldset
+  class="inline-flex h-8 items-center gap-0.5 rounded-full border border-line p-0.5"
 >
-  {target.toUpperCase()}
-</a>
+  <legend class="sr-only">{t("locale.legend")}</legend>
+  {
+    LOCALES.map((locale) => (
+      <a
+        href={hrefOf(locale)}
+        hreflang={locale}
+        lang={locale}
+        aria-current={locale === activeLocale ? "true" : undefined}
+        class:list={[
+          "label inline-flex h-7 items-center rounded-full px-3 transition-colors",
+          locale === activeLocale
+            ? "bg-raised text-ink shadow-raised ring-1 ring-line"
+            : "text-ink-3 hover:text-ink",
+        ]}
+      >
+        {locale}
+      </a>
+    ))
+  }
+</fieldset>

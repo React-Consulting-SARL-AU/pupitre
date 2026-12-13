@@ -22,7 +22,7 @@ export const fr: Dictionary = {
   "theme.light": "Clair",
   "theme.dark": "Sombre",
 
-  "locale.alternateName": "English",
+  "locale.legend": "Langue",
 
   "footer.tagline":
     "Une app desktop qui transforme n’importe quel VPS Ubuntu en atelier pour agents IA, et un agent compilé posé sur ce serveur.",

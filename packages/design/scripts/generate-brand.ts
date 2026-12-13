@@ -39,6 +39,28 @@ const TITLE_RE = /<title>[^<]*<\/title>/
 
 const OG = { width: 1200, height: 630, lockup: 560 }
 
+const SQUARE = { side: 1000, content: 760 }
+
+function squareLogo(stackedLockup: string): string {
+  const box = stackedLockup.match(VIEWBOX_RE)
+  const source = { width: Number(box?.[1]), height: Number(box?.[2]) }
+  const scale = SQUARE.content / Math.max(source.width, source.height)
+  const width = source.width * scale
+  const height = source.height * scale
+  const inner = stackedLockup
+    .replace(SVG_TAG_RE, "")
+    .replace(TITLE_RE, "")
+    .trim()
+
+  return `<svg width="${SQUARE.side}" height="${SQUARE.side}" viewBox="0 0 ${SQUARE.side} ${SQUARE.side}" xmlns="http://www.w3.org/2000/svg">
+  <title>Pupitre</title>
+  <svg x="${(SQUARE.side - width) / 2}" y="${(SQUARE.side - height) / 2}" width="${width}" height="${height}" viewBox="0 0 ${source.width} ${source.height}">
+    ${inner}
+  </svg>
+</svg>
+`
+}
+
 function ogCard(lockup: string, colors: MarkColors): string {
   const box = lockup.match(VIEWBOX_RE)
   const source = { width: Number(box?.[1]), height: Number(box?.[2]) }
@@ -122,6 +144,18 @@ for (const [variant, svg] of Object.entries(stacked)) {
   }
 }
 
+const squares = {
+  "logo-square": squareLogo(stacked["on-light"]),
+  "logo-square-on-dark": squareLogo(stacked["on-dark"]),
+}
+
+for (const [name, svg] of Object.entries(squares)) {
+  write(`svg/${name}.svg`, svg)
+  for (const width of LOCKUP_WIDTHS) {
+    write(`png/${name}-${width}.png`, png(svg, width))
+  }
+}
+
 for (const [variant, svg] of Object.entries(wordmarks)) {
   write(`svg/wordmark-${variant}.svg`, svg)
   write(`png/wordmark-${variant}-1024.png`, png(svg, 1024))
@@ -197,6 +231,7 @@ ever.
 | Windows app icon | \`app/windows.ico\` |
 | A logo in a presentation, an article, a partner's page | \`svg/lockup-on-light.svg\` |
 | A vertical logo, under a title | \`svg/lockup-stacked-on-light.svg\` |
+| A square logo that shows the name (host, store, directory that wants more than the icon) | \`png/logo-square-1024.png\`, \`png/logo-square-on-dark-1024.png\` on a dark background |
 
 The \`-small\` files are the **small optical size**: the same drawing, a little
 larger and bolder, because below twenty-four pixels the chevron of the regular
