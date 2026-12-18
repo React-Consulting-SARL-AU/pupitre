@@ -184,16 +184,11 @@ impl FileBrowser {
         .detach();
     }
 
-    pub fn remove(&mut self, path: String, cx: &mut Context<Self>) {
-        let recursive = self
-            .files
-            .read(cx)
-            .removal
-            .as_ref()
-            .is_some_and(|removal| removal.path == path);
-
+    /// A folder goes with what it holds: its confirmation already said so.
+    pub fn remove(&mut self, path: String, folder: bool, cx: &mut Context<Self>) {
+        self.gesture = None;
         self.files
-            .update(cx, |files, cx| files.remove(path.clone(), recursive, cx));
+            .update(cx, |files, cx| files.remove(path, folder, cx));
     }
 
     pub fn upload(&self, dir: String, cx: &mut Context<Self>) {

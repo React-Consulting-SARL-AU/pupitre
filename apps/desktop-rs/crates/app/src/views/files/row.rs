@@ -25,7 +25,6 @@ pub struct Row<'a> {
     pub selected: bool,
     pub naming: Option<&'a (Entity<InputState>, Option<SharedString>)>,
     pub removing: bool,
-    pub refusal: Option<(SharedString, Option<SharedString>)>,
     pub first: bool,
     pub dated: bool,
 }
@@ -200,17 +199,17 @@ fn rename_field(
 fn remove_confirm(browser: &Entity<FileBrowser>, row: &Row, cx: &App) -> AnyElement {
     let words = &t(cx).files;
     let name = row.entry.name.as_str();
-    let question = match &row.refusal {
-        Some((message, _)) => message.to_string(),
-        None if row.entry.kind == Kind::Dir => {
-            fill(words.remove_folder_question, &[("name", name)])
-        }
-        None => fill(words.remove_question, &[("name", name)]),
-    };
-    let confirm = if row.refusal.is_some() {
-        words.remove_confirm_all
+    let folder = row.entry.kind == Kind::Dir;
+    let (question, confirm) = if folder {
+        (
+            fill(words.remove_folder_question, &[("name", name)]),
+            words.remove_confirm_all,
+        )
     } else {
-        words.remove_confirm
+        (
+            fill(words.remove_question, &[("name", name)]),
+            words.remove_confirm,
+        )
     };
     let (removing, cancelling) = (browser.clone(), browser.clone());
     let full = row.full.clone();
@@ -224,7 +223,7 @@ fn remove_confirm(browser: &Entity<FileBrowser>, row: &Row, cx: &App) -> AnyElem
         true,
     )
     .on_confirm(move |_, cx| {
-        removing.update(cx, |browser, cx| browser.remove(full.clone(), cx));
+        removing.update(cx, |browser, cx| browser.remove(full.clone(), folder, cx));
     })
     .on_cancel(move |_, cx| {
         cancelling.update(cx, |browser, cx| browser.cancel(cx));

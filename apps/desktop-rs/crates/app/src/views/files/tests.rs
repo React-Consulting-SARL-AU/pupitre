@@ -540,45 +540,109 @@ fn remove(files: &Entity<Files>, path: &str, recursive: bool, cx: &mut TestAppCo
 }
 
 #[gpui::test]
-fn a_full_folder_keeps_its_refusal_on_the_entry_then_goes_recursively(cx: &mut TestAppContext) {
+fn a_refused_removal_shows_the_agent_s_words(cx: &mut TestAppContext) {
     let agent = Agent::new();
 
-    agent.answer("fs.remove", |params| {
-        (params.get("recursive").is_none()).then(|| {
-            Err(refused(
-                "bad_request",
-                "the folder is not empty: projects/atlas/src holds 4 entries",
-                Some("Call fs.remove again with recursive: true."),
-            ))
-        })
+    agent.answer("fs.remove", |_| {
+        Some(Err(refused(
+            "forbidden",
+            "permission denied: projects/atlas/src",
+            None,
+        )))
     });
 
     let (agent, files) = opened_with(agent, cx);
 
-    remove(&files, "projects/atlas/src", false, cx);
-
-    files.read_with(cx, |files, _| {
-        let removal = files
-            .removal
-            .as_ref()
-            .unwrap_or_else(|| panic!("no removal"));
-
-        assert_eq!(removal.path, "projects/atlas/src");
-        assert_eq!(
-            message(&removal.problem),
-            "the folder is not empty: projects/atlas/src holds 4 entries"
-        );
-    });
-    assert_eq!(agent.asked("fs.list").len(), 1);
-
     remove(&files, "projects/atlas/src", true, cx);
 
-    assert!(files.read_with(cx, |files, _| files.removal.is_none()));
     assert_eq!(
-        agent.asked("fs.remove").last(),
-        Some(&json!({ "path": "projects/atlas/src", "recursive": true }))
+        agent.asked("fs.remove"),
+        [json!({ "path": "projects/atlas/src", "recursive": true })]
     );
-    assert_eq!(agent.asked("fs.list").len(), 2);
+    files.read_with(cx, |files, _| {
+        let problem = files
+            .problem
+            .as_ref()
+            .unwrap_or_else(|| panic!("no problem"));
+
+        assert_eq!(message(problem), "permission denied: projects/atlas/src");
+    });
+}
+
+fn walk(files: &Entity<Files>, back: bool, cx: &mut TestAppContext) -> bool {
+    let walked = files.update(cx, |files, cx| {
+        if back {
+            files.back(cx)
+        } else {
+            files.forward(cx)
+        }
+    });
+
+    testing::settle(&cx.executor());
+    walked
+}
+
+#[gpui::test]
+fn back_and_forward_walk_the_folders_browsed(cx: &mut TestAppContext) {
+    let (_, files) = opened(cx);
+
+    assert!(!walk(&files, true, cx));
+
+    browse(&files, "projects/atlas/src", cx);
+
+    assert!(walk(&files, true, cx));
+    assert_eq!(listed(&files, cx).as_deref(), Some("projects/atlas"));
+    assert!(!walk(&files, true, cx));
+
+    assert!(walk(&files, false, cx));
+    assert_eq!(listed(&files, cx).as_deref(), Some("projects/atlas/src"));
+    assert!(!walk(&files, false, cx));
+}
+
+#[gpui::test]
+fn a_new_folder_browsed_drops_what_was_ahead(cx: &mut TestAppContext) {
+    let (_, files) = opened(cx);
+
+    browse(&files, "projects/atlas/src", cx);
+    walk(&files, true, cx);
+    browse(&files, "projects/atlas/src", cx);
+
+    assert!(!walk(&files, false, cx));
+    assert!(walk(&files, true, cx));
+    assert_eq!(listed(&files, cx).as_deref(), Some("projects/atlas"));
+}
+
+#[gpui::test]
+fn walking_back_from_an_edited_buffer_waits_for_the_reader(cx: &mut TestAppContext) {
+    let (_, files) = opened(cx);
+
+    browse(&files, "projects/atlas/src", cx);
+    show(&files, "projects/atlas/src/index.ts", cx);
+    edit(&files, "export {};\n", cx);
+
+    assert!(walk(&files, true, cx));
+    assert_eq!(listed(&files, cx).as_deref(), Some("projects/atlas/src"));
+    assert_eq!(
+        files.read_with(cx, |files, _| files.leaving.clone()),
+        Some(Leave::Back)
+    );
+
+    files.update(cx, |files, cx| files.confirm_leave(cx));
+    testing::settle(&cx.executor());
+
+    assert_eq!(listed(&files, cx).as_deref(), Some("projects/atlas"));
+    assert!(walk(&files, false, cx));
+    assert_eq!(listed(&files, cx).as_deref(), Some("projects/atlas/src"));
+}
+
+#[gpui::test]
+fn another_root_starts_a_fresh_history(cx: &mut TestAppContext) {
+    let (_, files) = opened(cx);
+
+    browse(&files, "projects/atlas/src", cx);
+    open(&files, SERVER, None, cx);
+
+    assert!(!walk(&files, true, cx));
 }
 
 #[gpui::test]

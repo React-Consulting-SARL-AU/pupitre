@@ -117,16 +117,12 @@ pub enum View {
     Source,
 }
 
-/// A folder the agent refused to remove because it is not empty.
-pub struct Removal {
-    pub path: String,
-    pub problem: Problem,
-}
-
 /// A gesture held back by an edited buffer; `confirm_leave` runs it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Leave {
     Browse(String),
+    Back,
+    Forward,
     Show(String),
     Close,
 }
@@ -158,7 +154,9 @@ pub struct Files {
     pub sort: Sort,
     pub hidden: bool,
     pub problem: Option<Problem>,
-    pub removal: Option<Removal>,
+    /// The folders browsed before and after the one on screen, as back and forward walk them.
+    behind: Vec<String>,
+    ahead: Vec<String>,
     parked: HashMap<(String, String), Parked>,
 }
 
@@ -194,7 +192,8 @@ impl Files {
             sort,
             hidden,
             problem: None,
-            removal: None,
+            behind: Vec::new(),
+            ahead: Vec::new(),
             parked: HashMap::new(),
         }
     }
@@ -217,7 +216,8 @@ impl Files {
         self.listing = Listing::Idle;
         self.preview = Preview::Idle;
         self.problem = None;
-        self.removal = None;
+        self.behind.clear();
+        self.ahead.clear();
         self.view = View::Rendered;
         self.write = Write::Idle;
     }
@@ -353,8 +353,48 @@ impl Files {
             return;
         }
 
+        if let Some(here) = self.listing.path().filter(|here| *here != path) {
+            self.behind.push(here.to_owned());
+            self.ahead.clear();
+        }
+
+        self.go(path, cx);
+    }
+
+    /// False when there is no folder behind, so the caller can walk its own history instead.
+    pub fn back(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.behind.is_empty() {
+            return false;
+        }
+
+        if self.guarded(Leave::Back, cx) {
+            let path = self.behind.pop().unwrap_or_default();
+
+            self.ahead.extend(self.listing.path().map(str::to_owned));
+            self.go(path, cx);
+        }
+
+        true
+    }
+
+    pub fn forward(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.ahead.is_empty() {
+            return false;
+        }
+
+        if self.guarded(Leave::Forward, cx) {
+            let path = self.ahead.pop().unwrap_or_default();
+
+            self.behind.extend(self.listing.path().map(str::to_owned));
+            self.go(path, cx);
+        }
+
+        true
+    }
+
+    fn go(&mut self, path: String, cx: &mut Context<Self>) {
         self.listing = Listing::Reading { path: path.clone() };
-        self.removal = None;
+        self.problem = None;
         self.list(path, cx).detach();
         cx.notify();
     }
@@ -638,6 +678,12 @@ impl Files {
 
         match leaving {
             Some(Leave::Browse(path)) => self.browse(path, cx),
+            Some(Leave::Back) => {
+                self.back(cx);
+            }
+            Some(Leave::Forward) => {
+                self.forward(cx);
+            }
             Some(Leave::Show(path)) => self.show(path, cx),
             Some(Leave::Close) => self.close(cx),
             None => {}
@@ -702,7 +748,6 @@ impl Files {
         };
 
         self.problem = None;
-        self.removal = None;
         cx.notify();
 
         cx.spawn(async move |this, cx| {
@@ -711,16 +756,7 @@ impl Files {
 
             let _ = this.update(cx, |this, cx| {
                 match answer {
-                    Err(error) => {
-                        if !recursive && this.kind_of(&path) == Some(Kind::Dir) {
-                            this.removal = Some(Removal {
-                                path,
-                                problem: error.into(),
-                            });
-                        } else {
-                            this.problem = Some(error.into());
-                        }
-                    }
+                    Err(error) => this.problem = Some(error.into()),
                     Ok(_) => {
                         let shown = this.preview.path().is_some_and(|shown| {
                             shown == path || shown.starts_with(&format!("{path}/"))
@@ -738,22 +774,6 @@ impl Files {
             });
         })
         .detach();
-    }
-
-    fn kind_of(&self, path: &str) -> Option<Kind> {
-        let Listing::Read {
-            path: folder,
-            entries,
-            ..
-        } = &self.listing
-        else {
-            return None;
-        };
-
-        entries
-            .iter()
-            .find(|entry| under(folder, &entry.name) == path)
-            .map(|entry| entry.kind)
     }
 
     pub fn make_folder(&mut self, name: &str, cx: &mut Context<Self>) -> Task<Option<Problem>> {
@@ -824,7 +844,6 @@ impl Files {
 
     pub fn dismiss(&mut self, cx: &mut Context<Self>) {
         self.problem = None;
-        self.removal = None;
         cx.notify();
     }
 }

@@ -26,6 +26,7 @@ use gpui::{AnyElement, App, AppContext, Entity, Global, IntoElement, ParentEleme
 
 use crate::i18n::t;
 use crate::runtime::Runtime;
+use crate::stores::navigation::{Navigation, ProjectTab, View};
 use crate::stores::servers::Servers;
 use crate::views::files::browser::FileBrowser;
 use crate::views::files::store::Files;
@@ -84,6 +85,30 @@ pub fn screen(_: &mut Window, cx: &mut App) -> AnyElement {
 /// Electron's `ProjectFiles`: the same browser, its root at the project's folder.
 pub fn project_files(server: &str, project: &Project, cx: &mut App) -> AnyElement {
     rooted(server, Some(project.path.clone()), cx).into_any_element()
+}
+
+/// Back and forward walk the folders browsed first, while a screen shows the browser; false hands them to the shell.
+pub fn walk(back: bool, cx: &mut App) -> bool {
+    let navigation = Navigation::get(cx).read(cx);
+    let showing = match navigation.view() {
+        View::Files => true,
+        View::Project => navigation
+            .selection()
+            .is_some_and(|project| navigation.project_tab(project) == ProjectTab::Files),
+        _ => false,
+    };
+
+    if !showing {
+        return false;
+    }
+
+    store(cx).update(cx, |files, cx| {
+        if back {
+            files.back(cx)
+        } else {
+            files.forward(cx)
+        }
+    })
 }
 
 /// The one store serves the server's tree and each project's: whichever screen shows it asks for its own root again.
