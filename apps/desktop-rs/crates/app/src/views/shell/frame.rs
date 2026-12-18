@@ -17,6 +17,7 @@ use crate::stores::navigation::{Navigation, SettingsSection, View};
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::{Reading, Snapshot};
 use crate::views::band::window_band;
+use crate::views::files;
 use crate::views::onboarding::{self, Onboarding};
 use crate::views::project::page as project_page;
 use crate::views::router;
@@ -183,6 +184,10 @@ fn live_region(cx: &mut App) -> LiveRegion {
 }
 
 fn walk(direction: NavigationDirection, cx: &mut App) {
+    if files::walk(direction == NavigationDirection::Back, cx) {
+        return;
+    }
+
     Navigation::get(cx).update(cx, |navigation, cx| match direction {
         NavigationDirection::Back => navigation.back(cx),
         NavigationDirection::Forward => navigation.forward(cx),

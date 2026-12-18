@@ -128,10 +128,6 @@ fn rows(
 ) -> AnyElement {
     let held = browser.files.read(cx);
     let selected = held.preview.path().map(str::to_owned);
-    let removal = held
-        .removal
-        .as_ref()
-        .map(|removal| (removal.path.clone(), removal.problem.said(t(cx))));
     let gesture = browser.gesture.clone();
     let naming = browser.naming.as_ref().map(|naming| {
         (
@@ -158,10 +154,6 @@ fn rows(
                         selected: selected.as_deref() == Some(full.as_str()),
                         naming: naming.as_ref().filter(|_| renaming),
                         removing: gesture.as_ref() == Some(&Gesture::Removing(full.clone())),
-                        refusal: removal
-                            .as_ref()
-                            .filter(|(path, _)| *path == full)
-                            .map(|(_, said)| said.clone()),
                         full,
                         first: at == 0,
                         dated,
