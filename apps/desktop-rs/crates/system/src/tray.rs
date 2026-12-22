@@ -141,8 +141,14 @@ mod native {
             #[cfg(not(target_os = "macos"))]
             let builder = TrayIconBuilder::new().with_icon(icon()?);
 
+            // macOS can leave a status item's tooltip on screen until the item goes; the menu opens on the name anyway.
+            let builder = if cfg!(target_os = "macos") {
+                builder
+            } else {
+                builder.with_tooltip(&self.title)
+            };
+
             let shown = builder
-                .with_tooltip(&self.title)
                 .with_menu(Box::new(menu))
                 .build()
                 .map_err(|error| error.to_string())?;
