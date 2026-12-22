@@ -1,0 +1,31 @@
+---
+title: Pupitre 3.4.0, projects sorted into subfolders
+description: Sort a server's projects by client or by company, in the app or through the MCP connector, without changing their addresses.
+locale: en
+version: 3.4.0
+channel: stable
+date: 2026-12-22
+order: 42
+---
+
+## The app
+
+- **Sort your projects into subfolders**, by client or by company for example. The subfolder is chosen when you add a project, or later in its Configuration tab, under General. The sidebar and the dashboard group the projects of one subfolder together.
+- **Refreshing a service, the Git state or a diff keeps what was on screen** while it is read. A late answer from one service no longer shows on another service's page.
+- **More even screens**: aligned buttons, dashboard tiles of the same height, tabs whose letters are no longer clipped.
+- **On macOS, the menu-bar icon no longer has a tooltip**: the name Pupitre could stay on display at the top of the screen.
+
+## The MCP connector
+
+- **Your coding agent can sort the projects for you.** The `pupitre` connector changes a project's subfolder and its Git repository, on top of its addresses. The app shows you each change and asks you to allow it.
+
+## The agent
+
+- **Moving a project carries its whole folder**, uncommitted work included. What was running stops, then starts again in the new place, and the addresses do not change. If the move fails, the project stays in its old folder.
+- **A folder already moved by hand is followed**: give the project the same subfolder in the app, the files are not touched.
+
+## Known limitations
+
+- **Moving a project needs agent 3.4.0**: the app asks you to update the server first.
+- **A subfolder's name holds no space.**
+- **Some tools remember the old path.** A Python virtual environment has to be reinstalled, and the past conversations of Claude Code or Codex stay attached to the old folder.
