@@ -225,6 +225,7 @@ mod tests {
             "mcpLocalRoute",
             "mcpModuleInstall",
             "mcpModuleUninstall",
+            "mcpMoves",
             "mcpNoChange",
             "mcpNone",
             "mcpOpen",

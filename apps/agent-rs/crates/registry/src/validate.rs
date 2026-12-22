@@ -6,8 +6,8 @@ use sys::Context;
 
 use crate::conf::compose;
 use crate::{
-    BRANCH, FIRST_PORT, File, HOSTNAME, HOSTNAME_MAX, LABEL, LABEL_MAX, LAST_PORT, LOCALHOST, LOOPBACK, NAME, Process, Project, ROOT_DIR,
-    Route, SUBDOMAIN, SUBDOMAIN_MAX, clean, port_span_max, value,
+    BRANCH, DIR, FIRST_PORT, File, HOSTNAME, HOSTNAME_MAX, LABEL, LABEL_MAX, LAST_PORT, LOCALHOST, LOOPBACK, NAME, Process, Project,
+    ROOT_DIR, Route, SUBDOMAIN, SUBDOMAIN_MAX, clean, port_span_max, value,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -86,6 +86,37 @@ impl File {
         }
 
         self.check_unique(ctx, project, rewritten)
+    }
+
+    /// A folder that holds another project, or sits inside one, never moves alone: it would carry that project's files away.
+    pub(crate) fn movable(&self, current: &Project, dir: &str) -> Result<(), protocol::Error> {
+        if same_dir(&current.dir, dir) {
+            return Ok(());
+        }
+
+        if dir.len() > contract::PROJECT_RULES.dir_max || !DIR.is_match(dir) {
+            return Err(bad(t!("registry.dir.unfit", dir), t!("registry.dir.unfit.fix")));
+        }
+
+        if clean(&current.dir) == ROOT_DIR {
+            return Err(bad(t!("registry.dir.root", &current.name), t!("registry.dir.root.fix")));
+        }
+
+        if holds(&current.dir, dir) {
+            return Err(bad(t!("registry.dir.inside", dir, &current.name), t!("registry.dir.inside.fix")));
+        }
+
+        for other in self.projects.iter().filter(|other| other.name != current.name && clean(&other.dir) != ROOT_DIR) {
+            if overlap(&other.dir, &current.dir) {
+                return Err(bad(t!("registry.dir.entangled", &current.name, &other.name), t!("registry.dir.entangled.fix", &other.name)));
+            }
+
+            if !same_dir(&other.dir, dir) && overlap(&other.dir, dir) {
+                return Err(bad(t!("registry.dir.overlaps", dir, &other.name), t!("registry.dir.overlaps.fix")));
+            }
+        }
+
+        Ok(())
     }
 
     fn validate_process(&self, ctx: &dyn Context, process: &Process) -> Result<(), protocol::Error> {
@@ -168,7 +199,7 @@ impl File {
                 return Err(bad(t!("registry.project.declared", &project.name), t!("registry.project.declared.fix")));
             }
 
-            if clean(&existing.dir) == clean(&project.dir) {
+            if same_dir(&existing.dir, &project.dir) {
                 return Err(bad(t!("registry.dir.declared", &project.dir, &existing.name), t!("registry.dir.declared.fix")));
             }
 
@@ -209,6 +240,18 @@ impl File {
 
         failure.with_remedy(Remedy::port_taken(free))
     }
+}
+
+pub fn same_dir(a: &str, b: &str) -> bool {
+    clean(a) == clean(b)
+}
+
+fn holds(outer: &str, inner: &str) -> bool {
+    clean(inner).starts_with(&format!("{}/", clean(outer)))
+}
+
+fn overlap(a: &str, b: &str) -> bool {
+    same_dir(a, b) || holds(a, b) || holds(b, a)
 }
 
 pub(crate) fn valid_dir(dir: &str) -> bool {

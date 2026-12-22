@@ -23,7 +23,13 @@ Si une étape a besoin de quelque chose qui manque — un runtime non installé,
 
 ## Où il vit
 
-Les projets vivent sous le dossier choisi pendant `core.system`, un dossier par projet, appartenant à `dev`. Le registre enregistre le chemin absolu : un projet déplacé à la main reste un projet que l’agent retrouve.
+Les projets vivent sous le dossier choisi pendant `core.system`, un dossier par projet, appartenant à `dev`.
+
+Pour les ranger par client ou par société, donnez un sous-dossier à un projet : à l’ajout, ou plus tard dans son onglet **Configuration**, partie **Général**. Avec le sous-dossier `acme`, le projet `shop` vit dans `acme/shop`, et la barre latérale et le tableau de bord regroupent les projets d’un même sous-dossier. Le nom d’un sous-dossier ne contient pas d’espace.
+
+Déplacer un projet emporte tout son dossier, travail non commité compris. Ce qui tournait s’arrête, puis redémarre au nouvel endroit ; ses adresses ne changent pas. Si vous avez déplacé le dossier à la main, donnez au projet le même sous-dossier dans l’app : elle le suit sans toucher aux fichiers.
+
+Certains outils retiennent l’ancien chemin. Un environnement virtuel Python est à réinstaller, et les conversations passées de Claude Code ou de Codex restent attachées à l’ancien dossier.
 
 ## Démarrer et arrêter
 

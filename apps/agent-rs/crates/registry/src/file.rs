@@ -23,6 +23,7 @@ pub struct File {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Patch {
     pub repo: Option<String>,
+    pub dir: Option<String>,
     pub branch: Option<String>,
     pub boot: Option<bool>,
     pub runtimes: Option<BTreeMap<String, String>>,
@@ -163,19 +164,25 @@ impl File {
         Ok(())
     }
 
-    pub fn update(&mut self, ctx: &dyn Context, name: &str, patch: Patch) -> Result<Project, Error> {
+    /// The row as the patch would leave it, validated and not yet written.
+    pub fn patched(&self, ctx: &dyn Context, name: &str, patch: Patch) -> Result<Project, protocol::Error> {
         let Some(current) = self.get(name) else {
-            return Err(not_found(name).into());
+            return Err(not_found(name));
         };
 
         if !current.local {
-            return Err(versioned(name).into());
+            return Err(versioned(name));
         }
 
         let mut updated = current.clone();
 
         if let Some(repo) = patch.repo {
             updated.repo = repo;
+        }
+
+        if let Some(dir) = patch.dir {
+            self.movable(current, &dir)?;
+            updated.dir = dir;
         }
 
         if let Some(branch) = patch.branch {
@@ -201,6 +208,12 @@ impl File {
         let updated = cleaned(updated);
 
         self.validate(ctx, &updated, name)?;
+
+        Ok(updated)
+    }
+
+    pub fn update(&mut self, ctx: &dyn Context, name: &str, patch: Patch) -> Result<Project, Error> {
+        let updated = self.patched(ctx, name, patch)?;
 
         let rows: Vec<Project> =
             self.locals().into_iter().map(|project| if project.name == name { updated.clone() } else { project }).collect();

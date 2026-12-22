@@ -6,8 +6,8 @@ use gpui::{
 use ui::scale::u;
 use ui::{
     ActionBar, ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, CheckLine, Fact, FactList,
-    Field, IconName, Inset, Label, Panel, ScrollArea, Section, StatusDot, StatusShape, TextField,
-    Tone, TypeExt, WaitingNotice,
+    Field, Flush, IconName, Inset, Label, Panel, ScrollArea, Section, StatusDot, StatusShape,
+    TextField, Tone, TypeExt, WaitingNotice,
 };
 
 use crate::i18n::{Strings, fill, t};
@@ -18,6 +18,7 @@ use crate::stores::snapshot::Snapshot;
 use crate::views::access::store::open_address;
 use crate::views::install::duration::spoken;
 use crate::views::project::fields::bound;
+use crate::views::project::folder::{FolderField, folder_field};
 use crate::views::project::process_card::{ProcessList, process_list};
 use crate::views::project_add::source::{entered, source_fields, source_status};
 use crate::views::project_add::store::{
@@ -88,6 +89,7 @@ impl Render for ProjectAdd {
                 Button::new("project-add-cancel", strings.project_add.panel_cancel)
                     .icon(IconName::X)
                     .variant(ButtonVariant::Discreet)
+                    .flush(Flush::End)
                     .disabled(matches!(self.run, Run::Running))
                     .on_click(move |_, _, cx| {
                         entity.update(cx, |form, cx| form.reset(cx));
@@ -270,6 +272,7 @@ impl ProjectAdd {
                 .icon(IconName::PencilLine)
                 .size(ui::ButtonSize::Sm)
                 .variant(ButtonVariant::Discreet)
+                .flush(Flush::End)
                 .on_click(move |_, _, cx| entity.update(cx, |form, cx| form.edit_source(cx)))
         };
 
@@ -313,6 +316,24 @@ impl ProjectAdd {
             name_field.help(help)
         };
 
+        let folder = (self.draft.kind != SourceKind::Dir).then(|| {
+            let typed = cx.entity();
+            let folders = self.folders();
+
+            folder_field(
+                FolderField {
+                    key: "project-add-folder",
+                    value: &self.draft.folder,
+                    folders: &folders,
+                    problem: self.folder_problem(),
+                    open: true,
+                },
+                window,
+                cx,
+                move |value, cx| typed.update(cx, |form, cx| form.set_folder(value, cx)),
+            )
+        });
+
         let project = Section::new(words.section_project).child(
             Panel::new().inset(Inset::Lg).child(
                 div()
@@ -320,6 +341,7 @@ impl ProjectAdd {
                     .flex_col()
                     .gap_6()
                     .child(name_field)
+                    .children(folder)
                     .children(self.declared_notice(cx)),
             ),
         );

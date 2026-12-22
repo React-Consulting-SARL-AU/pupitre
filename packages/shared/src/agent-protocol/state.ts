@@ -185,6 +185,22 @@ export const ProcessDirSchema = z
 
 export const PROJECT_ROOT_DIR = "."
 
+const FOLDER_NAME = "[A-Za-z0-9_][A-Za-z0-9._-]*"
+
+export const PROJECT_DIR_MAX = 200
+
+// No space nor leading dot: shells, Makefiles and editors read such a path without quoting it.
+export const PROJECT_DIR_PATTERN = new RegExp(
+  `^${FOLDER_NAME}(?:/${FOLDER_NAME})*$`
+)
+
+// Under the projects folder, and as deep as the owner sorts them: `acme/shop`.
+export const ProjectDirSchema = z
+  .string()
+  .min(1)
+  .max(PROJECT_DIR_MAX)
+  .regex(PROJECT_DIR_PATTERN)
+
 export const PORT_SPAN_MAX = 100
 
 // What a new process reserves when its form opens, so its backends find room beside it.
@@ -195,6 +211,9 @@ export const PORT_SPAN_CAPABILITY = "port_span"
 
 // Announced in hello's capabilities by an agent that reads repo in a project.update patch.
 export const PROJECT_REPO_CAPABILITY = "project_repo"
+
+// Announced in hello's capabilities by an agent that moves a project's folder on a dir in a project.update patch.
+export const PROJECT_DIR_CAPABILITY = "project_dir"
 
 // The ports a process holds from its main one on, which nothing else may declare.
 export const PortSpanSchema = z.int().min(1).max(PORT_SPAN_MAX)

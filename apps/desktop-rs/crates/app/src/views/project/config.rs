@@ -3,21 +3,25 @@ use std::sync::Arc;
 
 use agent_client::{AgentClient, Call, CallError};
 use contract::Project;
-use contract::schema::{ProjectAddResult, ProjectUpdateParams, ProjectUpdateParamsPatch};
+use contract::schema::{
+    PROJECT_DIR_CAPABILITY, PROJECT_REPO_CAPABILITY, ProjectAddResult, ProjectUpdateParams,
+    ProjectUpdateParamsPatch,
+};
 use gpui::{Context, Entity, Task};
 
 use crate::i18n::t;
 use crate::stores::snapshot::Snapshot;
 use crate::views::access::store::Access;
 use crate::views::project::dns::{publish, records, release};
+use crate::views::project::folder::{
+    FolderProblem, cleaned, folder_problem, folders, group_of, leaf_of, under,
+};
 use crate::views::project::ports::{Held, RowProblem, held_by, held_subdomains, hostnames_of};
 use crate::views::project::processes::{
     Edit, Exposure, ProcessDraft, ProcessProblem, SpanProblem, applied, follow_processes, new_span,
     process_patches, process_problem, processes_from_project, processes_ready, row_problems,
     span_problem,
 };
-
-const REPO_CAPABILITY: &str = "project_repo";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
@@ -29,6 +33,8 @@ pub enum Part {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConfigDraft {
+    /// The folder grouping the project, apart from the project's own.
+    pub folder: String,
     pub repo: String,
     pub branch: String,
     pub boot: bool,
@@ -41,6 +47,7 @@ pub struct ConfigDraft {
 impl ConfigDraft {
     fn from(project: &Project) -> Self {
         Self {
+            folder: group_of(&project.dir).to_owned(),
             repo: project.repo.clone().unwrap_or_default(),
             branch: project.branch.clone().unwrap_or_default(),
             boot: project.boot == Some(true),
@@ -72,6 +79,9 @@ pub struct ProjectConfig {
     pub exposure: Option<Exposure>,
     pub part: Part,
     held: Held,
+    others: Vec<Project>,
+    /// False for an agent that predates a folder in the patch.
+    pub moves: bool,
     /// False for an agent that predates a repository in the patch: the field stays read only and nothing is sent.
     pub repos: bool,
     pub run: Run,
@@ -107,18 +117,25 @@ impl ProjectConfig {
         exposure: Option<Exposure>,
         part: Part,
     ) -> Self {
-        let repos = client.session(&server).is_some_and(|hello| {
-            hello
-                .capabilities
-                .iter()
-                .any(|held| held == REPO_CAPABILITY)
-        });
+        let hello = client.session(&server);
+        let announced =
+            |capability: &str| hello.as_ref().is_some_and(|hello| hello.allows(capability));
+        let (repos, moves) = (
+            announced(PROJECT_REPO_CAPABILITY),
+            announced(PROJECT_DIR_CAPABILITY),
+        );
 
         Self {
             client,
             server,
             draft: ConfigDraft::from(&project),
             held: held_by(others, Some(&project.name)),
+            others: others
+                .iter()
+                .filter(|other| other.name != project.name)
+                .cloned()
+                .collect(),
+            moves,
             repos,
             project,
             exposure,
@@ -151,6 +168,32 @@ impl ProjectConfig {
         }
 
         cx.notify();
+    }
+
+    pub fn set_folder(&mut self, value: String, cx: &mut Context<Self>) {
+        self.edited(|draft| draft.folder = value, cx);
+    }
+
+    /// A project that takes up the whole projects folder has no folder of its own to move.
+    pub fn sortable(&self) -> bool {
+        !matches!(self.project.dir.as_str(), "" | ".")
+    }
+
+    pub fn folders(&self) -> Vec<String> {
+        folders(&self.others)
+    }
+
+    /// The folder the save moves the project to, if it does.
+    pub fn destination(&self) -> Option<String> {
+        let folder = cleaned(&self.draft.folder);
+
+        (self.moves && self.sortable() && folder != group_of(&self.project.dir))
+            .then(|| under(folder, leaf_of(&self.project.dir)))
+    }
+
+    pub fn folder_problem(&self) -> Option<FolderProblem> {
+        self.destination()
+            .and_then(|_| folder_problem(&self.draft.folder, &self.others))
     }
 
     pub fn set_repo(&mut self, value: String, cx: &mut Context<Self>) {
@@ -229,6 +272,7 @@ impl ProjectConfig {
         let declared = &self.project;
 
         ProjectUpdateParamsPatch {
+            dir: self.destination(),
             repo: (self.repos && !repo.is_empty() && Some(repo) != declared.repo.as_deref())
                 .then(|| repo.to_owned()),
             branch: (!branch.is_empty() && Some(branch) != declared.branch.as_deref())
@@ -255,6 +299,7 @@ impl ProjectConfig {
         );
 
         patch.processes.as_ref() != Some(&declared)
+            || patch.dir.is_some()
             || patch.repo.is_some()
             || patch.branch.is_some()
             || patch.boot.is_some()
@@ -281,6 +326,7 @@ impl ProjectConfig {
 
     pub fn refused(&self) -> bool {
         self.repo_refused()
+            || self.folder_problem().is_some()
             || (0..self.draft.processes.len()).any(|index| {
                 self.process_problem(index).is_some()
                     || self.row_problems(index).iter().any(Option::is_some)
@@ -291,10 +337,13 @@ impl ProjectConfig {
     pub fn ready(&self) -> bool {
         processes_ready(&self.draft.processes, &self.held, self.exposure.is_some())
             && !self.repo_refused()
+            && self.folder_problem().is_none()
             && self.changed()
     }
 
     pub fn restarts(&self) -> Vec<String> {
+        let moved = self.destination().is_some();
+
         self.draft
             .processes
             .iter()
@@ -306,7 +355,7 @@ impl ProjectConfig {
 
                 self.project.processes.iter().any(|declared| {
                     declared.id == current.id
-                        && (declared.cmd != current.cmd.trim() || declared.dir != dir)
+                        && (moved || declared.cmd != current.cmd.trim() || declared.dir != dir)
                 })
             })
             .map(|current| current.id.clone())
@@ -433,6 +482,12 @@ mod tests {
             server: "demo-atelier".into(),
             draft: ConfigDraft::from(&intranet()),
             held: Held::default(),
+            others: vec![Project {
+                name: "api".into(),
+                dir: "acme/api".into(),
+                ..intranet()
+            }],
+            moves: true,
             repos: true,
             project: intranet(),
             exposure,
@@ -535,6 +590,33 @@ mod tests {
         config.repos = false;
         assert_eq!(
             config.patch().repo,
+            None,
+            "an older agent would drop it unread"
+        );
+    }
+
+    #[test]
+    fn a_folder_moves_the_project_under_its_own_name_and_restarts_it() {
+        let mut config = config(false);
+        assert_eq!(config.folders(), ["acme"]);
+
+        config.draft.folder = " acme/ ".into();
+        assert_eq!(config.patch().dir.as_deref(), Some("acme/intranet"));
+        assert!(config.changed() && config.ready());
+        assert_eq!(config.restarts(), ["server", "client"]);
+
+        for refused in ["two words", "acme/api"] {
+            config.draft.folder = refused.into();
+            assert!(config.refused() && !config.ready(), "{refused}");
+        }
+
+        config.draft.folder = " ".into();
+        assert!(!config.changed(), "back where it is");
+
+        config.draft.folder = "acme".into();
+        config.moves = false;
+        assert_eq!(
+            config.patch().dir,
             None,
             "an older agent would drop it unread"
         );

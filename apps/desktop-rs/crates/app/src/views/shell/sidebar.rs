@@ -18,6 +18,7 @@ use crate::stores::navigation::{Navigation, View};
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
 use crate::views::band::window_band;
+use crate::views::project::folder::grouped;
 use crate::views::shell::server_switch::server_switch;
 use crate::views::shell::sidebar_entry::SidebarEntry;
 use crate::views::shell::view_title;
@@ -117,11 +118,17 @@ pub fn sidebar(cx: &mut App) -> AnyElement {
         );
     }
 
-    project_entries.extend(projects.iter().map(|project| {
-        let on_screen = here == View::Project && selection.as_deref() == Some(&project.name);
+    for (folder, held) in grouped(&projects) {
+        if !folder.is_empty() {
+            project_entries.push(folder_heading(folder, cx));
+        }
 
-        project_entry(project, on_screen, cx)
-    }));
+        project_entries.extend(held.into_iter().map(|project| {
+            let on_screen = here == View::Project && selection.as_deref() == Some(&project.name);
+
+            project_entry(project, on_screen, cx)
+        }));
+    }
 
     let add_project = IconButton::new(
         "sidebar-new-project",
@@ -299,6 +306,26 @@ fn more_entry(open: bool, cx: &App) -> AnyElement {
         .bullet(glyph(IconName::Ellipsis, cx))
         .suffix(div().pr_1().child(chevron))
         .on_pick(|_, cx| toggle_more(cx))
+        .into_any_element()
+}
+
+fn folder_heading(folder: String, cx: &App) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .px_3()
+        .pt_3()
+        .pb_1()
+        .child(glyph(IconName::Folder, cx))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_small()
+                .text_color(cx.theme().colors.ink_3)
+                .child(folder),
+        )
         .into_any_element()
 }
 

@@ -4,7 +4,7 @@ use contract::{ErrorCode, ProcessInstall, ProjectActionResult, ProjectAttach, Pr
 use gocompat::context::Context as Channel;
 use gocompat::json::is_zero;
 use i18n::t;
-use registry::{Process, Project, RouteRequest};
+use registry::{Process, Project, RouteRequest, same_dir};
 use serde::Serialize;
 use sys::{Context, file, user};
 use time::Duration;
@@ -48,6 +48,7 @@ pub struct ProcessRequest {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UpdatePatch {
     pub repo: Option<String>,
+    pub dir: Option<String>,
     pub branch: Option<String>,
     pub boot: Option<bool>,
     pub runtimes: Option<BTreeMap<String, String>>,
@@ -108,7 +109,7 @@ impl Reader {
         Ok(())
     }
 
-    fn room_for_folders(&self, project: &Project) -> Result<()> {
+    pub(crate) fn room_for_folders(&self, project: &Project) -> Result<()> {
         if cloned(project) {
             return Ok(());
         }
@@ -139,7 +140,7 @@ impl Reader {
     }
 
     /// git clones only into a folder that is absent, empty, or already holding that very repository.
-    fn room_for_clone(&self, project: &Project) -> Result<()> {
+    pub(crate) fn room_for_clone(&self, project: &Project) -> Result<()> {
         if !cloned(project) {
             return Ok(());
         }
@@ -172,6 +173,19 @@ impl Reader {
 
     /// Only a running process whose command or folder changed restarts; a route or a branch touches nothing that runs.
     pub fn update(&self, name: &str, patch: UpdatePatch) -> Result<Declared> {
+        let moves = match &patch.dir {
+            Some(dir) => !same_dir(dir, &self.project(name)?.dir),
+            None => false,
+        };
+
+        if moves {
+            return self.with_install_lock(|| self.update_unlocked(name, patch));
+        }
+
+        self.update_unlocked(name, patch)
+    }
+
+    fn update_unlocked(&self, name: &str, patch: UpdatePatch) -> Result<Declared> {
         let ctx = self.ctx();
 
         if let Some(repo) = patch.repo.as_deref().filter(|repo| !valid_repo(repo)) {
@@ -189,6 +203,7 @@ impl Reader {
 
         let change = registry::Patch {
             repo: patch.repo.clone(),
+            dir: patch.dir.clone(),
             branch: patch.branch.clone(),
             boot: patch.boot,
             runtimes: patch.runtimes.clone(),
@@ -196,17 +211,58 @@ impl Reader {
             processes,
         };
 
+        let reg = self.declared()?;
+        let planned = reg.patched(ctx, name, change.clone())?;
+        let standing = self.project(name)?;
+        let moves = !same_dir(&standing.dir, &planned.dir);
+
+        let halted = if moves {
+            self.room_for_move(&standing, &planned)?;
+
+            self.halt(&standing)?
+        } else {
+            Vec::new()
+        };
+
         let mut current = Project::default();
         let mut updated = Project::default();
         let mut warnings = Vec::new();
 
-        self.rewrite(|reg| {
+        let rewritten = self.rewrite(|reg| {
             current = reg.get(name).cloned().ok_or_else(|| registry::not_found(name))?;
-            updated = reg.update(ctx, name, change).map_err(unwrapped)?;
+            updated = reg.patched(ctx, name, change.clone())?;
+
+            let carried = self.carry(&current, &updated)?;
+
+            if let Err(error) = reg.update(ctx, name, change) {
+                if carried {
+                    self.carry_back(&current, &updated);
+                }
+
+                return Err(unwrapped(error));
+            }
+
             self.warn(&mut warnings, "state.project.warning.hosts", sync_local_names(ctx, reg).map_err(Into::into));
 
             Ok(())
-        })?;
+        });
+
+        if let Err(error) = rewritten {
+            self.wake(&standing, &halted);
+
+            return Err(error);
+        }
+
+        if moves {
+            self.warn(&mut warnings, "state.project.warning.worktrees", self.repair_worktrees(&current, &updated));
+            self.warn(&mut warnings, "state.project.warning.trust", self.trust(&updated));
+
+            let services: Vec<String> =
+                updated.processes.iter().filter(|process| process.is_service()).map(|process| updated.window(&process.id)).collect();
+            if !services.is_empty() {
+                warnings.push(t!("state.project.warning.service", services.join(", "), updated.path(&self.projects_root())));
+            }
+        }
 
         if patch.processes.is_some() {
             self.warn(&mut warnings, "state.project.warning.dir", self.make_folders(&updated, &added(&current, &updated)));
@@ -223,12 +279,12 @@ impl Reader {
 
         for was in &current.processes {
             let now = updated.process(&was.id);
-            if now.is_some_and(|now| now.cmd == was.cmd && now.dir == was.dir) {
+            if !moves && now.is_some_and(|now| now.cmd == was.cmd && now.dir == was.dir) {
                 continue;
             }
 
             let window = current.window(&was.id);
-            let ran = tmux::running(ctx, &self.options.tmux, &window);
+            let ran = halted.contains(&was.id) || tmux::running(ctx, &self.options.tmux, &window);
 
             // A pane whose command died is still a window, and a removed process is still on the record: both go.
             if (now.is_none() || tmux::open(ctx, &self.options.tmux, &window))
@@ -242,7 +298,8 @@ impl Reader {
             if let Some(now) = now.filter(|_| ran)
                 && let Err(error) = self.start(&updated, now)
             {
-                warnings.push(t!("state.project.warning.start", &window, error.to_string()));
+                let left = if moves { "state.project.warning.restart" } else { "state.project.warning.start" };
+                warnings.push(t!(left, &window, error.to_string()));
             }
         }
 

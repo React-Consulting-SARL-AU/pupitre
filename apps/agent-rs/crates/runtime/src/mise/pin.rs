@@ -28,9 +28,19 @@ pub fn pin(ctx: &dyn sys::Context, root: &str, runtimes: &BTreeMap<String, Strin
     file::write_atomic(ctx, &path, &content, 0o644)?;
     file::chown(ctx, &path, USER, USER)?;
     exclude(ctx, root)?;
-    user::run(ctx, USER, &[PROGRAM, "trust", &path])?;
+    trust(ctx, root)?;
 
     Ok(true)
+}
+
+pub fn trust(ctx: &dyn sys::Context, root: &str) -> Result<()> {
+    let path = format!("{root}/{LOCAL_CONFIG}");
+
+    if file::exists(ctx, &path) {
+        user::run(ctx, USER, &[PROGRAM, "trust", &path])?;
+    }
+
+    Ok(())
 }
 
 fn local_config(runtimes: &BTreeMap<String, String>) -> Result<Vec<u8>> {

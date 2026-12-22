@@ -46,6 +46,11 @@ impl Reader {
         Ok(())
     }
 
+    /// mise trusts a pin by its path: a folder that moved is asked again.
+    pub(crate) fn trust(&self, project: &registry::Project) -> Result<()> {
+        mise::trust(self.ctx(), &project.path(&self.projects_root()))
+    }
+
     fn runtime_name(&self, tool: &str) -> String {
         match self.module(&format!("runtime.{tool}")) {
             Some(module) => module.manifest().name,

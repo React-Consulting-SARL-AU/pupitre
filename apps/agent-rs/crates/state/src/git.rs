@@ -451,6 +451,43 @@ impl Reader {
         self.git_write(&root, &["remote", verb, "origin", &project.repo]).map(|_| ()).map_err(|out| last_said(&out).into())
     }
 
+    /// A clone and its worktrees know each other by absolute path, those inside the folder as those beside it.
+    pub(crate) fn repair_worktrees(&self, from: &registry::Project, to: &registry::Project) -> Result<()> {
+        let projects = self.projects_root();
+        let root = to.root_path(&projects);
+
+        let linked = self.ctx().sys().stat(&format!("{root}/.git")).is_ok();
+        if linked {
+            return self.git_write(&root, &["worktree", "repair"]).map(|_| ()).map_err(|out| last_said(&out).into());
+        }
+
+        if !self.ctx().sys().exists(&format!("{root}/.git/worktrees")).unwrap_or(false) {
+            return Ok(());
+        }
+
+        let old = from.root_path(&projects);
+        let (listed, _) = self.git(&root, &["worktree", "list", "--porcelain"]);
+
+        let trees: Vec<String> = listed
+            .lines()
+            .filter_map(|line| line.strip_prefix("worktree "))
+            .map(|path| match path.strip_prefix(&old) {
+                Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{root}{rest}"),
+                _ => path.to_string(),
+            })
+            .filter(|path| *path != root && self.ctx().sys().exists(&format!("{path}/.git")).unwrap_or(false))
+            .collect();
+
+        if trees.is_empty() {
+            return Ok(());
+        }
+
+        let mut argv = vec!["worktree", "repair"];
+        argv.extend(trees.iter().map(String::as_str));
+
+        self.git_write(&root, &argv).map(|_| ()).map_err(|out| last_said(&out).into())
+    }
+
     /// A folder kept from an earlier project may hold a clone of something else.
     pub(crate) fn other_repository(&self, project: &registry::Project, root: &str) -> Option<String> {
         if project.repo.is_empty() || project.repo == "-" {

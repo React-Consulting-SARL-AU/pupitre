@@ -719,6 +719,7 @@ pub fn access_turned(project: &Project, process: &str) -> Option<ProjectUpdatePa
         patch: ProjectUpdateParamsPatch {
             boot: None,
             branch: None,
+            dir: None,
             processes: Some(process_patches(&drafts, true)),
             protected: None,
             repo: None,

@@ -17,6 +17,7 @@ mod holders;
 mod hosts;
 mod machine;
 mod monorepo;
+mod moves;
 mod processes;
 mod projects;
 mod redact;

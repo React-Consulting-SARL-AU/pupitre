@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use contract::ProjectState;
 
-use super::routes::{mail, published, running, turbo};
+use super::routes::{mail, published, refusal, running, turbo};
 use super::*;
 
 #[test]
@@ -111,4 +111,126 @@ fn an_unreadable_registry_is_said_and_never_rewritten() {
 
     assert_eq!(fake.lock().files[registry::DEFAULT_LOCAL], b"{ broken\n", "the file was rewritten");
     assert_eq!(reader.snapshot().projects.unwrap().len(), 2, "the snapshot still shows the repository's rows");
+}
+
+fn to(dir: &str) -> UpdatePatch {
+    UpdatePatch { dir: Some(dir.into()), ..UpdatePatch::default() }
+}
+
+fn shop() -> (FakeSys, Reader) {
+    let (fake, reader) = published();
+    {
+        let mut state = fake.lock();
+        state.serves("shop/shop", 3100);
+        state.files.insert("/home/dev/projects/shop/notes.md".into(), b"draft".to_vec());
+    }
+
+    reader.add(turbo(), &running("bun run turbo run dev", Vec::new())).unwrap();
+
+    (fake, reader)
+}
+
+fn folder(fake: &FakeSys, dir: &str, file: &str) {
+    let mut state = fake.lock();
+    state.dirs.insert(format!("/home/dev/projects/{dir}"));
+    state.files.insert(format!("/home/dev/projects/{dir}/{file}"), b"held".to_vec());
+}
+
+#[test]
+fn update_moves_the_folder_and_restarts_what_ran() {
+    let (fake, reader) = shop();
+    reader.up("shop", "").unwrap();
+
+    let moved = reader.update("shop", to("acme/shop")).unwrap();
+
+    assert_eq!(moved.project.path, "/home/dev/projects/acme/shop");
+    assert!(moved.warnings.is_empty(), "{:?}", moved.warnings);
+
+    let state = fake.lock();
+    assert_eq!(state.files["/home/dev/projects/acme/shop/notes.md"], b"draft", "the files came along");
+    assert!(!state.files.contains_key("/home/dev/projects/shop/notes.md"));
+    assert_eq!(state.owners["/home/dev/projects/acme"], "dev:dev", "the grouping folder is dev's");
+    assert!(state.windows.contains_key("shop/shop"), "what ran runs again: {:?}", state.mutations);
+}
+
+#[test]
+fn update_moves_a_stopped_project_without_starting_it() {
+    let (fake, reader) = shop();
+
+    reader.update("shop", to("acme/shop")).unwrap();
+
+    assert!(!fake.lock().windows.contains_key("shop/shop"));
+}
+
+#[test]
+fn update_trusts_the_pinned_runtimes_again_in_the_new_folder() {
+    let (fake, reader) = shop();
+    fake.lock().files.insert("/home/dev/projects/shop/mise.local.toml".into(), b"[tools]\n".to_vec());
+
+    reader.update("shop", to("acme/shop")).unwrap();
+
+    let state = fake.lock();
+    assert!(
+        state.mutations.iter().any(|line| line.contains("mise trust /home/dev/projects/acme/shop/mise.local.toml")),
+        "{:?}",
+        state.mutations
+    );
+}
+
+#[test]
+fn update_refuses_a_taken_folder_before_stopping_anything() {
+    let (fake, reader) = shop();
+    reader.up("shop", "").unwrap();
+    folder(&fake, "acme/shop", "README.md");
+    let before = fake.lock().mutations.len();
+
+    assert_eq!(refusal(reader.update("shop", to("acme/shop"))).code, ErrorCode::BadRequest);
+    assert_eq!(code(reader.update("shop", to("web/shop"))), ErrorCode::BadRequest, "another project's folder");
+
+    let state = fake.lock();
+    assert_eq!(state.mutations.len(), before, "nothing moved nor stopped: {:?}", &state.mutations[before..]);
+    assert!(state.windows.contains_key("shop/shop"));
+}
+
+#[test]
+fn update_refuses_to_take_a_folder_out_of_a_repository_or_into_one() {
+    let (fake, reader) = shop();
+    folder(&fake, "mono/.git", "HEAD");
+
+    assert_eq!(code(reader.update("shop", to("mono/apps/shop"))), ErrorCode::BadRequest, "into a repository");
+
+    reader.update("shop", to("acme/shop")).unwrap();
+    folder(&fake, "acme/.git", "HEAD");
+
+    assert_eq!(code(reader.update("shop", to("shop"))), ErrorCode::BadRequest, "out of a repository");
+}
+
+#[test]
+fn update_follows_a_folder_already_moved_by_hand() {
+    let (fake, reader) = shop();
+    {
+        let mut state = fake.lock();
+        state.rename_in("/home/dev/projects", "shop", "acme/shop").unwrap();
+    }
+
+    let moved = reader.update("shop", to("acme/shop")).unwrap();
+
+    assert_eq!(moved.project.dir, "acme/shop");
+    assert!(fake.lock().files.contains_key("/home/dev/projects/acme/shop/notes.md"));
+}
+
+#[test]
+fn update_restarts_the_old_folder_when_the_move_fails() {
+    let (fake, reader) = shop();
+    reader.up("shop", "").unwrap();
+    fake.lock().files.insert("/home/dev/projects/acme".into(), b"a file".to_vec());
+
+    assert_eq!(code(reader.update("shop", to("acme/shop"))), ErrorCode::Internal);
+
+    let state = fake.lock();
+    assert!(state.windows.contains_key("shop/shop"), "what ran runs again where it was");
+    assert!(state.files.contains_key("/home/dev/projects/shop/notes.md"));
+    drop(state);
+
+    assert_eq!(reader.one("shop").unwrap().dir, "shop");
 }

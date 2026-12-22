@@ -15,6 +15,7 @@ use crate::stores::snapshot::Snapshot;
 use crate::views::access::keys::keys;
 use crate::views::project::config::{Part, ProjectConfig, Run};
 use crate::views::project::fields::bound;
+use crate::views::project::folder::{FolderField, folder_field};
 use crate::views::project::process_card::{ProcessForm, ProcessList, process_list};
 use crate::views::project::processes::{Access, Edit};
 use crate::views::project::store::ProjectPage;
@@ -101,6 +102,10 @@ pub fn config_panel(
     let ready = held.ready();
     let restarts = held.restarts();
     let dropped = held.dropped();
+    let destination = held
+        .destination()
+        .filter(|_| held.folder_problem().is_none());
+    let standing = held.project.dir.clone();
 
     let tabs: Vec<AnyElement> = parts
         .iter()
@@ -142,6 +147,12 @@ pub fn config_panel(
     let outcome = outcome(config, cx);
 
     let consequences: Vec<String> = [
+        destination.map(|to| {
+            fill(
+                strings.project_config.folder_moves,
+                &[("from", &standing), ("to", &to)],
+            )
+        }),
         (!restarts.is_empty()).then(|| {
             fill(
                 strings.project_config.restarts,
@@ -239,6 +250,35 @@ fn general(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut App) ->
             })
     };
 
+    let (folder, folders, moves, problem, sortable) = {
+        let held = config.read(cx);
+
+        (
+            held.draft.folder.clone(),
+            held.folders(),
+            held.moves,
+            held.folder_problem(),
+            held.sortable(),
+        )
+    };
+
+    let folder = sortable.then(|| {
+        let typed = config.clone();
+
+        folder_field(
+            FolderField {
+                key: "config-folder",
+                value: &folder,
+                folders: &folders,
+                problem,
+                open: moves,
+            },
+            window,
+            cx,
+            move |value, cx| typed.update(cx, |config, cx| config.set_folder(value, cx)),
+        )
+    });
+
     let source = repo.then(|| {
         let typed = config.clone();
         let state = bound(
@@ -281,6 +321,7 @@ fn general(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut App) ->
                     .flex_col()
                     .gap_6()
                     .child(boot)
+                    .children(folder)
                     .children(source)
                     .child(
                         Field::new(

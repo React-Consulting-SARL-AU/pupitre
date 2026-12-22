@@ -8,6 +8,7 @@ pub(crate) mod dns;
 pub(crate) mod editors;
 mod env;
 pub(crate) mod fields;
+pub(crate) mod folder;
 mod git_state;
 #[cfg(test)]
 pub(crate) mod harsh;

@@ -25,6 +25,7 @@ use crate::stores::load::Load;
 use crate::stores::servers::{Servers, Switched};
 use crate::stores::snapshot::Snapshot;
 use crate::views::project::dns::{publish, records};
+use crate::views::project::folder::{FolderProblem, cleaned, folder_problem, folders, under};
 use crate::views::project::ports::{FIRST_PORT, Held, RowProblem, held_by, held_subdomains};
 use crate::views::project::process_card::ProcessForm;
 use crate::views::project::processes::{
@@ -106,14 +107,6 @@ pub fn folder_from_source(value: &str, name: &str) -> String {
     } else {
         cleaned.to_owned()
     }
-}
-
-fn under(path: &str, name: &str) -> String {
-    [path, name]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("/")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -199,6 +192,8 @@ pub struct Draft {
     /// Empty means the repository's own default branch.
     pub branch: String,
     pub name: String,
+    /// The folder grouping the project, for a clone: an existing folder is already where it is.
+    pub folder: String,
     pub dir: String,
     /// The first one is the main one.
     pub processes: Vec<ProcessDraft>,
@@ -300,6 +295,7 @@ fn empty_draft() -> Draft {
         private_repo: false,
         branch: String::new(),
         name: String::new(),
+        folder: String::new(),
         dir: String::new(),
         processes: vec![first_process(FIRST_PORT, true)],
         start_now: true,
@@ -485,7 +481,8 @@ impl ProjectAdd {
         };
         let dir = match next.kind {
             SourceKind::Dir => folder_from_source(&next.source, &name),
-            SourceKind::Github | SourceKind::Git => name.clone(),
+            SourceKind::Github | SourceKind::Git if name.is_empty() => String::new(),
+            SourceKind::Github | SourceKind::Git => under(cleaned(&next.folder), &name),
         };
         let processes = follow_processes(
             &next.processes,
@@ -765,6 +762,36 @@ impl ProjectAdd {
         );
     }
 
+    pub fn set_folder(&mut self, value: String, cx: &mut Context<Self>) {
+        let draft = Draft {
+            folder: value,
+            ..self.draft.clone()
+        };
+
+        self.refresh(draft, self.edited, cx);
+    }
+
+    pub fn folders(&self) -> Vec<String> {
+        self.known
+            .ready()
+            .map(|known| folders(&known.projects))
+            .unwrap_or_default()
+    }
+
+    pub fn folder_problem(&self) -> Option<FolderProblem> {
+        if self.draft.kind == SourceKind::Dir {
+            return None;
+        }
+
+        let projects = self
+            .known
+            .ready()
+            .map(|known| known.projects.as_slice())
+            .unwrap_or_default();
+
+        folder_problem(&self.draft.folder, projects)
+    }
+
     pub fn set_start_now(&mut self, value: bool, cx: &mut Context<Self>) {
         let draft = Draft {
             start_now: value,
@@ -1012,6 +1039,7 @@ impl ProjectAdd {
             && !self.draft.name.is_empty()
             && !name_refused(&self.draft.name)
             && !self.draft.dir.is_empty()
+            && self.folder_problem().is_none()
             && (self.draft.kind == SourceKind::Dir || !self.draft.source.trim().is_empty())
             && processes_ready(&self.draft.processes, &self.held(), self.exposure.is_some())
     }
