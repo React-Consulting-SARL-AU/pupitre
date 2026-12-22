@@ -5,13 +5,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{AnyWindowHandle, AppContext, Entity, HeadlessAppContext, Render, px, size};
+use serde_json::json;
 use terminal::settings::TerminalSettings;
 use terminal::view::TerminalView;
 use ui::{Appearance, Theme};
 
 use crate::demo;
 use crate::i18n::Locale;
+use crate::memory::remember;
 use crate::stores::navigation::{Navigation, ProjectTab, View};
+use crate::stores::snapshot::Snapshot;
 use crate::testing;
 use crate::views::Gallery;
 use crate::views::project::{ProjectPage, page};
@@ -161,6 +164,39 @@ fn screenshots_dashboard() {
     let window = shell_on(&mut cx, Locale::En, View::Dashboard);
 
     both_themes(&mut cx, window, "dashboard");
+}
+
+/// One folder open, one folded over a failed project, one folded around the project on screen.
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_sidebar_folders() {
+    let mut cx = headless();
+    let window = shell_on(&mut cx, Locale::Fr, View::Dashboard);
+    let mut snapshot = demo::recording("demo-atelier")
+        .unwrap_or_else(|| panic!("no recording"))
+        .snapshot;
+
+    for (project, dir) in snapshot.projects.iter_mut().zip([
+        "acme/flyleaf-api",
+        "studio-with-a-rather-long-name/web/intranet",
+        "flyleaf/billing-worker",
+        "flyleaf/vite-starter",
+    ]) {
+        project.dir = dir.to_owned();
+    }
+
+    cx.update(|cx| {
+        Snapshot::get(cx).update(cx, |held, cx| held.show("demo-atelier", snapshot, cx));
+        remember(
+            cx,
+            [(
+                "sidebarFoldedFolders",
+                json!({ "demo-atelier": ["flyleaf", "studio-with-a-rather-long-name/web"] }),
+            )],
+        );
+    });
+    project_page(&mut cx, "intranet");
+    both_themes(&mut cx, window, "sidebar-folders");
 }
 
 #[test]
