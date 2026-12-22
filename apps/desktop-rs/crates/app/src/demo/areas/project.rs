@@ -216,6 +216,17 @@ fn update(demo: &Demo, params: &Value) -> Answer {
             .collect();
     }
 
+    if let Some(dir) = patch.dir {
+        let path = format!("{PROJECTS_ROOT}/{dir}");
+
+        for process in &mut project.processes {
+            process.path = process.path.replacen(&project.path, &path, 1);
+        }
+
+        project.dir = dir;
+        project.path = path;
+    }
+
     project.repo = patch.repo.or(project.repo);
     project.branch = patch.branch.or(project.branch);
     project.boot = patch.boot.or(project.boot);
@@ -599,7 +610,7 @@ mod tests {
         let updated: contract::schema::ProjectAddResult = serde_json::from_value(answered(answer(
             &demo,
             "project.update",
-            &json!({ "name": "flyleaf-api", "patch": { "processes": processes, "boot": true, "repo": "git@gitlab.com:flyleaf/api.git" } }),
+            &json!({ "name": "flyleaf-api", "patch": { "processes": processes, "boot": true, "repo": "git@gitlab.com:flyleaf/api.git", "dir": "clients/api" } }),
         )))
         .unwrap_or_else(|error| panic!("{error}"));
 
@@ -608,6 +619,9 @@ mod tests {
             updated.repo.as_deref(),
             Some("git@gitlab.com:flyleaf/api.git")
         );
+        assert_eq!(updated.dir, "clients/api");
+        assert_eq!(updated.path, "/home/dev/projects/clients/api");
+        assert_eq!(updated.processes[0].path, updated.path);
         assert_eq!(updated.processes[0].routes, project.processes[0].routes);
         assert_eq!(
             recorded(&demo, "flyleaf-api").and_then(|project| project.boot),

@@ -1,7 +1,7 @@
 use gpui::{AnyElement, App, ElementId, Entity, IntoElement, ParentElement, Styled, Window, div};
 use ui::{
-    ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, ConfirmButton, IconName, ServiceLogo,
-    StatePill, TypeExt, WaitingLine,
+    ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, ConfirmButton, Flush, IconName,
+    ServiceLogo, SkeletonCards, StatePill, TypeExt, WaitingLine,
 };
 
 use crate::format::service_facts;
@@ -97,13 +97,14 @@ pub fn panel(
     let strings = t(cx);
     let words = &strings.services;
     let colors = cx.theme().colors;
+    let known = Catalog::get(cx).read(cx).name_of(module);
     let held = store.read(cx);
     let reloader = store.clone();
     let module_id = module.to_owned();
     let name = held
         .detail()
         .ready()
-        .map_or_else(|| module.to_owned(), |detail| detail.name.clone());
+        .map_or(known, |detail| detail.name.clone());
 
     let mut screen = Screen::new("service", name.clone())
         .eyebrow(words.panel_eyebrow)
@@ -112,12 +113,14 @@ pub fn panel(
             Button::new("service-back", words.panel_back)
                 .icon(IconName::ChevronLeft)
                 .variant(ButtonVariant::Discreet)
+                .flush(Flush::Start)
                 .on_click(|_, _, cx| back(cx)),
         )
         .action(
             Button::new("service-reload", words.panel_reload)
                 .icon(IconName::RefreshCw)
                 .variant(ButtonVariant::Discreet)
+                .loading(held.is_reading(cx))
                 .on_click(move |_, _, cx| {
                     reloader.update(cx, |store, cx| store.read(&module_id, cx));
                 }),
@@ -129,6 +132,11 @@ pub fn panel(
                 .child(WaitingLine::new(
                     "service-reading",
                     words.panel_waiting_title,
+                ))
+                .child(SkeletonCards::new(
+                    "service-skeleton",
+                    words.panel_waiting_title,
+                    2,
                 ))
                 .into_any_element();
         }

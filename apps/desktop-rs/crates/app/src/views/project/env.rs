@@ -1,7 +1,7 @@
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div};
 use ui::scale::u;
 use ui::{
-    ActiveTheme, Button, ButtonSize, ButtonVariant, ConfirmButton, IconName, TypeExt, WaitingLine,
+    ActiveTheme, Button, ButtonSize, ButtonVariant, ConfirmButton, IconName, SkeletonLines, TypeExt,
 };
 
 use crate::i18n::{fill, locale, t};
@@ -25,7 +25,8 @@ pub fn env_panel(page: &ProjectPage, cx: &mut Context<ProjectPage>) -> AnyElemen
 
     let env = match &page.env {
         Load::Loading => {
-            return WaitingLine::new("env-reading", strings.project.env_reading).into_any_element();
+            return SkeletonLines::new("env-reading", strings.project.env_reading, 2)
+                .into_any_element();
         }
         Load::Refused(error) => {
             let entity = cx.entity();

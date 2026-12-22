@@ -11,7 +11,7 @@ use gpui::{
 use serde_json::Value;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, CheckLine, ConfirmButton,
-    Fact, FactList, Icon, IconName, Inset, Link, Panel, Section, TypeExt,
+    Fact, FactList, Flush, Icon, IconName, Inset, Link, Panel, Section, TypeExt,
 };
 
 use crate::i18n::t;
@@ -338,6 +338,7 @@ pub fn destination(
                     .icon(IconName::RefreshCw)
                     .size(ButtonSize::Sm)
                     .variant(ButtonVariant::Discreet)
+                    .flush(Flush::Start)
                     .loading(applying)
                     .on_click(move |_, _, cx| page.update(cx, |page, cx| page.apply_held(cx))),
             )
@@ -375,7 +376,7 @@ pub fn destination(
                                         fingerprint(&recipient)
                                     },
                                 )
-                                .detail(words.connection_fingerprint_detail),
+                                .note(words.connection_fingerprint_detail),
                             ),
                     )
                     .children(resend),

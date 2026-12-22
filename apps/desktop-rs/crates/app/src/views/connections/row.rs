@@ -3,7 +3,7 @@ use std::f32::consts::FRAC_PI_2;
 use gpui::{
     AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Transformation, Window, div, prelude::FluentBuilder,
-    radians, svg,
+    radians, relative, svg,
 };
 use ui::scale::u;
 use ui::{ActiveTheme, IconName, ServiceLogo, StatusDot, StatusShape, Tone, TypeExt};
@@ -63,7 +63,8 @@ pub fn row(descriptor: Descriptor, window: &mut Window, cx: &mut App) -> AnyElem
         .items_center()
         .gap_3()
         .px_5()
-        .py(u(14.))
+        .py(u(10.))
+        .line_height(relative(1.5))
         .cursor_pointer()
         .hover(|style| style.bg(colors.raised))
         .on_click(move |_, _, cx| {

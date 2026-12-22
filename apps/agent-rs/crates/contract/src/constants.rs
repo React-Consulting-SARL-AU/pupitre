@@ -25,6 +25,9 @@ pub struct ProjectRulesConstants {
     pub port_span_max: i64,
     pub port_span_capability: String,
     pub repo_capability: String,
+    pub dir_capability: String,
+    pub dir_pattern: String,
+    pub dir_max: usize,
 }
 
 pub static PROJECT_RULES: LazyLock<ProjectRulesConstants> = LazyLock::new(|| const_of("ProjectRules"));

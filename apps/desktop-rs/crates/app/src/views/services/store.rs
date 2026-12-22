@@ -294,19 +294,24 @@ impl ServicesStore {
         &self.removal
     }
 
-    fn close(&mut self) {
-        self.open = None;
-        self.detail = Load::Loading;
+    /// What the last gestures left on the page, which a new reading makes stale; what was read stays shown.
+    fn forget_outcomes(&mut self) {
         self.problem = None;
         self.revealed.clear();
         self.copied = None;
         self.removal = Removal::Idle;
         self.forward_refused = None;
         self.pairing = None;
-        self.tunnel = None;
         self.tunnel_problem = None;
-        self.configuring = None;
         self.database = None;
+    }
+
+    fn close(&mut self) {
+        self.forget_outcomes();
+        self.open = None;
+        self.detail = Load::Loading;
+        self.tunnel = None;
+        self.configuring = None;
         self.dumps = None;
         self.imports.clear();
     }
@@ -444,6 +449,13 @@ impl ServicesStore {
         cx.notify();
     }
 
+    /// Whether the page on screen is being read, for the first time or again.
+    pub fn is_reading(&self, cx: &App) -> bool {
+        active(cx)
+            .zip(self.open.as_deref())
+            .is_some_and(|(server, module)| self.pending.is(&reading(&server, module)))
+    }
+
     pub fn read(&mut self, module: &str, cx: &mut Context<Self>) {
         let Some(server) = active(cx) else {
             return;
@@ -455,18 +467,35 @@ impl ServicesStore {
         let params = ModuleConfigParams {
             id: module.to_owned(),
         };
+        let target = server.clone();
         let work = async move {
             client
-                .call::<ServiceRestartResult>(&server, "service.status", params, Call::new())
+                .call::<ServiceRestartResult>(&target, "service.status", params, Call::new())
                 .await
         };
 
-        self.close();
+        if self.open.as_deref() == Some(module) && self.detail.ready().is_some() {
+            self.forget_outcomes();
+        } else {
+            self.close();
+        }
+
+        let (asked, on) = (module.to_owned(), server.clone());
+
         self.open = Some(module.to_owned());
-        self.gesture("service.status", cx, work, |store, answer, cx| {
-            store.detail = Load::from_answer(answer.map(ServiceDetail::from));
-            store.configure(cx);
-        });
+        self.gesture(
+            reading(&server, module),
+            cx,
+            work,
+            move |store, answer, cx| {
+                if store.open.as_deref() != Some(&asked) || active(cx).as_deref() != Some(&on) {
+                    return;
+                }
+
+                store.detail = Load::from_answer(answer.map(ServiceDetail::from));
+                store.configure(cx);
+            },
+        );
 
         if module.starts_with(EXPOSURE_PREFIX) {
             self.read_tunnel(cx);
@@ -988,6 +1017,12 @@ impl ServicesStore {
     }
 
     #[cfg(test)]
+    pub fn unanswered(&mut self, cx: &mut Context<Self>) {
+        self.detail = Load::Loading;
+        cx.notify();
+    }
+
+    #[cfg(test)]
     pub fn answered(&mut self, detail: ServiceDetail, cx: &mut Context<Self>) {
         self.detail = Load::Ready(detail);
         self.configure(cx);
@@ -1031,6 +1066,10 @@ pub fn exposure_of<'a>(
                 .provider
                 .is_some_and(|held| held.as_str() == provider)
     })
+}
+
+fn reading(server: &str, module: &str) -> String {
+    format!("service.status:{server}:{module}")
 }
 
 fn active(cx: &App) -> Option<String> {

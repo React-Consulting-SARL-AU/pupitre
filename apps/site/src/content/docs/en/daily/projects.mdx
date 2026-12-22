@@ -23,7 +23,13 @@ If a step needs something the machine does not have — a runtime you did not in
 
 ## Where it lives
 
-Projects sit under the directory you chose during `core.system`, one folder per project, owned by `dev`. The registry records the absolute path, so a project moved by hand is a project the agent can still find.
+Projects sit under the directory you chose during `core.system`, one folder per project, owned by `dev`.
+
+To sort them by client or company, give a project a subfolder: when you add it, or later in its **Configuration** tab, under **General**. With the subfolder `acme`, the project `shop` lives in `acme/shop`, and the sidebar and the dashboard group the projects of one subfolder together. A subfolder's name holds no space.
+
+Moving a project carries its whole folder, uncommitted work included. What was running stops, then starts again in the new place; its addresses do not change. If you moved the folder by hand, give the project the same subfolder in the app: it follows without touching the files.
+
+Some tools remember the old path. A Python virtual environment has to be reinstalled, and the past conversations of Claude Code or Codex stay attached to the old folder.
 
 ## Running and stopping
 

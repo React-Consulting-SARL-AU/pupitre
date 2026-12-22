@@ -2766,6 +2766,12 @@
               "maxLength": 2048,
               "pattern": "^[^-\\s]\\S*$"
             },
+            "dir": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$"
+            },
             "branch": {
               "type": "string",
               "minLength": 1,
@@ -8104,7 +8110,10 @@
         "port_span_max": 100,
         "port_span_default": 10,
         "port_span_capability": "port_span",
-        "repo_capability": "project_repo"
+        "repo_capability": "project_repo",
+        "dir_capability": "project_dir",
+        "dir_pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$",
+        "dir_max": 200
       }
     },
     "DbQuery": {

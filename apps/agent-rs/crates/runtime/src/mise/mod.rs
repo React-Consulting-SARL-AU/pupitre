@@ -13,7 +13,7 @@ mod pin;
 mod runtime;
 
 pub use cli::Cli;
-pub use pin::{LOCAL_CONFIG, pin};
+pub use pin::{LOCAL_CONFIG, pin, trust};
 pub use runtime::{GO, JAVA, NODE, PHP, PYTHON, RUBY, RUST, Runtime, runtime_of, runtimes};
 
 pub const BIN_DIR: &str = "/home/dev/.local/bin";

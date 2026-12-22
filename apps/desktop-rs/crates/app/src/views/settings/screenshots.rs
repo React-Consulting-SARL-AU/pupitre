@@ -4,6 +4,7 @@ use gpui::HeadlessAppContext;
 
 use crate::i18n::Locale;
 use crate::screenshots::{both_themes, shell_on};
+use crate::stores::account::AccountArea;
 use crate::stores::navigation::{Navigation, SettingsSection, View};
 use crate::views::connections::providers::Settings;
 use crate::views::connections::store::ConnectionsStore;
@@ -41,6 +42,27 @@ fn screenshots_settings() {
         });
         both_themes(&mut cx, window, name);
     }
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_settings_account_reading() {
+    let mut cx = headless();
+    let window = shell_on(&mut cx, Locale::En, View::Settings);
+
+    cx.update(|cx| {
+        Navigation::get(cx).update(cx, |navigation, cx| {
+            navigation.set_settings_section(SettingsSection::Account, cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        AccountArea::get(cx).update(cx, |area, cx| {
+            area.state = None;
+            cx.notify();
+        });
+    });
+    both_themes(&mut cx, window, "settings-account-reading");
 }
 
 /// One account connected, a token opening two accounts asking which one, the agents declared.

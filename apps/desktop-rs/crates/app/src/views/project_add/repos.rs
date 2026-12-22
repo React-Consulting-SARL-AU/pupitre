@@ -11,7 +11,7 @@ use platform::GithubRepo;
 use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, Field, Icon, IconButton,
-    IconName, ScrollArea, TextField, TypeExt, WaitingNotice,
+    IconName, ScrollArea, TextField, TypeExt, WaitingNotice, beside_field,
 };
 
 use crate::format::since;
@@ -269,7 +269,7 @@ fn search(
                 .items_end()
                 .gap_2()
                 .child(div().flex_1().min_w_0().child(field))
-                .child(refresh),
+                .child(beside_field(refresh)),
         )
         .children(list)
         .into_any_element()

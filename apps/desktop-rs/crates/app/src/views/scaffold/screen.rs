@@ -1,6 +1,6 @@
 use gpui::{
     AnyElement, App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, prelude::FluentBuilder,
+    SharedString, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use ui::scale::u;
 use ui::tokens::SPACE_SECTION;
@@ -173,6 +173,18 @@ impl RenderOnce for Screen {
                 .pt(u(20.))
                 .when(!tabbed, |band| {
                     band.pb_6().border_b_1().border_color(colors.line)
+                })
+                // The tabs draw their line inside the gutters: this one carries it to the edges of the band.
+                .when(tabbed, |band| {
+                    band.relative().child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom_0()
+                            .h(px(1.))
+                            .bg(colors.line),
+                    )
                 })
                 .child(inner(div()).child(header).children(tabs)),
         };

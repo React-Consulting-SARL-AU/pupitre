@@ -187,7 +187,11 @@ fn steps_list(steps: &[StepEntry], cx: &App) -> Option<AnyElement> {
     Some(
         Panel::new()
             .list()
-            .children(steps.iter().map(|step| step_row(step, false, now, cx)))
+            .children(
+                steps
+                    .iter()
+                    .map(|step| div().px_4().child(step_row(step, false, now, cx))),
+            )
             .into_any_element(),
     )
 }

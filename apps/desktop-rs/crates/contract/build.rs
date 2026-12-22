@@ -815,6 +815,30 @@ const TABLES: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "schema",
+        "PROJECT_REPO_CAPABILITY",
+        "str",
+        "/$defs/ProjectRules/const/repo_capability",
+    ),
+    (
+        "schema",
+        "PROJECT_DIR_CAPABILITY",
+        "str",
+        "/$defs/ProjectRules/const/dir_capability",
+    ),
+    (
+        "schema",
+        "PROJECT_DIR_PATTERN",
+        "str",
+        "/$defs/ProjectRules/const/dir_pattern",
+    ),
+    (
+        "schema",
+        "PROJECT_DIR_MAX",
+        "u64",
+        "/$defs/ProjectRules/const/dir_max",
+    ),
+    (
+        "schema",
         "FOLLOW_LIMIT_MS",
         "u64",
         "/$defs/Follow/const/limit_ms",

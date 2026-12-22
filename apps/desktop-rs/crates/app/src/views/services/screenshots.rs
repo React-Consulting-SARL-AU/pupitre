@@ -60,8 +60,10 @@ fn screenshots_service_tabs() {
         Navigation::get(cx).update(cx, |navigation, cx| navigation.open_service("db.mysql", cx));
     });
     cx.run_until_parked();
-    cx.update(|cx| ServicesStore::get(cx).update(cx, |store, cx| store.answered(mysql(), cx)));
+    cx.update(|cx| ServicesStore::get(cx).update(cx, |store, cx| store.unanswered(cx)));
+    both_themes(&mut cx, window, "service-mysql-reading");
 
+    cx.update(|cx| ServicesStore::get(cx).update(cx, |store, cx| store.answered(mysql(), cx)));
     both_themes(&mut cx, window, "service-mysql-overview");
 
     pick(&mut cx, ServiceTab::Configuration);

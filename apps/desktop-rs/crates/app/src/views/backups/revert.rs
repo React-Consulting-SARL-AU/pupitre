@@ -8,8 +8,8 @@ use gpui::{
 };
 use gpui_base::input::{InputEvent, InputState};
 use ui::{
-    ActiveTheme, Button, ButtonVariant, CheckLine, Dialog, DialogWidth, Field, FieldText, IconName,
-    Inset, Panel, PhaseState, TextField, TypeExt, WaitingNotice,
+    ActiveTheme, Button, ButtonVariant, CheckLine, Dialog, DialogWidth, Field, FieldText, Flush,
+    IconName, Inset, Panel, PhaseState, TextField, TypeExt, WaitingNotice,
 };
 
 use crate::i18n::{Strings, fill, locale, t};
@@ -263,6 +263,7 @@ pub fn revert_progress(
             Button::new("backup-revert-dismiss", words.revert_dismiss)
                 .icon(IconName::X)
                 .variant(ButtonVariant::Discreet)
+                .flush(Flush::End)
                 .on_click(move |_, window, cx| dismiss(window, cx)),
         );
     }

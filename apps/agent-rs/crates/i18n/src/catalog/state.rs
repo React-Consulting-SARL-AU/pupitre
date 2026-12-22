@@ -360,12 +360,71 @@ pub(crate) static CATALOG: &[(&str, Message)] = &[
             en: "the clone still follows its old repository, git refused to change origin: %s",
         },
     ),
+    (
+        "state.project.warning.worktrees",
+        Message {
+            fr: "le projet est déplacé, mais git n'a pas pu suivre ses arbres de travail (worktrees) : %s",
+            en: "the project moved, but git could not follow its worktrees: %s",
+        },
+    ),
+    (
+        "state.project.warning.trust",
+        Message {
+            fr: "le projet est déplacé, mais mise refuse encore ses versions épinglées dans le nouveau dossier : %s",
+            en: "the project moved, but mise still refuses its pinned versions in the new folder: %s",
+        },
+    ),
+    (
+        "state.project.warning.service",
+        Message {
+            fr: "%s tourne sous systemd : son unité désigne encore l'ancien dossier, à remplacer par %s",
+            en: "%s runs under systemd: its unit still names the old folder, to replace with %s",
+        },
+    ),
+    (
+        "state.project.move.part",
+        Message {
+            fr: "le dossier de %s fait partie du dépôt cloné dans %s",
+            en: "the folder of %s is part of the repository cloned in %s",
+        },
+    ),
+    (
+        "state.project.move.part.fix",
+        Message {
+            fr: "Le sortir de ce dépôt casserait ses fichiers suivis par Git : laissez-le où il est.",
+            en: "Taking it out would break the files Git tracks there: leave it where it is.",
+        },
+    ),
+    (
+        "state.project.move.repository",
+        Message { fr: "%s est à l'intérieur du dépôt cloné dans %s", en: "%s is inside the repository cloned in %s" },
+    ),
+    (
+        "state.project.move.repository.fix",
+        Message { fr: "Choisissez un dossier qui n'est pas dans un dépôt.", en: "Choose a folder that is not inside a repository." },
+    ),
+    (
+        "state.project.move.taken.fix",
+        Message { fr: "Videz ce dossier ou choisissez-en un autre.", en: "Empty that folder or choose another one." },
+    ),
+    ("state.project.move.failed", Message { fr: "%s n'a pas pu être déplacé vers %s : %s", en: "%s could not be moved to %s: %s" }),
+    (
+        "state.project.move.failed.fix",
+        Message { fr: "Le projet reste dans %s, rien n'a changé.", en: "The project stays in %s, nothing changed." },
+    ),
     ("state.project.warning.stop", Message { fr: "%s n'a pas pu être arrêté : %s", en: "%s could not be stopped: %s" }),
     (
         "state.project.warning.start",
         Message {
             fr: "%s n'a pas pu démarrer sur sa nouvelle commande et reste arrêté : %s",
             en: "%s could not start on its new command and is left stopped: %s",
+        },
+    ),
+    (
+        "state.project.warning.restart",
+        Message {
+            fr: "%s n'a pas pu redémarrer dans son nouveau dossier et reste arrêté : %s",
+            en: "%s could not start again in its new folder and is left stopped: %s",
         },
     ),
     (

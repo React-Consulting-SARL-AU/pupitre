@@ -14,6 +14,43 @@ pub(crate) static CATALOG: &[(&str, Message)] = &[
         "registry.dir.invalid.fix",
         Message { fr: "Donnez un chemin relatif à %s, sans « .. ».", en: r#"Give a path relative to %s, without ".."."# },
     ),
+    ("registry.dir.unfit", Message { fr: "un projet ne peut pas aller dans « %s »", en: "a project cannot move to \"%s\"" }),
+    (
+        "registry.dir.unfit.fix",
+        Message {
+            fr: "Donnez un chemin sous le dossier des projets, par exemple « acme/site » : lettres, chiffres, point, tiret et tiret bas, sans espace.",
+            en: "Give a path under the projects folder, for example \"acme/site\": letters, digits, dot, dash and underscore, without a space.",
+        },
+    ),
+    ("registry.dir.root", Message { fr: "%s occupe tout le dossier des projets", en: "%s takes up the whole projects folder" }),
+    (
+        "registry.dir.root.fix",
+        Message {
+            fr: "Donnez-lui un dossier à lui avant de le déplacer : supprimez-le de Pupitre, puis ajoutez-le de nouveau.",
+            en: "Give it a folder of its own before moving it: remove it from Pupitre, then add it again.",
+        },
+    ),
+    ("registry.dir.inside", Message { fr: "%s est à l'intérieur du projet %s lui-même", en: "%s is inside project %s itself" }),
+    ("registry.dir.inside.fix", Message { fr: "Choisissez un dossier en dehors du projet.", en: "Choose a folder outside the project." }),
+    ("registry.dir.entangled", Message { fr: "les projets %s et %s partagent un même dossier", en: "projects %s and %s share one folder" }),
+    (
+        "registry.dir.entangled.fix",
+        Message {
+            fr: "Le déplacer emporterait les fichiers de %s : ces deux projets restent où ils sont.",
+            en: "Moving it would carry the files of %s away: these two projects stay where they are.",
+        },
+    ),
+    (
+        "registry.dir.overlaps",
+        Message { fr: "le dossier %s empiète sur celui du projet %s", en: "folder %s overlaps the one of project %s" },
+    ),
+    (
+        "registry.dir.overlaps.fix",
+        Message {
+            fr: "Choisissez un dossier qui n'est pas celui d'un projet, ni à l'intérieur.",
+            en: "Choose a folder that is neither a project's nor inside one.",
+        },
+    ),
     ("registry.port.invalid", Message { fr: "port invalide : %d", en: "invalid port: %d" }),
     (
         "registry.port.invalid.fix",

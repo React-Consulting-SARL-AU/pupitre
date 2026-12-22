@@ -1,0 +1,31 @@
+---
+title: Pupitre 3.4.0, vos projets rangés en sous-dossiers
+description: Rangez les projets d'un serveur par client ou par société, dans l'app ou par le connecteur MCP, sans changer leurs adresses.
+locale: fr
+version: 3.4.0
+channel: stable
+date: 2026-12-22
+order: 42
+---
+
+## L'app
+
+- **Rangez vos projets dans des sous-dossiers**, par client ou par société par exemple. Le sous-dossier se choisit à l'ajout d'un projet, ou plus tard dans son onglet Configuration, partie Général. La barre latérale et le tableau de bord regroupent les projets d'un même sous-dossier.
+- **Actualiser un service, l'état Git ou un diff garde à l'écran ce qui y était** pendant la lecture. La réponse tardive d'un service ne s'affiche plus sur la page d'un autre.
+- **Des écrans plus réguliers** : boutons alignés, tuiles du tableau de bord de même hauteur, onglets dont les lettres ne sont plus rognées.
+- **Sur macOS, l'icône de la barre des menus n'a plus d'info-bulle** : le nom Pupitre pouvait rester affiché en haut de l'écran.
+
+## Le connecteur MCP
+
+- **Votre agent de code peut ranger les projets à votre place.** Le connecteur `pupitre` change le sous-dossier d'un projet et son dépôt Git, en plus de ses adresses. L'app vous montre chaque changement et vous demande de l'autoriser.
+
+## L'agent
+
+- **Déplacer un projet emporte tout son dossier**, travail non commité compris. Ce qui tournait s'arrête, puis redémarre au nouvel endroit, et les adresses ne changent pas. Si le déplacement échoue, le projet reste dans son ancien dossier.
+- **Un dossier déjà déplacé à la main est suivi** : donnez au projet le même sous-dossier dans l'app, les fichiers ne sont pas touchés.
+
+## Limites connues
+
+- **Déplacer un projet demande l'agent 3.4.0** : l'app vous invite à mettre à jour le serveur avant.
+- **Le nom d'un sous-dossier ne contient pas d'espace.**
+- **Certains outils retiennent l'ancien chemin.** Un environnement virtuel Python est à réinstaller, et les conversations passées de Claude Code ou de Codex restent attachées à l'ancien dossier.

@@ -102,7 +102,7 @@ fn read(status: &BackupStatusResult, cx: &App) -> Vec<gpui::AnyElement> {
                     .child(Fact::new(words.status_next, next))
                     .child(
                         Fact::new(words.status_every, frequency(locale, status.interval_hours))
-                            .detail(keep),
+                            .note(keep),
                     ),
             )
             .into_any_element(),

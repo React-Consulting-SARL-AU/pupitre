@@ -433,6 +433,7 @@ impl ProjectPage {
                 let answer = client.call::<T>(&server, cmd, params, Call::new()).await;
 
                 let _ = this.update(cx, |page, cx| {
+                    page.reads.remove(kind);
                     land(page, answer);
                     cx.notify();
                 });
@@ -441,9 +442,16 @@ impl ProjectPage {
         cx.notify();
     }
 
+    pub fn is_reading(&self, kind: &str) -> bool {
+        self.reads.contains_key(kind)
+    }
+
     /// The only read that leaves the machine: never on a timer, and stamped so an old answer is not taken as live.
+    /// What was read stays on screen until the new answer lands.
     pub fn read_git(&mut self, cx: &mut Context<Self>) {
-        self.git = GitReading::Reading;
+        if !matches!(self.git, GitReading::Read { .. }) {
+            self.git = GitReading::Reading;
+        }
 
         let project = self.named();
 
@@ -523,7 +531,9 @@ impl ProjectPage {
     }
 
     pub fn read_tree(&mut self, cx: &mut Context<Self>) {
-        self.tree = Load::Loading;
+        if self.tree.ready().is_none() {
+            self.tree = Load::Loading;
+        }
 
         let project = self.named();
 
@@ -602,6 +612,7 @@ impl ProjectPage {
             |page, answer, cx| match answer {
                 Ok(_) => {
                     page.branch_form = BranchForm::default();
+                    page.git = GitReading::Reading;
                     page.read_branches(cx);
                     page.read_git(cx);
                 }

@@ -2,8 +2,8 @@ use gpui::{
     AnyElement, Context, IntoElement, ParentElement, Styled, Window, div, prelude::FluentBuilder,
 };
 use ui::{
-    ActiveTheme, Button, ButtonSize, ButtonVariant, FieldText, IconButton, IconName, TextField,
-    TypeExt,
+    ActiveTheme, Button, ButtonSize, ButtonVariant, FieldText, Flush, IconButton, IconName,
+    TextField, TypeExt, beside_field,
 };
 
 use super::screen::{Binding, ConfigScreen};
@@ -82,7 +82,7 @@ impl ConfigScreen {
                     .items_start()
                     .gap_2()
                     .child(div().flex_1().min_w_0().child(control))
-                    .when(rows > least, |line| line.child(removed))
+                    .when(rows > least, |line| line.child(beside_field(removed)))
                     .into_any_element()
             })
             .collect();
@@ -110,6 +110,7 @@ impl ConfigScreen {
                 .icon(IconName::Plus)
                 .size(ButtonSize::Sm)
                 .variant(ButtonVariant::Discreet)
+                .flush(Flush::Start)
                 .on_click(cx.listener(move |screen, _, _, cx| {
                     screen.set_items(&owner, &list, grown.clone(), cx);
                 }))

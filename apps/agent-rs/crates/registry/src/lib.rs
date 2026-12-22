@@ -18,7 +18,7 @@ pub use decode::Mismatch;
 pub use environment::{ENVIRONMENT_FILE, Environment, EnvironmentDocument, EnvironmentPlace, list, machine_environment};
 pub use file::{File, Patch, not_found, parse_local};
 pub use scan::syntax_error;
-pub use validate::{RouteRequest, resolve_routes};
+pub use validate::{RouteRequest, resolve_routes, same_dir};
 
 pub const DEFAULT_CONF: &str = "/etc/pupitre/projects.conf";
 pub const DEFAULT_LOCAL: &str = "/etc/pupitre/projects.local.json";
@@ -47,6 +47,7 @@ pub fn port_span_max() -> i64 {
 }
 
 static NAME: LazyLock<Regex> = LazyLock::new(|| gocompat::regex::must("^[a-z0-9][a-z0-9._-]*$"));
+static DIR: LazyLock<Regex> = LazyLock::new(|| gocompat::regex::must(&contract::PROJECT_RULES.dir_pattern));
 static SUBDOMAIN: LazyLock<Regex> = LazyLock::new(|| gocompat::regex::must(&format!(r"^{SUB_LABEL}(?:\.{SUB_LABEL})*$")));
 static LABEL: LazyLock<Regex> = LazyLock::new(|| gocompat::regex::must(&format!("^{SUB_LABEL}$")));
 static HOSTNAME: LazyLock<Regex> = LazyLock::new(|| gocompat::regex::must(&format!(r"^{SUB_LABEL}(?:\.{SUB_LABEL})+$")));

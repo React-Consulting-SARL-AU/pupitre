@@ -290,11 +290,17 @@ fn actions(onboarding: &Entity<Onboarding>, probe: &ProbeResult, cx: &App) -> gp
             })
     };
 
-    let row = div().flex().flex_wrap().items_center().gap_2();
+    let row = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .justify_end()
+        .gap_2()
+        .child(pick_another(onboarding, cx));
 
     // Any other button would promise an install an incompatible machine cannot take.
     if kind == ProbeResultVerdictKind::Incompatible {
-        return row.child(pick_another(onboarding, cx));
+        return row;
     }
 
     row.children((kind == ProbeResultVerdictKind::Bare).then(|| {
@@ -339,5 +345,4 @@ fn actions(onboarding: &Entity<Onboarding>, probe: &ProbeResult, cx: &App) -> gp
             Event::NeedsAgent,
         )
     }))
-    .child(pick_another(onboarding, cx))
 }

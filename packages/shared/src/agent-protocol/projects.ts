@@ -11,6 +11,7 @@ import {
   ProcessDirSchema,
   ProcessIdSchema,
   ProcessStateSchema,
+  ProjectDirSchema,
   ProjectNameSchema,
   ProjectRegistrationSchema,
   ProjectRuntimesSchema,
@@ -95,6 +96,8 @@ export type ProcessPatch = z.infer<typeof ProcessPatchSchema>
 const ProjectPatchSchema = z.strictObject({
   // Points the clone's origin at it; sent only to an agent announcing PROJECT_REPO_CAPABILITY.
   repo: GitRepositorySchema.optional(),
+  // Moves the folder there; sent only to an agent announcing PROJECT_DIR_CAPABILITY.
+  dir: ProjectDirSchema.optional(),
   branch: GitBranchSchema.optional(),
   boot: z.boolean().optional(),
   // Replaces the whole map: a missing tool goes back to the machine's default.

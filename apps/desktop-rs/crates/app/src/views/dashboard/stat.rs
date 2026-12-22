@@ -76,6 +76,7 @@ impl RenderOnce for Stat {
         });
 
         Panel::new()
+            .w_full()
             .min_w_0()
             .child(
                 div()

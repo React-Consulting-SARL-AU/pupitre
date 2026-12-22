@@ -353,7 +353,34 @@ pub fn update_lines(
     patch: &ProjectUpdateParamsPatch,
 ) -> Vec<ChangeLine> {
     let mut lines = Vec::new();
+    let held_dir = held.map(|project| project.dir.as_str());
+    let held_repo = held.and_then(|project| project.repo.as_deref());
     let held_branch = held.and_then(|project| project.branch.as_deref());
+
+    if let Some(dir) = patch.dir.as_deref().filter(|dir| Some(*dir) != held_dir) {
+        lines.push(line(changed(
+            say,
+            "mcpFieldDir",
+            held_dir,
+            Some(dir),
+            "mcpNone",
+        )));
+        lines.push(line(say.say("mcpMoves", &[])));
+    }
+
+    if let Some(repo) = patch
+        .repo
+        .as_deref()
+        .filter(|repo| Some(*repo) != held_repo)
+    {
+        lines.push(line(changed(
+            say,
+            "mcpFieldRepo",
+            held_repo,
+            Some(repo),
+            "mcpNone",
+        )));
+    }
 
     if let Some(branch) = patch
         .branch
@@ -419,27 +446,26 @@ pub fn update_lines(
 }
 
 pub fn add_lines(say: &dyn Say, project: &ProjectAddParams) -> Vec<ChangeLine> {
-    let source = match &project.repo {
-        Some(repo) => {
-            let value = match &project.branch {
-                Some(branch) => format!("{repo} ({branch})"),
-                None => repo.clone(),
-            };
-
-            say.say(
-                "mcpSet",
-                &[("field", &say.say("mcpFieldRepo", &[])), ("value", &value)],
-            )
-        }
-        None => say.say(
+    let set = |field: &str, value: &str| {
+        line(say.say(
             "mcpSet",
-            &[
-                ("field", &say.say("mcpFieldDir", &[])),
-                ("value", &project.dir),
-            ],
-        ),
+            &[("field", &say.say(field, &[])), ("value", value)],
+        ))
     };
-    let mut lines = vec![line(source)];
+    let mut lines = Vec::new();
+
+    if let Some(repo) = &project.repo {
+        let value = match &project.branch {
+            Some(branch) => format!("{repo} ({branch})"),
+            None => repo.clone(),
+        };
+
+        lines.push(set("mcpFieldRepo", &value));
+    }
+
+    if project.repo.is_none() || project.dir != project.name {
+        lines.push(set("mcpFieldDir", &project.dir));
+    }
 
     for process in project.processes.iter().map(ProcessView::from) {
         lines.push(new_process(say, &process));
@@ -577,6 +603,7 @@ pub(crate) mod tests {
                 "mcpLocalRoute" => "{label}, on the server only",
                 "mcpModuleInstall" => "Install or reconfigure {subject} on {server}?",
                 "mcpModuleUninstall" => "Uninstall {subject} from {server}?",
+                "mcpMoves" => "What runs in it stops, then starts again in the new folder",
                 "mcpNoChange" => "Nothing changes: the project already reads this way.",
                 "mcpNone" => "none",
                 "mcpOpen" => "Its addresses open to anyone, without an access key",
@@ -662,6 +689,40 @@ pub(crate) mod tests {
                 "  Restarts with its new command",
                 "  Address shop: port 3000 → 3001",
                 "New process worker: bun worker, port 4000",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_move_and_another_repository_are_said() {
+        let lines = update_lines(
+            &English,
+            Some(&project()),
+            &patch(json!({ "dir": "acme/shop", "repo": "https://github.com/acme/shop.git" })),
+        );
+
+        assert_eq!(
+            texts(&lines),
+            [
+                "Folder: shop → acme/shop",
+                "What runs in it stops, then starts again in the new folder",
+                "Repository: https://github.com/o/shop.git → https://github.com/acme/shop.git",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_clone_sorted_in_a_folder_says_where_it_goes() {
+        let params: ProjectAddParams = serde_json::from_value(json!({
+            "name": "blog", "dir": "acme/blog", "repo": "https://github.com/o/blog.git", "protected": true, "processes": []
+        }))
+        .expect("params");
+
+        assert_eq!(
+            texts(&add_lines(&English, &params)),
+            [
+                "Repository: https://github.com/o/blog.git",
+                "Folder: acme/blog",
             ]
         );
     }

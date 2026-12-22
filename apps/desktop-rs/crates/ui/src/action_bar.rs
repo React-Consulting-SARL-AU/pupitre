@@ -72,7 +72,6 @@ impl RenderOnce for ActionBar {
 
         div()
             .w_full()
-            .mt_2()
             .border_t_1()
             .border_color(colors.line)
             .bg(colors.surface)

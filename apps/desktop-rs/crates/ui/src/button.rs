@@ -32,6 +32,13 @@ pub enum ButtonSize {
     Md,
 }
 
+/// The side on which a discreet button's words line up with what is above and below it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flush {
+    Start,
+    End,
+}
+
 type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// What each variant looks like at rest, under the pointer and while pressed.
@@ -163,6 +170,7 @@ pub struct Button {
     hint: Option<SharedString>,
     accessible: Option<SharedString>,
     look: Look,
+    flush: Option<Flush>,
     on_click: Option<OnClick>,
 }
 
@@ -180,6 +188,7 @@ impl Button {
             hint: None,
             accessible: None,
             look: Look::Live,
+            flush: None,
             on_click: None,
         }
     }
@@ -229,6 +238,12 @@ impl Button {
 
     pub fn look(mut self, look: Look) -> Self {
         self.look = look;
+        self
+    }
+
+    /// For a discreet button at the edge of its column: its padding hangs outside, so its words meet the edge.
+    pub fn flush(mut self, side: Flush) -> Self {
+        self.flush = Some(side);
         self
     }
 
@@ -343,6 +358,10 @@ impl RenderOnce for Button {
             .id(child_id(&self.id, "frame"))
             .flex()
             .min_w_0()
+            .when_some(self.flush, |frame, side| match side {
+                Flush::Start => frame.ml(u(-x)),
+                Flush::End => frame.mr(u(-x)),
+            })
             .child(base);
 
         match self.hint {

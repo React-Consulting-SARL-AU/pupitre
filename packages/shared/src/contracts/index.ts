@@ -31,6 +31,9 @@ import {
   PORT_SPAN_CAPABILITY,
   PORT_SPAN_DEFAULT,
   PORT_SPAN_MAX,
+  PROJECT_DIR_CAPABILITY,
+  PROJECT_DIR_MAX,
+  PROJECT_DIR_PATTERN,
   PROJECT_REPO_CAPABILITY,
   ProjectSchema,
 } from "../agent-protocol/state"
@@ -232,6 +235,9 @@ export const CONTRACT_CONSTANTS: Readonly<Record<string, JsonObject>> = {
       port_span_default: PORT_SPAN_DEFAULT,
       port_span_capability: PORT_SPAN_CAPABILITY,
       repo_capability: PROJECT_REPO_CAPABILITY,
+      dir_capability: PROJECT_DIR_CAPABILITY,
+      dir_pattern: PROJECT_DIR_PATTERN.source,
+      dir_max: PROJECT_DIR_MAX,
     },
   },
   DbQuery: {

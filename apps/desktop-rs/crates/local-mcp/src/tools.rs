@@ -70,7 +70,8 @@ The configuration is checked first; the owner then allows or refuses in the app.
         "project_add" => (
             "Declare a project",
             "Declare a project on the server: its repository, branch and processes. Use project_detect first to read the processes from the repository. \
-Without a repository (repo omitted) the project is created from scratch: dir names a new folder under the projects folder and the agent makes it. The owner allows or refuses in the app.",
+Without a repository (repo omitted) the project is created from scratch: dir names a new folder under the projects folder and the agent makes it. \
+dir may be nested to sort projects by owner or client, for instance acme/shop: the folders on the way are made. The owner allows or refuses in the app.",
         ),
         "project_detect" => (
             "Detect a project",
@@ -86,7 +87,9 @@ Without a repository (repo omitted) the project is created from scratch: dir nam
         ),
         "project_update" => (
             "Change a project",
-            "Change a declared project's settings with a patch: branch, boot, protected, runtimes, processes. processes replaces the whole list: \
+            "Change a declared project's settings with a patch: dir, repo, branch, boot, protected, runtimes, processes. \
+dir moves the project's folder under the projects folder, for instance from shop to acme/shop: what runs in it stops, the folder moves with its uncommitted work, \
+and what ran starts again; its addresses do not change. repo points the clone's origin at another address. The addresses are the routes of processes, which replaces the whole list: \
 send every process complete, as project_list gives it, install included, or what is left out goes back to its default. The owner allows or refuses in the app.",
         ),
         "servers" => (

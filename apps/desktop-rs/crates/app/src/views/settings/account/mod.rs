@@ -11,7 +11,9 @@ mod usage;
 use gpui::{
     AnyElement, App, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div,
 };
-use ui::{Section, WaitingLine};
+use ui::scale::u;
+use ui::tokens::SPACE_GUTTER;
+use ui::{Section, SkeletonCards, WaitingLine};
 
 use crate::i18n::t;
 use crate::stores::account::approvals::Approvals;
@@ -67,7 +69,14 @@ impl Render for AccountPanel {
         let held = self.area.read(cx);
 
         let Some(state) = held.state.clone() else {
-            return WaitingLine::new("account-reading", t(cx).account.reading_title)
+            let title = t(cx).account.reading_title;
+
+            return div()
+                .flex()
+                .flex_col()
+                .gap(u(SPACE_GUTTER))
+                .child(WaitingLine::new("account-reading", title))
+                .child(SkeletonCards::new("account-skeleton", title, 2))
                 .into_any_element();
         };
 

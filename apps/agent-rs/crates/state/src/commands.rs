@@ -102,6 +102,7 @@ struct AddParams {
 #[serde(default)]
 struct PatchParams {
     repo: Option<String>,
+    dir: Option<String>,
     branch: Option<String>,
     boot: Option<bool>,
     runtimes: Option<BTreeMap<String, String>>,
@@ -232,6 +233,7 @@ pub fn register_commands(server: &mut Server, reader: Arc<Reader>) {
     handle(server, "project.update", reader, |reader, _, params: UpdateParams| {
         let patch = UpdatePatch {
             repo: params.patch.repo,
+            dir: params.patch.dir,
             branch: params.patch.branch,
             boot: params.patch.boot,
             runtimes: params.patch.runtimes,

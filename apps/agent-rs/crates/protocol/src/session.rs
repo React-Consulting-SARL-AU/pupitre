@@ -78,6 +78,7 @@ impl Server {
         if self.has("project.add") {
             capabilities.push(contract::PROJECT_RULES.port_span_capability.clone());
             capabilities.push(contract::PROJECT_RULES.repo_capability.clone());
+            capabilities.push(contract::PROJECT_RULES.dir_capability.clone());
             capabilities.sort();
         }
 

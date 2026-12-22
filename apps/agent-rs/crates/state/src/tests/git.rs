@@ -66,8 +66,8 @@ impl Sys for AsMe {
         sys::Real.write_file_in(root, rel, owner, data)
     }
 
-    fn mkdir_in(&self, root: &str, rel: &str, owner: &str) -> sys::Result<()> {
-        sys::Real.mkdir_in(root, rel, owner)
+    fn mkdir_in(&self, root: &str, rel: &str, _: &str) -> sys::Result<()> {
+        sys::Real.mkdir_in(root, rel, "")
     }
 
     fn rename_in(&self, root: &str, from: &str, to: &str) -> sys::Result<()> {
@@ -449,6 +449,43 @@ fn update_points_the_clone_at_the_moved_repository_and_keeps_its_work() {
     assert_eq!(run(&repo.work, &["git", "remote", "get-url", "origin"]).trim(), moved, "the clone follows the moved repository");
     assert!(repo.reader.pull("site").unwrap().pulled, "the pull reads from the moved repository");
     assert!(Path::new(&join(&repo.work, "notes.md")).exists(), "the uncommitted work stays in the clone");
+}
+
+#[test]
+fn update_moves_the_clone_with_its_work_and_its_worktrees() {
+    let repo = git_fixture();
+    declared_on_the_clone(&repo);
+    let beside = join(&repo.projects, "web-hotfix");
+    run(&repo.work, &["git", "worktree", "add", "--quiet", ".worktrees/feature", "-b", "feature"]);
+    run(&repo.work, &["git", "worktree", "add", "--quiet", &beside, "-b", "hotfix"]);
+
+    let moved = repo.reader.update("site", UpdatePatch { dir: Some("acme/web".into()), ..UpdatePatch::default() }).unwrap();
+
+    let root = join(&repo.projects, "acme/web");
+    assert!(!moved.warnings.iter().any(|warning| warning.contains("git")), "{:?}", moved.warnings);
+    assert!(Path::new(&join(&root, "notes.md")).exists() && !Path::new(&repo.work).exists(), "the uncommitted work came along");
+    assert!(repo.reader.pull("site").unwrap().pulled, "the clone still pulls");
+
+    for tree in [join(&root, ".worktrees/feature"), beside] {
+        run(&tree, &["git", "status", "--porcelain"]);
+    }
+
+    assert!(!run(&root, &["git", "worktree", "list", "--porcelain"]).contains("prunable"), "every worktree is found again");
+}
+
+#[test]
+fn update_moves_a_project_that_is_itself_a_worktree() {
+    let repo = git_fixture();
+    write(&join(&parent(&repo.origin), "projects.conf"), "");
+    let main = join(&repo.projects, "main");
+    std::fs::rename(&repo.work, &main).unwrap();
+    run(&main, &["git", "worktree", "add", "--quiet", &repo.work, "-b", "feature"]);
+    declared_on_the_clone(&repo);
+
+    repo.reader.update("site", UpdatePatch { dir: Some("acme/web".into()), ..UpdatePatch::default() }).unwrap();
+
+    let listed = run(&main, &["git", "worktree", "list", "--porcelain"]);
+    assert!(listed.contains("/acme/web") && !listed.contains("prunable"), "{listed}");
 }
 
 #[test]

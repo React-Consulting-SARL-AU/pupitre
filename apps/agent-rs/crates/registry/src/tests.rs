@@ -598,6 +598,53 @@ fn update_replaces_the_processes_and_keeps_the_rest() {
 }
 
 #[test]
+fn update_moves_a_project_into_a_folder_that_groups_it() {
+    let (fake, mut file) = loaded();
+    let ctx = SysContext::new(&fake);
+
+    let moved = file.update(&ctx, "web", Patch { dir: Some("acme/web".into()), ..Patch::default() }).unwrap();
+    assert_eq!(moved.dir, "acme/web");
+    assert_eq!(reload(&fake).get("web").unwrap().dir, "acme/web", "the folder must survive a reload");
+
+    file.update(&ctx, "web", Patch { dir: Some("acme/web".into()), ..Patch::default() }).expect("its own folder is not a collision");
+}
+
+#[test]
+fn update_refuses_a_folder_that_would_mix_two_projects() {
+    let (fake, mut file) = loaded();
+    let ctx = SysContext::new(&fake);
+    add(&fake, &mut file, single("api-two", "acme/api", 3710, "bun run dev", vec![])).unwrap();
+
+    for dir in [
+        "",
+        ".",
+        "..",
+        "../web",
+        "/srv/web",
+        "acme/../web",
+        "a b",
+        "-web",
+        ".web",
+        "acme//web",
+        "web/inside",
+        "acme",
+        "acme/api",
+        "acme/api/web",
+    ] {
+        let refused = file.update(&ctx, "web", Patch { dir: Some(dir.into()), ..Patch::default() });
+        assert!(refused.is_err(), "{dir:?} must be refused");
+    }
+
+    assert_eq!(reload(&fake).get("web").unwrap().dir, "web", "nothing must have been written");
+
+    add(&fake, &mut file, single("api-docs", "acme/api/docs", 3720, "bun run dev", vec![])).unwrap();
+    for name in ["api-two", "api-docs"] {
+        let refused = file.update(&ctx, name, Patch { dir: Some("elsewhere".into()), ..Patch::default() });
+        assert!(refused.is_err(), "{name} shares its folder with another project");
+    }
+}
+
+#[test]
 fn rehost_moves_every_name_under_the_old_domain() {
     let (fake, mut file) = loaded();
     let ctx = SysContext::new(&fake);

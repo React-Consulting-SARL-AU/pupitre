@@ -21,6 +21,7 @@ use crate::stores::navigation::{Navigation, View};
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
 use crate::views::dashboard::securing::{needs_securing, securing_notice};
+use crate::views::project::folder::grouped;
 use crate::views::scaffold::{Screen, refused};
 
 pub use store::DashboardStore;
@@ -159,16 +160,33 @@ fn projects(snapshot: &SnapshotResult, store: &Entity<DashboardStore>, cx: &App)
             .into_any_element();
     }
 
+    let groups = grouped(&snapshot.projects)
+        .into_iter()
+        .map(|(folder, held)| {
+            let heading = (!folder.is_empty()).then(|| {
+                div()
+                    .text_small()
+                    .text_color(cx.theme().colors.ink_3)
+                    .child(folder)
+            });
+            let cards = div().grid().grid_cols(2).gap(u(SPACE_GUTTER)).children(
+                held.into_iter()
+                    .map(|project| project_card::project_card(project, store, cx)),
+            );
+
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .children(heading)
+                .child(cards)
+        });
+
     div()
-        .grid()
-        .grid_cols(2)
+        .flex()
+        .flex_col()
         .gap(u(SPACE_GUTTER))
-        .children(
-            snapshot
-                .projects
-                .iter()
-                .map(|project| project_card::project_card(project, store, cx)),
-        )
+        .children(groups)
         .into_any_element()
 }
 

@@ -13,11 +13,13 @@ use crate::i18n::Locale;
 use crate::screenshots::{both_themes, capture, open, shell_on};
 use crate::stores::load::Load;
 use crate::stores::navigation::{Navigation, ProjectTab, SettingsSection, View};
+use crate::stores::snapshot::Snapshot;
 use crate::testing;
 use crate::views::install::managed::{Connected, HeldConnection, Tunnels, provide};
 use crate::views::project::config::Part;
 use crate::views::project::harsh::{harsh, harsh_git};
 use crate::views::project::patch::ReadDiff;
+use crate::views::project::store::GitReading;
 use crate::views::project::{ProjectPage, page};
 use crate::views::project_add::ProjectAdd;
 use crate::views::project_add::github::Sourced;
@@ -126,6 +128,24 @@ fn project_shots_overview_and_tabs() {
 
 #[test]
 #[ignore = "draws with Metal; run with --ignored"]
+fn project_shots_reading() {
+    let mut cx = headless();
+    let window = shell_on(&mut cx, Locale::En, View::Dashboard);
+    let page = shown(&mut cx, "intranet");
+
+    cx.update(|cx| {
+        page.update(cx, |page, cx| {
+            page.git = GitReading::Reading;
+            page.branches = Load::Loading;
+            page.env = Load::Loading;
+            cx.notify();
+        });
+    });
+    both_themes(&mut cx, window, "project-overview-reading");
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
 fn project_shots_configuration() {
     let mut cx = headless();
     let window = shell_on(&mut cx, Locale::Fr, View::Dashboard);
@@ -143,6 +163,23 @@ fn project_shots_configuration() {
         });
         both_themes(&mut cx, window, name);
     }
+
+    cx.update(|cx| {
+        page.update(cx, |page, cx| {
+            page.open_tab(ProjectTab::Configuration, Part::General, cx);
+
+            let config = page
+                .config(cx)
+                .unwrap_or_else(|| panic!("no configuration"));
+
+            config.update(cx, |config, cx| {
+                config.moves = true;
+                config.repos = true;
+                config.set_folder("acme".into(), cx);
+            });
+        })
+    });
+    both_themes(&mut cx, window, "project-config-moved");
 }
 
 #[test]
@@ -173,6 +210,19 @@ fn project_shots_add() {
         });
     });
     both_themes(&mut cx, window, "project-add-config");
+
+    cx.update(|cx| {
+        let projects = Snapshot::get(cx)
+            .read(cx)
+            .projects(Some("demo-atelier"))
+            .to_vec();
+
+        form.update(cx, |form, cx| {
+            form.show_known(projects, true, cx);
+            form.set_folder("two words".into(), cx);
+        });
+    });
+    both_themes(&mut cx, window, "project-add-subfolder");
 }
 
 /// A GitHub account connected on this computer, its token never read by the screen.

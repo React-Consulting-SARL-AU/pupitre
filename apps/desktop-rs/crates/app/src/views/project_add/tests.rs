@@ -292,3 +292,39 @@ fn a_new_folder_is_asked_by_name_and_dropped_on_cancel(cx: &mut TestAppContext) 
         assert!(form.read(cx).folder_naming.is_none());
     });
 }
+
+#[gpui::test]
+fn a_subfolder_groups_the_clone_and_leaves_an_existing_folder_alone(cx: &mut TestAppContext) {
+    let form = form(cx);
+
+    cx.update(|cx| {
+        form.update(cx, |form, cx| {
+            form.set_kind(SourceKind::Git, cx);
+            form.set_source("https://github.com/me/site.git".into(), cx);
+            form.set_folder("acme/".into(), cx);
+            form.show_detection(
+                serde_json::from_value(json!({ "processes": [
+                    { "id": "web", "dir": ".", "pkgmgr": "bun", "cmd": "bun run dev", "port_hint": 3000 }
+                ]}))
+                .unwrap_or_else(|error| panic!("{error}")),
+                cx,
+            );
+        });
+        assert_eq!(form.read(cx).draft.dir, "acme/site");
+        assert_eq!(form.read(cx).params().dir, "acme/site");
+        assert!(form.read(cx).ready());
+        assert!(form.read(cx).folders().contains(&"flyleaf".to_owned()));
+
+        for refused in ["two words", "flyleaf/api"] {
+            form.update(cx, |form, cx| form.set_folder(refused.into(), cx));
+            assert!(!form.read(cx).ready(), "{refused}");
+        }
+
+        form.update(cx, |form, cx| {
+            form.set_kind(SourceKind::Dir, cx);
+            form.set_source("clients/site".into(), cx);
+        });
+        assert_eq!(form.read(cx).draft.dir, "clients/site");
+        assert_eq!(form.read(cx).folder_problem(), None);
+    });
+}

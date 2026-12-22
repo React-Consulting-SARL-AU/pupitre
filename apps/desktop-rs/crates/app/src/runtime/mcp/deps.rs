@@ -9,8 +9,9 @@ use std::time::{Duration, Instant};
 use agent_client::{AgentClient, Call, CallError};
 use contract::AgentError;
 use contract::schema::{
-    CatalogResult, InstallCheckResult, InstallResult, ProjectAddParams, ProjectAddResult,
-    ProjectDetectParams, ProjectListResult, ProjectRemoveResult, ProjectUpdateParams,
+    CatalogResult, InstallCheckResult, InstallResult, PROJECT_DIR_CAPABILITY,
+    PROJECT_REPO_CAPABILITY, ProjectAddParams, ProjectAddResult, ProjectDetectParams,
+    ProjectListResult, ProjectRemoveResult, ProjectUpdateParams, ProjectUpdateParamsPatch,
     ProjectUpdateResult, UninstallResult,
 };
 use futures::FutureExt;
@@ -126,6 +127,38 @@ impl AppDeps {
                 None => refused,
             })
         })
+    }
+
+    /// An older agent drops a field it does not know and answers as if all was done: it is refused here instead.
+    fn understood(
+        &self,
+        server: &str,
+        patch: &ProjectUpdateParamsPatch,
+    ) -> Result<(), Box<AgentError>> {
+        let words = &english().project_config;
+        let asked = [
+            (
+                patch.dir.is_some(),
+                PROJECT_DIR_CAPABILITY,
+                words.folder_agent_too_old,
+            ),
+            (
+                patch.repo.is_some(),
+                PROJECT_REPO_CAPABILITY,
+                words.repo_agent_too_old,
+            ),
+        ];
+        let Some(hello) = self.client.session(server) else {
+            return Ok(());
+        };
+
+        for (wanted, capability, refused) in asked {
+            if wanted && !hello.allows(capability) {
+                return Err(Box::new(AgentError::new("bad_request", refused)));
+            }
+        }
+
+        Ok(())
     }
 
     fn on_app<T: Send + 'static>(
@@ -335,6 +368,9 @@ impl McpDeps for AppDeps {
             })
             .map(|project| hostnames_of(&project.processes))
             .unwrap_or_default();
+
+        self.understood(server, &params.patch)?;
+
         let updated: ProjectUpdateResult = self.ask(server, "project.update", json!(params))?;
         let kept = hostnames_of(&updated.processes);
         let dropped: Vec<String> = before

@@ -266,6 +266,32 @@ describe("ProjectUpdateParamsSchema", () => {
     ).toBe(true)
   })
 
+  it("moves the folder under the projects folder, never out of it nor to a path a shell would split", () => {
+    const dir = (dir: string) =>
+      ProjectUpdateParamsSchema.safeParse({ name: "intranet", patch: { dir } })
+        .success
+
+    expect(dir("intranet")).toBe(true)
+    expect(dir("Acme/shop")).toBe(true)
+    expect(dir("clients/acme-studio/shop_2.0")).toBe(true)
+
+    for (const refused of [
+      "",
+      ".",
+      "/srv/intranet",
+      "../intranet",
+      "clients/../../intranet",
+      "clients//intranet",
+      "clients/",
+      ".git/intranet",
+      "-rf",
+      "two words/intranet",
+      "a".repeat(201),
+    ]) {
+      expect(dir(refused)).toBe(false)
+    }
+  })
+
   it("takes a new repository address, never an empty one nor a git option", () => {
     const repo = (repo: string) =>
       ProjectUpdateParamsSchema.safeParse({ name: "intranet", patch: { repo } })
@@ -278,7 +304,7 @@ describe("ProjectUpdateParamsSchema", () => {
     expect(repo("https://example.org/a b.git")).toBe(false)
   })
 
-  it("refuses a route naming a subdomain and a hostname at once, an empty command, an empty list and a folder", () => {
+  it("refuses a route naming a subdomain and a hostname at once, an empty command, an empty list and an absolute path", () => {
     expect(
       ProjectUpdateParamsSchema.safeParse({
         name: "intranet",
@@ -314,7 +340,7 @@ describe("ProjectUpdateParamsSchema", () => {
     expect(
       ProjectUpdateParamsSchema.safeParse({
         name: "intranet",
-        patch: { dir: "elsewhere" },
+        patch: { path: "/home/dev/projects/elsewhere" },
       }).success
     ).toBe(false)
   })
