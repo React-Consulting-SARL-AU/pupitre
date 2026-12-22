@@ -565,7 +565,15 @@ impl Render for AddForm {
                 .flex()
                 .flex_wrap()
                 .items_center()
+                .justify_end()
                 .gap_2()
+                .children(self.cancellable.then(|| {
+                    Button::new("servers-add-cancel", strings.common.cancel)
+                        .variant(ButtonVariant::Discreet)
+                        .on_click(move |_, _, cx| {
+                            cancel.update(cx, |_, cx| cx.emit(FormCancelled)).ok();
+                        })
+                }))
                 .children(testable.then(|| {
                     Button::new(
                         "servers-add-test",
@@ -594,13 +602,6 @@ impl Render for AddForm {
                         .loading(busy)
                         .on_click(move |_, window, cx| {
                             submit.update(cx, |form, cx| form.submit(window, cx)).ok();
-                        })
-                }))
-                .children(self.cancellable.then(|| {
-                    Button::new("servers-add-cancel", strings.common.cancel)
-                        .variant(ButtonVariant::Discreet)
-                        .on_click(move |_, _, cx| {
-                            cancel.update(cx, |_, cx| cx.emit(FormCancelled)).ok();
                         })
                 })),
         )

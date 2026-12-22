@@ -2,6 +2,7 @@ use std::time::SystemTime;
 
 use contract::ProjectGitStatusResult;
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder};
+use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, IconButton, IconName,
     TypeExt, WaitingLine,
@@ -11,6 +12,9 @@ use crate::format::since;
 use crate::i18n::{Locale, Strings, fill, locale, t};
 use crate::views::project::store::{GitReading, ProjectPage};
 use crate::views::scaffold::said;
+
+/// Below this the words would stack one by one: the gestures wrap under them instead.
+const STATE_MIN: f32 = 180.;
 
 /// The only read that leaves the machine: never on a timer, and stamped so an old answer is not taken as live.
 pub fn git_state(page: &ProjectPage, cx: &mut Context<ProjectPage>) -> AnyElement {
@@ -28,7 +32,7 @@ pub fn git_state(page: &ProjectPage, cx: &mut Context<ProjectPage>) -> AnyElemen
 
     match &page.git {
         GitReading::Reading => {
-            WaitingLine::new("git-reading", strings.project.git_querying).into_any_element()
+            ruled(WaitingLine::new("git-reading", strings.project.git_querying).into_any_element())
         }
         GitReading::Failed(error) => {
             let (message, fix) = said(strings, error);
@@ -149,6 +153,7 @@ fn state_line(
             .size(ButtonSize::Sm)
             .variant(ButtonVariant::Inverse)
             .loading(page.syncing)
+            .disabled(page.is_reading("git"))
             .on_click(move |_, _, cx| entity.update(cx, |page, cx| page.sync(cx)))
     });
 
@@ -162,7 +167,7 @@ fn state_line(
         .child(
             div()
                 .flex_1()
-                .min_w_0()
+                .min_w(u(STATE_MIN))
                 .child(summary(git, strings, locale, cx))
                 .child(
                     div()
@@ -182,6 +187,7 @@ fn state_line(
                 strings.project.git_query_label,
             )
             .glyph(12.)
+            .loading(page.is_reading("git"))
             .on_click(move |_, _, cx| entity.update(cx, |page, cx| page.read_git(cx))),
         )
 }

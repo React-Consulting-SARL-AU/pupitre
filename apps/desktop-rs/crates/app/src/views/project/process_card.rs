@@ -94,19 +94,19 @@ pub fn process_list<S: ProcessForm>(
         })
         .collect();
 
-    Section::new(strings.project_add.processes_title)
-        .action(add)
-        .aside(
+    let mut section = Section::new(strings.project_add.processes_title).action(add);
+
+    if count > 1 {
+        section = section.aside(
             div()
                 .font_data()
                 .text_small()
                 .text_color(colors.ink_3)
-                .child(if count > 1 {
-                    count.to_string()
-                } else {
-                    String::new()
-                }),
-        )
+                .child(count.to_string()),
+        );
+    }
+
+    section
         .child(div().flex().flex_col().gap_4().children(cards))
         .into_any_element()
 }

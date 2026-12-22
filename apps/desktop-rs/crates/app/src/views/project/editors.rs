@@ -146,17 +146,18 @@ pub fn remote_editor_url(
     })
 }
 
-/// The editors laid on the server, beside the project's actions; nothing until git named the folder.
+/// The editors laid on the server, beside the project's actions: held in place, disabled, until git named the folder.
 pub fn editors(
     page: &ProjectPage,
     services: &[Service],
     _: &mut Window,
     cx: &mut Context<ProjectPage>,
 ) -> Option<AnyElement> {
-    let GitReading::Read { git, .. } = &page.git else {
-        return None;
+    let (root, waiting) = match &page.git {
+        GitReading::Read { git, .. } => (git.root.clone(), false),
+        GitReading::Reading => (page.name.clone(), true),
+        GitReading::Failed(_) => return None,
     };
-    let root = git.root.clone();
     let shown = editors_for(services);
 
     if shown.is_empty() || root.is_empty() {
@@ -180,6 +181,7 @@ pub fn editors(
             IconName::FolderCode,
             label,
         )
+        .disabled(waiting)
         .on_click(move |_, _, cx| {
             entity.update(cx, |page, cx| page.pick_editor(id, cx));
         })

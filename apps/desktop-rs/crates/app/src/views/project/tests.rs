@@ -2,6 +2,7 @@ use contract::ProjectBranchesResult;
 use gpui::{Entity, TestAppContext};
 use system::ForwardRefusal;
 
+use crate::demo;
 use crate::i18n::Locale;
 use crate::stores::load::Load;
 use crate::stores::navigation::{Navigation, ProjectTab};
@@ -11,6 +12,7 @@ use crate::views::project::config::Part;
 use crate::views::project::dns;
 use crate::views::project::editors::EditorId;
 use crate::views::project::processes::{Edit, SpanProblem};
+use crate::views::project::store::GitReading;
 use crate::views::project::{ProjectPage, page};
 
 fn opened(project: &str, cx: &mut TestAppContext) -> Entity<ProjectPage> {
@@ -32,6 +34,29 @@ fn branches(repo: bool) -> ProjectBranchesResult {
         repo,
         root: "/home/dev/projects/intranet".into(),
     }
+}
+
+#[gpui::test]
+fn reading_the_git_state_again_keeps_the_last_one_on_screen(cx: &mut TestAppContext) {
+    let page = opened("intranet", cx);
+    testing::settle(&cx.executor());
+
+    let git = demo::recording("demo-atelier")
+        .and_then(|recording| recording.git.get("intranet").cloned())
+        .unwrap_or_else(|| panic!("no git for intranet"));
+
+    page.update(cx, |page, cx| {
+        page.show_git(git, cx);
+        assert!(!page.is_reading("git"));
+
+        page.read_git(cx);
+
+        assert!(page.is_reading("git"));
+        assert!(matches!(page.git, GitReading::Read { .. }));
+    });
+    testing::settle(&cx.executor());
+
+    page.update(cx, |page, _| assert!(!page.is_reading("git")));
 }
 
 #[gpui::test]

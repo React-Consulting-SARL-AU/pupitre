@@ -219,7 +219,6 @@ fn key_row(store: &Entity<Access>, key: &AccessKey, hostnames: &[String], cx: &A
         strings.access.key_revoke_confirm,
         strings.common.cancel,
     )
-    .variant(ButtonVariant::Discreet)
     .icon(IconName::Trash2)
     .size(ButtonSize::Sm)
     .working(access.is_pending(&revoke_key(&id)))

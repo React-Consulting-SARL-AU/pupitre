@@ -321,7 +321,17 @@ impl Render for RowEdit {
             div()
                 .flex()
                 .items_center()
+                .justify_end()
                 .gap_2()
+                .child(
+                    Button::new(format!("server-edit-{id}-cancel"), strings.common.cancel)
+                        .variant(ButtonVariant::Discreet)
+                        .size(ButtonSize::Sm)
+                        .disabled(busy)
+                        .on_click(move |_, _, cx| {
+                            cancel.update(cx, |_, cx| cx.emit(EditClosed)).ok();
+                        }),
+                )
                 .child(
                     Button::new(format!("server-edit-{id}-save"), words.edit_save)
                         .icon(IconName::Check)
@@ -331,15 +341,6 @@ impl Render for RowEdit {
                         .loading(busy)
                         .on_click(move |_, _, cx| {
                             save.update(cx, |edit, cx| edit.save(cx)).ok();
-                        }),
-                )
-                .child(
-                    Button::new(format!("server-edit-{id}-cancel"), strings.common.cancel)
-                        .variant(ButtonVariant::Discreet)
-                        .size(ButtonSize::Sm)
-                        .disabled(busy)
-                        .on_click(move |_, _, cx| {
-                            cancel.update(cx, |_, cx| cx.emit(EditClosed)).ok();
                         }),
                 ),
         )

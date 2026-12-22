@@ -2,8 +2,8 @@ use gpui::{App, Entity, Focusable, IntoElement, ParentElement, SharedString, Sty
 use gpui_base::input::{InputEvent, InputState};
 use ui::scale::u;
 use ui::{
-    ActiveTheme, Button, ButtonSize, ButtonVariant, Field, IconName, Inset, NumberField, Panel,
-    Section, Select, SwitchLine,
+    ActiveTheme, Button, ButtonSize, ButtonVariant, Field, Flush, IconName, Inset, NumberField,
+    Panel, Section, Select, SwitchLine,
 };
 
 use crate::i18n::{fill, t};
@@ -119,6 +119,7 @@ pub fn terminal(window: &mut Window, cx: &mut App) -> impl IntoElement {
             .icon(IconName::RotateCcw)
             .size(ButtonSize::Sm)
             .variant(ButtonVariant::Discreet)
+            .flush(Flush::End)
             .disabled(choices == DEFAULT)
             .on_click(move |_, _, cx| store.update(cx, |store, cx| store.reset_terminal(cx)))
     };

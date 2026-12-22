@@ -4,7 +4,7 @@ use contract::schema::FsListResultEntriesItem;
 use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, div};
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, ConfirmButton, IconName, Inset, Label, Panel,
-    Section, TypeExt, WaitingLine,
+    Section, SkeletonRows, TypeExt, WaitingLine,
 };
 
 use crate::format::{since, weight};
@@ -216,7 +216,7 @@ pub fn database(module: &str, store: &Entity<ServicesStore>, cx: &App) -> Vec<An
     let listing = match &held.dumps {
         None => None,
         Some(Load::Loading) => {
-            Some(WaitingLine::new("dumps-reading", words.dumps_title).into_any_element())
+            Some(SkeletonRows::new("dumps-reading", words.dumps_title, 2).into_any_element())
         }
         Some(Load::Refused(error)) => Some(refused("dumps-refused", error, cx).into_any_element()),
         Some(Load::Ready(dumps)) if dumps.is_empty() => Some(

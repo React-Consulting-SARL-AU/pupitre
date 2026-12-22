@@ -576,7 +576,7 @@ impl RenderOnce for Tab {
             .map(|tab| {
                 if self.vertical {
                     tab.w_full()
-                        .py_2()
+                        .py(u(5.))
                         .rounded(u(RADIUS_SM))
                         .when(self.selected || self.look == Look::Hover, |tab| {
                             tab.bg(colors.raised)
@@ -608,6 +608,8 @@ impl RenderOnce for Tab {
                     tab.child(
                         div()
                             .debug_selector(|| TAB_LINE.into())
+                            // The base tab is one em high, which cuts the tails of a clipped word.
+                            .line_height(relative(1.5))
                             .flex()
                             .flex_1()
                             .min_w_0()
@@ -763,6 +765,10 @@ mod tests {
             line.size.width,
             px(VERTICAL_MIN - 24.),
             "a 480 px row gives the column its floor"
+        );
+        assert!(
+            line.size.height >= px(19.),
+            "the tails of a clipped word stay whole"
         );
     }
 

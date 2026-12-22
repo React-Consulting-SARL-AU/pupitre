@@ -1,5 +1,5 @@
 use gpui::{
-    AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    AnyElement, App, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce,
     SharedString, Styled, Window, div, prelude::FluentBuilder, relative,
 };
 
@@ -138,6 +138,19 @@ impl RenderOnce for RequiredLegend {
             .child(REQUIRED)
             .child(self.text)
     }
+}
+
+/// The height of a one-line field, which a control set beside it is centred on.
+const FIELD_HEIGHT: f32 = 38.;
+
+/// A small control at the end of a field's line, centred on the field rather than on what is written under it.
+pub fn beside_field(control: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(u(FIELD_HEIGHT))
+        .child(control)
 }
 
 #[cfg(test)]

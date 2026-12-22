@@ -7,7 +7,7 @@ use crate::stores::navigation::View;
 use crate::testing::{self, shell_window};
 use crate::views::forwards::store::Forwards;
 use crate::views::services::store::{
-    Control, database_of_dump, database_shell, engine_of, exposure_of,
+    Control, ServiceDetail, database_of_dump, database_shell, engine_of, exposure_of,
 };
 use crate::views::services::tabs::{self, ServiceTab};
 use crate::views::terminals::{Row, Terminals};
@@ -75,6 +75,49 @@ fn a_service_opened_from_the_list_shows_its_page(cx: &mut TestAppContext) {
             .map(str::to_owned)),
         Some("db.postgres".to_owned())
     );
+}
+
+#[gpui::test]
+fn a_page_read_again_keeps_what_it_shows_until_the_answer(cx: &mut TestAppContext) {
+    let cx = shell_window(Locale::En, cx);
+
+    cx.update(|_, cx| {
+        Navigation::get(cx).update(cx, |navigation, cx| {
+            navigation.open_service("db.postgres", cx);
+        });
+    });
+    testing::settle(&cx.executor());
+
+    cx.update(|_, cx| {
+        ServicesStore::get(cx).update(cx, |store, cx| {
+            store.answered(detail("db.postgres"), cx);
+            assert!(!store.is_reading(cx));
+
+            store.read("db.postgres", cx);
+            assert!(store.is_reading(cx));
+            assert!(store.detail().ready().is_some());
+
+            store.read("db.redis", cx);
+            assert!(store.detail().is_loading());
+        });
+    });
+    testing::settle(&cx.executor());
+
+    assert!(!cx.update(|_, cx| ServicesStore::get(cx).read(cx).is_reading(cx)));
+}
+
+fn detail(module: &str) -> ServiceDetail {
+    ServiceDetail {
+        id: module.to_owned(),
+        name: module.to_owned(),
+        state: contract::ServiceState::Running,
+        configured: true,
+        version: None,
+        port: None,
+        unit: None,
+        credentials: Vec::new(),
+        login: None,
+    }
 }
 
 #[gpui::test]

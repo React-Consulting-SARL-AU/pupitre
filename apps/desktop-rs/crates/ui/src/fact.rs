@@ -20,6 +20,7 @@ pub struct Fact {
     label: SharedString,
     value: AnyElement,
     detail: Option<SharedString>,
+    noted: bool,
     prose: bool,
 }
 
@@ -29,6 +30,7 @@ impl Fact {
             label: label.into(),
             value: value.into_any_element(),
             detail: None,
+            noted: false,
             prose: false,
         }
     }
@@ -46,6 +48,13 @@ impl Fact {
     /// A second, quieter reading under the value.
     pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
         self.detail = Some(detail.into());
+        self
+    }
+
+    /// A sentence under the value, set in the interface's face where a `detail` is data.
+    pub fn note(mut self, note: impl Into<SharedString>) -> Self {
+        self.detail = Some(note.into());
+        self.noted = true;
         self
     }
 
@@ -83,7 +92,13 @@ impl RenderOnce for Fact {
                 fact.child(
                     div()
                         .mt(u(2.))
-                        .font_data()
+                        .map(|line| {
+                            if self.noted {
+                                line.font_ui()
+                            } else {
+                                line.font_data()
+                            }
+                        })
                         .text_small()
                         .text_color(colors.ink_3)
                         .child(detail),

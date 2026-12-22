@@ -7,6 +7,7 @@ use gpui::{
 };
 
 use crate::scale::u;
+use crate::spinner::WaitingLine;
 use crate::status_dot::breathe;
 use crate::theme::ActiveTheme;
 use crate::tokens::{MOTION_BREATHE, RADIUS_MD, RADIUS_SM, SPACE_GUTTER};
@@ -136,6 +137,44 @@ impl RenderOnce for SkeletonRows {
         let shell = if self.framed { frame(cx) } else { div() };
 
         shell.id(self.id).aria_label(self.label).children(rows)
+    }
+}
+
+/// A block of a card still being read: the sentence that says so, and lines holding the room of what comes.
+#[derive(IntoElement)]
+pub struct SkeletonLines {
+    id: ElementId,
+    label: SharedString,
+    lines: usize,
+}
+
+impl SkeletonLines {
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>, lines: usize) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            lines,
+        }
+    }
+}
+
+impl RenderOnce for SkeletonLines {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let id = self.id.clone();
+        let lines = (0..self.lines).map(|line| {
+            Skeleton::new(
+                ElementId::NamedInteger(format!("{id}-line").into(), line as u64),
+                relative(WIDTHS[line % WIDTHS.len()] + 0.3),
+                12.,
+            )
+        });
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(WaitingLine::new(self.id, self.label))
+            .children(lines)
     }
 }
 

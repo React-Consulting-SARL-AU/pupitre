@@ -4,7 +4,7 @@ use gpui_base::input::InputAccessibility;
 use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, FieldText, Icon,
-    IconName, Select, TextField, TypeExt, WaitingLine,
+    IconName, Select, SkeletonLines, TextField, TypeExt,
 };
 
 use crate::i18n::{fill, locale, t};
@@ -54,7 +54,7 @@ pub fn branches(
 
     let branches = match &page.branches {
         Load::Loading => {
-            return WaitingLine::new("branches-reading", strings.project.branches_reading)
+            return SkeletonLines::new("branches-reading", strings.project.branches_reading, 1)
                 .into_any_element();
         }
         Load::Refused(error) => {

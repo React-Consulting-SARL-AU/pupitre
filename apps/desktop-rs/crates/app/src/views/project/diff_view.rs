@@ -167,6 +167,7 @@ pub fn diff_body(
             strings.project.diff_reload_tree,
         )
         .glyph(12.)
+        .loading(page.is_reading("tree"))
         .on_click(move |_, _, cx| entity.update(cx, |page, cx| page.read_tree(cx)))
     };
 

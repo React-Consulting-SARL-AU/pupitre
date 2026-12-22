@@ -155,9 +155,20 @@ pub fn machine(
         words.machine_projects_title,
         memory(locale, Some(projects_ram)),
         locale.plural(words.machine_projects_declared, project_count),
+    )
+    .gauge(
+        share(projects_ram as f64, machine.ram_total_mb as f64),
+        false,
     );
 
-    let tile = |stat: Stat| div().flex_1().flex_basis(u(STAT_MIN)).min_w_0().child(stat);
+    let tile = |stat: Stat| {
+        div()
+            .flex()
+            .flex_1()
+            .flex_basis(u(STAT_MIN))
+            .min_w_0()
+            .child(stat)
+    };
 
     div()
         .flex()

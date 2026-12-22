@@ -4,7 +4,7 @@ use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div};
 use ui::scale::u;
 use ui::{
     ActiveTheme, Column, Details, Direction, Inset, Kbd, Panel, Progress, Section, ServiceLogo,
-    SkeletonCards, SkeletonRows, Sort, Table, Tone, TypeExt, Width,
+    SkeletonCards, SkeletonLines, SkeletonRows, Sort, Table, Tone, TypeExt, Width,
 };
 
 use super::{Gallery, row};
@@ -165,6 +165,13 @@ impl Gallery {
                     "gallery-rows",
                     "Loading",
                     3,
+                ))),
+            )
+            .child(
+                row("lines", cx).child(div().w(u(480.)).child(SkeletonLines::new(
+                    "gallery-lines",
+                    "Reading the branches",
+                    2,
                 ))),
             )
             .child(

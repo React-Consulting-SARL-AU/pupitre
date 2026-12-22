@@ -133,6 +133,7 @@ impl CatalogScreen {
                 div()
                     .id(SharedString::from(selector.clone()))
                     .debug_selector(move || selector.clone())
+                    .flex()
                     .when(!empty, |card| {
                         card.cursor_pointer()
                             .on_click(cx.listener(move |screen, _, _, cx| screen.pick(&id, cx)))
@@ -141,6 +142,7 @@ impl CatalogScreen {
                     .child(
                         Panel::new()
                             .inset(Inset::Sm)
+                            .w_full()
                             .gap_1()
                             .border_color(if offer.applied {
                                 colors.line_strong

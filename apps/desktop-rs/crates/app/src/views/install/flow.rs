@@ -5,7 +5,7 @@ use gpui::{
     Styled, Subscription, Window, div,
 };
 use serde_json::{Map, Value, json};
-use ui::{Button, ButtonVariant, IconName};
+use ui::{Button, ButtonVariant, Flush, IconName};
 
 use super::screen::{InstallEvent, InstallScreen};
 use super::store::Install;
@@ -69,6 +69,7 @@ impl AddFlow {
             Button::new("services-add-quit", quit_label.clone())
                 .icon(IconName::X)
                 .variant(ButtonVariant::Discreet)
+                .flush(Flush::End)
                 .on_click(move |_, _, cx| {
                     let _ = flow.update(cx, |_, cx| cx.emit(AddFlowEvent::Done));
                 })
