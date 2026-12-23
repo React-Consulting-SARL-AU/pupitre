@@ -8,6 +8,7 @@ mod server_switch;
 mod shortcuts;
 mod sidebar;
 mod sidebar_entry;
+mod sidebar_folder;
 
 use gpui::{App, KeyBinding, actions};
 

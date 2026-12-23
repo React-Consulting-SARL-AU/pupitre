@@ -1,7 +1,7 @@
 use contract::Project;
 use gpui::{
     AnyElement, App, ElementId, Global, InteractiveElement, IntoElement, ParentElement, Styled,
-    Transformation, div, percentage, prelude::FluentBuilder, svg,
+    div, prelude::FluentBuilder, svg,
 };
 use serde_json::json;
 use ui::scale::u;
@@ -21,6 +21,7 @@ use crate::views::band::window_band;
 use crate::views::project::folder::grouped;
 use crate::views::shell::server_switch::server_switch;
 use crate::views::shell::sidebar_entry::SidebarEntry;
+use crate::views::shell::sidebar_folder::{chevron, folded_folders, folder_heading, listed};
 use crate::views::shell::view_title;
 use crate::views::terminals::{Row, Terminals, state_word};
 use crate::views::{forwards, transfers};
@@ -118,16 +119,21 @@ pub fn sidebar(cx: &mut App) -> AnyElement {
         );
     }
 
+    let on_screen = selection.as_deref().filter(|_| here == View::Project);
+    let folded_folders = folded_folders(cx);
+
     for (folder, held) in grouped(&projects) {
+        let folded = folded_folders.contains(&folder);
+
         if !folder.is_empty() {
-            project_entries.push(folder_heading(folder, cx));
+            project_entries.push(folder_heading(&folder, &held, folded, cx));
         }
 
-        project_entries.extend(held.into_iter().map(|project| {
-            let on_screen = here == View::Project && selection.as_deref() == Some(&project.name);
-
-            project_entry(project, on_screen, cx)
-        }));
+        project_entries.extend(
+            listed(held, folded, on_screen)
+                .into_iter()
+                .map(|project| project_entry(project, on_screen == Some(&project.name), cx)),
+        );
     }
 
     let add_project = IconButton::new(
@@ -293,39 +299,10 @@ fn terminal_entries(here: View, cx: &mut App) -> Vec<AnyElement> {
 }
 
 fn more_entry(open: bool, cx: &App) -> AnyElement {
-    let colors = cx.theme().colors;
-    let chevron = svg()
-        .path(IconName::ChevronRight.path())
-        .size(u(13.))
-        .text_color(colors.ink_4)
-        .when(open, |chevron| {
-            chevron.with_transformation(Transformation::rotate(percentage(0.25)))
-        });
-
     SidebarEntry::new("sidebar-more", t(cx).shell.sidebar_more, false)
         .bullet(glyph(IconName::Ellipsis, cx))
-        .suffix(div().pr_1().child(chevron))
+        .suffix(div().pr_1().child(chevron(open, cx)))
         .on_pick(|_, cx| toggle_more(cx))
-        .into_any_element()
-}
-
-fn folder_heading(folder: String, cx: &App) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .px_3()
-        .pt_3()
-        .pb_1()
-        .child(glyph(IconName::Folder, cx))
-        .child(
-            div()
-                .min_w_0()
-                .truncate()
-                .text_small()
-                .text_color(cx.theme().colors.ink_3)
-                .child(folder),
-        )
         .into_any_element()
 }
 
