@@ -1,0 +1,27 @@
+---
+title: Pupitre 3.5.0, un écran de redémarrage, les bases et les ports
+description: "Redémarrez un serveur sur son propre écran, listez ses bases de données et ses ports libres, et suivez sa mémoire et son processeur sur quinze minutes."
+locale: fr
+version: 3.5.0
+channel: stable
+date: 2026-12-23
+order: 44
+---
+
+## L'app
+
+- **Un serveur qui redémarre sur demande affiche son propre écran** jusqu'à son retour, terminaux et redirections maintenues compris. Un autre serveur reste à un clic.
+- **Un projet peut n'avoir ni commande ni port.** Une création qui échoue se corrige et se relance sans tout reprendre, et les ports d'un projet supprimé sont libérés aussitôt.
+- **Un préfixe et un suffixe pour les noms web**, pour le serveur ou pour un seul projet. Ils ne s'ajoutent jamais là où le nom les porte déjà.
+- **La barre latérale se réordonne au glisser-déposer** : pages, dossiers, projets et terminaux. Les pages entrent dans Plus et en sortent, et les terminaux se renomment.
+- **Le tableau de bord trace la mémoire et le processeur sur les quinze dernières minutes.** L'icône de la barre des menus reste affichée tant que l'app tourne et donne le processeur, la mémoire et le stockage.
+- **Un service de base de données liste ses bases**, qu'on peut exporter ou supprimer. Une page Ports liste chaque port réservé et les prochains ports libres.
+- **Supprimer un gros dossier se fait à part, avec sa progression**, et le navigateur de fichiers reste utilisable pendant ce temps.
+
+## Les connecteurs MCP
+
+- **Votre agent de code lit les ports et les bases de données d'un serveur**, exporte ou supprime une base, redémarre le serveur et règle les affixes des noms web.
+
+## L'agent
+
+- **Mettez à jour l'agent de vos serveurs** pour avoir les projets sans commande, les affixes, la liste des bases et le pourcentage du processeur.
