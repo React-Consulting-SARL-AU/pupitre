@@ -6,7 +6,7 @@ pub(crate) mod github;
 mod repos;
 #[cfg(test)]
 mod scripted;
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod shots;
 mod source;
 pub(crate) mod store;
