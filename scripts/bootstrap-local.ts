@@ -173,6 +173,15 @@ export function localValues(
   return values
 }
 
+/** A published console (Pupitre tunnel) signs in on its public address, not on localhost. */
+export function publishedValues(
+  env: Record<string, string | undefined> = process.env
+): Record<string, string> {
+  const url = env.PUPITRE_ROUTE_WEB_URL
+
+  return url ? { BETTER_AUTH_URL: url, VITE_APP_URL: url } : {}
+}
+
 /** Locally `stripe listen` signs with its own endpoint secret, not the dashboard's. */
 export function stripeWebhookSecret(
   run = (args: string[]) =>
@@ -260,7 +269,7 @@ function main(): void {
 
   const local = localValues({ ...current, ...values })
 
-  Object.assign(values, local)
+  Object.assign(values, local, publishedValues())
 
   if (!current.STRIPE_WEBHOOK_SECRET) {
     Object.assign(values, stripeWebhookSecret())
