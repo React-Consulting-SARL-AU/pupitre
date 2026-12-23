@@ -478,6 +478,61 @@ fn a_statement_that_prints_nothing_still_answers() {
 }
 
 #[test]
+fn the_databases_are_listed_for_an_agent_the_owner_lets_in() {
+    let agent = Agent::with(Script {
+        answers: BTreeMap::from([
+            ("module.config".into(), json!({"id": "db.postgres", "values": {"ai_access": true}, "secrets": []})),
+            ("db.list".into(), json!({"databases": [{"name": "shop", "size_bytes": 8192, "tables": 3}]})),
+        ]),
+        ..Script::default()
+    });
+
+    let result = run(&toolbox(&agent, &Clock::new()), "db_list", r#"{"engine":"postgres"}"#);
+
+    assert!(!result.is_error && said(&result).contains("\"tables\": 3"), "result = {result:?}");
+    assert_eq!(agent.commands(), ["module.config", "db.list"]);
+}
+
+#[test]
+fn a_database_closed_to_agents_does_not_name_what_it_holds() {
+    let agent = Agent::with(Script {
+        answers: BTreeMap::from([("module.config".into(), json!({"id": "db.mysql", "values": {"ai_access": false}, "secrets": []}))]),
+        ..Script::default()
+    });
+
+    let result = run(&toolbox(&agent, &Clock::new()), "db_list", r#"{"engine":"mysql"}"#);
+
+    assert!(result.is_error && !agent.commands().contains(&"db.list".to_string()), "result = {result:?}");
+}
+
+#[test]
+fn deleting_a_database_is_sent_to_the_app() {
+    let tools = toolbox(&Agent::with(Script::default()), &Clock::new()).tools();
+    let listed = tools.iter().find(|tool| tool.name == "db_list").unwrap();
+
+    assert!(tools.iter().all(|tool| tool.name != "db_drop"));
+    assert!(listed.description.contains("db_drop") && listed.description.contains("owner"));
+}
+
+#[test]
+fn the_ports_come_with_the_next_free_span() {
+    let agent = Agent::with(Script {
+        answers: BTreeMap::from([(
+            "status".into(),
+            json!({"projects": [{"name": "shop", "processes": [{"id": "web", "port": 3000, "port_span": 10, "state": "online"}]}],
+                "services": [{"id": "db.mysql", "port": 3306, "state": "running"}, {"id": "runtime.node"}]}),
+        )]),
+        ..Script::default()
+    });
+
+    let result = run(&toolbox(&agent, &Clock::new()), "port_list", "{}");
+    let answer: Value = serde_json::from_str(said(&result)).unwrap();
+
+    assert_eq!(answer["ports"].as_array().map(Vec::len), Some(2));
+    assert_eq!(answer["next_free"], json!({"port": 3010, "last_port": 3019}));
+}
+
+#[test]
 fn the_instructions_send_database_work_to_the_query_tool() {
     assert!(
         INSTRUCTIONS.contains("db_query") && INSTRUCTIONS.contains("sudo"),
@@ -486,9 +541,30 @@ fn the_instructions_send_database_work_to_the_query_tool() {
 }
 
 #[test]
+fn status_gives_the_machine_its_services_and_its_projects() {
+    let answer = json!({
+        "machine": {"cores": 4, "cpu_percent": 23.4, "ram_total_mb": 8192, "ram_used_mb": 2048, "disk_total_gb": 80.0, "disk_free_gb": 60.0},
+        "services": [{"id": "db.redis"}],
+        "projects": [],
+        "sessions": [{"pid": 12}],
+        "license": "valid",
+    });
+    let agent = Agent::with(Script { answers: BTreeMap::from([("snapshot".into(), answer)]), ..Script::default() });
+
+    let result = run(&toolbox(&agent, &Clock::new()), "status", "{}");
+    let read: Value = serde_json::from_str(said(&result)).expect("status is JSON");
+
+    assert_eq!(read["machine"]["cpu_percent"], 23.4);
+    assert_eq!(read["machine"]["ram_used_mb"], 2048);
+    assert_eq!(read["machine"]["disk_free_gb"], 60.0);
+    assert_eq!(read["services"][0]["id"], "db.redis");
+    assert!(read.get("sessions").is_none() && read.get("license").is_none(), "{read}");
+}
+
+#[test]
 fn an_agent_refusal_reaches_the_model_with_its_fix() {
     let refused = protocol::Error::new(ErrorCode::LicenseRequired, "a licence is required").with_fix("Ask the owner.");
-    let agent = Agent::with(Script { refuse: BTreeMap::from([("status".into(), refused)]), ..Script::default() });
+    let agent = Agent::with(Script { refuse: BTreeMap::from([("snapshot".into(), refused)]), ..Script::default() });
 
     let result = run(&toolbox(&agent, &Clock::new()), "status", "{}");
 
@@ -542,4 +618,30 @@ fn a_relayed_answer_keeps_the_agents_order_and_escapes_html() {
     let result = run(&toolbox(&agent, &Clock::new()), "doctor", "");
 
     assert_eq!(said(&result), "{\n  \"zeta\": \"a \\u003cb\\u003e \\u0026 c\",\n  \"alpha\": [],\n  \"n\": 1.50\n}");
+}
+
+fn kit() -> Vec<Project> {
+    vec![Project {
+        name: "ui-kit".into(),
+        path: "/home/dev/projects/ui-kit".into(),
+        state: ProjectState::Stopped,
+        processes: Some(Vec::new()),
+        ..Project::default()
+    }]
+}
+
+#[test]
+fn a_project_without_a_process_is_listed_as_such_and_starting_it_says_why_nothing_runs() {
+    let agent = Agent::with(Script { declared: Some(kit()), ..Script::default() });
+    let clock = Clock::new();
+    let toolbox = toolbox(&agent, &clock);
+
+    assert!(toolbox.instructions().contains("- ui-kit, in /home/dev/projects/ui-kit, no process: nothing to start"));
+
+    for (tool, arguments) in [("project_start", r#"{"project":"ui-kit"}"#), ("project_logs", r#"{"project":"ui-kit"}"#)] {
+        let result = run(&toolbox, tool, arguments);
+        assert!(!result.is_error && said(&result).contains("has no process"), "{tool}: {}", said(&result));
+    }
+
+    assert_eq!(clock.slept(), Duration::ZERO);
 }

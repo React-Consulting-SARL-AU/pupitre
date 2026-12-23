@@ -556,6 +556,13 @@ fn what_is_asked_first_is_decided_by_the_manifest() {
         )
     );
     assert_eq!(
+        split("exposure.caddy"),
+        (
+            strings(&["domain", "name_prefix", "name_suffix"]),
+            Vec::new()
+        )
+    );
+    assert_eq!(
         split("db.postgres"),
         (strings(&["app_password", "remote_password"]), Vec::new())
     );

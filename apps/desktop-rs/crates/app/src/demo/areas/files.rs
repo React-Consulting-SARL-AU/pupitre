@@ -137,7 +137,7 @@ fn refused(code: &'static str, message: String, fix: Option<&str>) -> Answer {
     })
 }
 
-fn home(demo: &Demo) -> PathBuf {
+pub(super) fn home(demo: &Demo) -> PathBuf {
     let home = demo.state.join(demo.server).join("home");
 
     if !home.exists() {

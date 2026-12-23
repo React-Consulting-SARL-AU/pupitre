@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use contract::{ErrorCode, ServiceState};
+use contract::{ErrorCode, FIELD_TEXT, Field, ServiceState};
 use gocompat::json::is_zero;
 use i18n::t;
 use modules::{Context, Outcome, Result};
-use registry::{File, Paths, Project};
+use registry::{File, Naming, Paths, Project};
 use serde::Serialize;
 use sys::{env, file, lock, systemd};
 
@@ -69,6 +69,42 @@ pub fn move_domain(ctx: &Context, to: &str) -> Result<Vec<String>> {
         registry::Error::Refused(refusal) => refusal.into(),
         registry::Error::Sys(error) => error.into(),
     })
+}
+
+/// The two optional fields every provider that publishes names asks for.
+pub fn naming_fields() -> [Field; 2] {
+    ["name_prefix", "name_suffix"].map(|key| Field {
+        key: key.into(),
+        kind: FIELD_TEXT.into(),
+        label: t!(&format!("module.exposure.{key}.label")),
+        help: t!(&format!("module.exposure.{key}.help")),
+        pattern: contract::PROJECT_RULES.affix_pattern.clone(),
+        max_length: contract::PROJECT_RULES.affix_max as i64,
+        ..Field::default()
+    })
+}
+
+/// Left for the registry, which puts them around the names declared from now on; no name already there moves.
+pub fn store_naming(ctx: &Context) -> sys::Result<bool> {
+    let naming = Naming::new(&ctx.string("name_prefix"), &ctx.string("name_suffix"));
+    let mut stored = false;
+
+    for (key, value) in [(env::NAME_PREFIX_KEY, naming.prefix), (env::NAME_SUFFIX_KEY, naming.suffix)] {
+        stored = if value.is_empty() { env::unset(ctx, key)? } else { env::set(ctx, key, &value)? } || stored;
+    }
+
+    Ok(stored)
+}
+
+/// Its domain, and what it put around the names.
+pub fn forget_names(ctx: &Context) -> sys::Result<bool> {
+    let mut forgotten = false;
+
+    for key in [env::DOMAIN_KEY, env::NAME_PREFIX_KEY, env::NAME_SUFFIX_KEY] {
+        forgotten = env::unset(ctx, key)? || forgotten;
+    }
+
+    Ok(forgotten)
 }
 
 /// Must run before the new domain is stored: move_domain reads the old one from the environment file.

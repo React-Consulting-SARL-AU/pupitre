@@ -24,6 +24,7 @@ pub fn machine(ctx: &dyn Context, version: &str) -> Machine {
         cores: cores(ctx),
         uptime_s: uptime(ctx),
         load: load(ctx),
+        cpu_percent: None,
         ram_total_mb: kb("MemTotal") / 1024,
         ram_used_mb: (kb("MemTotal") - kb("MemAvailable")) / 1024,
         swap_mb: (kb("SwapTotal") - kb("SwapFree")) / 1024,

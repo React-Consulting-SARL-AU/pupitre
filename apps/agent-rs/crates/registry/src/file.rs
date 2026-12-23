@@ -7,7 +7,7 @@ use serde::Serialize;
 use sys::Context;
 
 use crate::validate::bad;
-use crate::{Error, NAME, Paths, Ports, Process, Project, ROOT_DIR, decode, scan};
+use crate::{Error, NAME, Naming, Paths, Ports, Process, Project, ROOT_DIR, decode, scan};
 
 pub struct File {
     pub paths: Paths,
@@ -29,11 +29,15 @@ pub struct Patch {
     pub runtimes: Option<BTreeMap<String, String>>,
     pub protected: Option<bool>,
     pub processes: Option<Vec<Process>>,
+    /// Renames every address under the domain, those of processes included.
+    pub naming: Option<Naming>,
 }
 
 struct LocalRow {
     raw: Box<RawValue>,
     project: Option<Project>,
+    /// The row writes its list out, empty: a row of the older one-process shape has none, and is no bare project.
+    bare: bool,
 }
 
 #[derive(Serialize)]
@@ -70,7 +74,7 @@ impl File {
             } else {
                 crate::parse_conf(&raw, &loaded.domain)
                     .into_iter()
-                    .map(|project| LocalRow { raw: gocompat::json::null(), project: Some(project) })
+                    .map(|project| LocalRow { raw: gocompat::json::null(), project: Some(project), bare: false })
                     .collect()
             };
 
@@ -78,7 +82,7 @@ impl File {
                 let project = row.project.filter(|project| {
                     NAME.is_match(&project.name)
                         && !project.path(&paths.projects).is_empty()
-                        && !project.processes.is_empty()
+                        && (row.bare || !project.processes.is_empty())
                         && contained(project, &paths.projects)
                 });
 
@@ -152,6 +156,7 @@ impl File {
         let mut project = cleaned(project);
 
         self.validate(ctx, &project, "")?;
+        self.check_affixed(ctx, &project)?;
 
         project.local = true;
 
@@ -201,13 +206,28 @@ impl File {
             updated.protected = protected;
         }
 
+        let renames = patch.processes.is_some() || patch.naming.is_some();
+
         if let Some(processes) = patch.processes {
             updated.processes = processes;
+        }
+
+        if let Some(naming) = patch.naming {
+            naming.validate()?;
+            updated.naming = Some(naming);
+            updated = cleaned(updated);
+
+            let server = Naming::of_server(ctx);
+            updated.affixes(&server).rename(&mut updated.processes, &current.affixes(&server), &self.domain)?;
         }
 
         let updated = cleaned(updated);
 
         self.validate(ctx, &updated, name)?;
+
+        if renames {
+            self.check_affixed(ctx, &updated)?;
+        }
 
         Ok(updated)
     }
@@ -377,9 +397,11 @@ fn parse_rows(raw: &[u8]) -> Result<Vec<LocalRow>, String> {
     Ok(entries
         .into_iter()
         .map(|raw| {
-            let project = serde_json::from_str::<Value>(raw.get()).ok().and_then(|value| decode::project(&value).ok()).map(normalized);
+            let value = serde_json::from_str::<Value>(raw.get()).ok();
+            let bare = value.as_ref().and_then(|value| value.get("processes")).and_then(Value::as_array).is_some_and(Vec::is_empty);
+            let project = value.and_then(|value| decode::project(&value).ok()).map(normalized);
 
-            LocalRow { raw, project }
+            LocalRow { raw, project, bare }
         })
         .collect())
 }
@@ -414,6 +436,7 @@ fn cleaned(mut project: Project) -> Project {
     project.repo = crate::value(&project.repo);
     project.branch = crate::value(&project.branch);
     project.runtimes.get_or_insert_default();
+    project.naming = project.naming.filter(|naming| !naming.is_empty());
 
     for process in &mut project.processes {
         process.install = crate::value(&process.install);

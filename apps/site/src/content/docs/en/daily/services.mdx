@@ -29,7 +29,9 @@ Opening a service shows what the agent answered about it: its state, its version
 
 ## Databases
 
-A database module adds three gestures. **Export** writes a dump into `/home/dev/dumps` on the server and tells you its size. **Import** loads the dumps you left in that same folder, once each, whatever the engine — a file already imported is not imported again. **Open a shell** hands you the exact command to run on the server, rather than pretending to be a database client.
+The page of MySQL, PostgreSQL or MongoDB has a **Databases** tab: every database with its size and its number of tables or collections, the engine's own left out. Each row exports, opens a shell on or deletes that database. Before a deletion, the app says what the database holds and offers to export it first; only an export or a backup brings it back. The list needs an up-to-date agent on the server.
+
+**Export** writes a dump into `/home/dev/dumps` on the server and tells you its size. **Import** loads the dumps you left in that same folder, once each, whatever the engine — a file already imported is not imported again. **Open a shell** hands you the exact command to run on the server, rather than pretending to be a database client.
 
 The connection URL is on the same page, next to the credentials.
 

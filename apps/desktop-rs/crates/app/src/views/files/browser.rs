@@ -1,8 +1,11 @@
 use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
 
+use contract::schema::FsListResultEntriesItem as Entry;
 use gpui::{
-    AppContext, Context, Entity, ExternalPaths, Focusable, IntoElement, ParentElement, Render,
-    Styled, Subscription, Window, div, relative,
+    AppContext, Context, Entity, ExternalPaths, Focusable, Image, ImageFormat, IntoElement,
+    ParentElement, Render, SharedString, Styled, Subscription, Window, div, relative,
 };
 use gpui_base::input::{InputEvent, InputState};
 use ui::scale::u;
@@ -10,7 +13,7 @@ use ui::scale::u;
 use crate::i18n::t;
 use crate::views::files::editor::FileEditor;
 use crate::views::files::list::list;
-use crate::views::files::paths::{is_entry_name, parent_of};
+use crate::views::files::paths::{Sort, concealed, is_entry_name, parent_of, sorted};
 use crate::views::files::preview::preview;
 use crate::views::files::problem::Problem;
 use crate::views::files::store::{Files, Listing, Preview};
@@ -37,6 +40,15 @@ pub enum Gesture {
     Creating(Kind),
 }
 
+/// A listing in the order shown, kept until the folder, the order or the hidden switch changes.
+struct Ordered {
+    read: Rc<Vec<Entry>>,
+    sort: Sort,
+    hidden: bool,
+    shown: Rc<Vec<Entry>>,
+    concealed: usize,
+}
+
 /// Electron's `FileBrowser`: the folder on the left, the file on the right, and the gestures between them.
 pub struct FileBrowser {
     pub files: Entity<Files>,
@@ -45,7 +57,9 @@ pub struct FileBrowser {
     pub naming: Option<Naming>,
     pub dropping: bool,
     pub editor: Option<Entity<FileEditor>>,
-    _observed: [Subscription; 2],
+    ordered: Option<Ordered>,
+    drawing: Option<(SharedString, Arc<Image>)>,
+    _observed: [Subscription; 3],
 }
 
 impl FileBrowser {
@@ -57,6 +71,7 @@ impl FileBrowser {
     ) -> Self {
         let observed = [
             cx.observe(&files, |_, _, cx| cx.notify()),
+            cx.observe(&files.read(cx).removals.clone(), |_, _, cx| cx.notify()),
             cx.subscribe(&queue, |this, _, landed: &Landed, cx| {
                 this.landed(landed, cx);
             }),
@@ -69,6 +84,8 @@ impl FileBrowser {
             naming: None,
             dropping: false,
             editor: None,
+            ordered: None,
+            drawing: None,
             _observed: observed,
         }
     }
@@ -214,6 +231,55 @@ impl FileBrowser {
         cx.notify();
     }
 
+    /// The entries on screen and how many are hidden: sorted once per listing, never at each frame.
+    pub fn ordered(&mut self, cx: &gpui::App) -> Option<(Rc<Vec<Entry>>, usize)> {
+        let held = self.files.read(cx);
+        let Listing::Read { entries, .. } = &held.listing else {
+            self.ordered = None;
+            return None;
+        };
+
+        let fresh = self.ordered.as_ref().is_some_and(|ordered| {
+            Rc::ptr_eq(&ordered.read, entries)
+                && ordered.sort == held.sort
+                && ordered.hidden == held.hidden
+        });
+
+        if !fresh {
+            self.ordered = Some(Ordered {
+                read: entries.clone(),
+                sort: held.sort,
+                hidden: held.hidden,
+                shown: Rc::new(
+                    sorted(entries, held.sort, held.hidden)
+                        .into_iter()
+                        .cloned()
+                        .collect(),
+                ),
+                concealed: if held.hidden { 0 } else { concealed(entries) },
+            });
+        }
+
+        self.ordered
+            .as_ref()
+            .map(|ordered| (ordered.shown.clone(), ordered.concealed))
+    }
+
+    /// The SVG as an image, weighed again only when its source changes.
+    pub fn drawing(&mut self, source: SharedString) -> Arc<Image> {
+        if let Some((_, image)) = self.drawing.as_ref().filter(|(drawn, _)| *drawn == source) {
+            return image.clone();
+        }
+
+        let image = Arc::new(Image::from_bytes(
+            ImageFormat::Svg,
+            source.as_bytes().to_vec(),
+        ));
+
+        self.drawing = Some((source, image.clone()));
+        image
+    }
+
     /// One editor per file shown: a fresh read replaces its text, an edited buffer is left alone.
     pub fn editor_for(
         &mut self,
@@ -226,7 +292,6 @@ impl FileBrowser {
             return None;
         };
         let (path, text, edited) = (path.clone(), text.clone(), held.draft.is_some());
-        let shown = held.draft.clone().unwrap_or_else(|| text.clone());
 
         match &self.editor {
             Some(editor) if editor.read(cx).path == path => {
@@ -235,6 +300,7 @@ impl FileBrowser {
                 }
             }
             _ => {
+                let shown = held.draft.clone().map_or(text, SharedString::from);
                 let files = self.files.clone();
 
                 self.editor = Some(cx.new(|cx| FileEditor::new(path, &shown, files, window, cx)));

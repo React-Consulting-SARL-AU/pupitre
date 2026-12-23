@@ -169,17 +169,10 @@ impl modules::Module for Module {
         }
 
         ctx.step("forget-domain", || {
-            let mut keys = vec![PORTS_KEY];
-            if !held_by_another {
-                keys.push(env::DOMAIN_KEY);
-            }
+            let ports = env::unset(ctx, PORTS_KEY)?;
+            let names = !held_by_another && routes::forget_names(ctx)?;
 
-            let mut forgotten = false;
-            for key in keys {
-                forgotten = env::unset(ctx, key)? || forgotten;
-            }
-
-            if !forgotten {
+            if !ports && !names {
                 return Ok(Outcome::Skipped);
             }
 
@@ -282,7 +275,7 @@ fn declare_mode(ctx: &Context) -> Result<()> {
     ctx.step("store-domain", || {
         let ports = format!("{},{}", http_port(ctx), https_port(ctx));
 
-        let mut stored = false;
+        let mut stored = routes::store_naming(ctx)?;
         for (key, value) in [(env::DOMAIN_KEY, ctx.string("domain")), (PORTS_KEY, ports)] {
             stored = env::set(ctx, key, &value)? || stored;
         }

@@ -252,6 +252,11 @@ fn the_manifest_separates_what_is_derived_from_what_is_chosen() {
             continue;
         }
 
+        if !field.required {
+            assert!(field.key.starts_with("name_"), "{} is neither derived nor about the names", field.key);
+            continue;
+        }
+
         assert_eq!(field.key, "domain", "{} is neither derived nor the domain", field.key);
         assert!(
             field.format == FORMAT_DOMAIN && field.required,
@@ -436,4 +441,54 @@ fn the_exposure_marker_is_roots_alone() {
     Module.configure(&context(&fake, &[("tunnel_secret", SECRET)])).unwrap();
 
     assert_eq!(fake.lock().modes[MODE_PATH], 0o600, "a marker left readable by an older agent must be closed on the next pass");
+}
+
+#[test]
+fn affixes_reach_the_registry_without_moving_a_name_nor_restarting_the_tunnel() {
+    let fake = bare_machine();
+    fake.lock().files.insert(DEFAULT_LOCAL.into(), shop_local(DOMAIN));
+    run(&context(&fake, &[("tunnel_secret", SECRET)]));
+
+    let before = (file(&fake, DEFAULT_LOCAL), file(&fake, cloudflared::CONFIG_PATH), fake.lock().restarts.get(UNIT).copied());
+
+    let mut values = modtest::values(json!({"account_tag": ACCOUNT, "tunnel_id": TUNNEL, "domain": DOMAIN}));
+    values.insert("name_suffix".into(), json!("-dev"));
+    let ctx = new_context(
+        &fake,
+        Options {
+            manifest: manifest(),
+            values: values.clone(),
+            secrets: modtest::secrets(&[("tunnel_secret", SECRET)]),
+            ..Options::default()
+        },
+    );
+    run(&ctx);
+
+    assert_eq!(registry::Naming::of_server(&ctx), registry::Naming::new("", "dev"));
+    assert_eq!(fake.lock().env_value(env::NAME_SUFFIX_KEY), "dev", "the dash is the registry's to put");
+    let after = (file(&fake, DEFAULT_LOCAL), file(&fake, cloudflared::CONFIG_PATH), fake.lock().restarts.get(UNIT).copied());
+    assert_eq!(after, before);
+
+    run(&context(&fake, &[("tunnel_secret", SECRET)]));
+    assert!(registry::Naming::of_server(&ctx).is_empty(), "an emptied field is forgotten");
+
+    fake.lock().files.insert(env::PATH.into(), format!("{}=a\n{}=b\n", env::NAME_PREFIX_KEY, env::NAME_SUFFIX_KEY).into_bytes());
+    Module.uninstall(&context(&fake, &[])).unwrap();
+    assert!(registry::Naming::of_server(&ctx).is_empty(), "they go with the module");
+}
+
+#[test]
+fn an_affix_is_one_short_dns_label() {
+    let field = manifest().fields.into_iter().find(|field| field.key == "name_suffix").unwrap();
+    let refused = |value: &str| contract::validate_field(ID, &field, &json!(value), &|_, _| Vec::new()).map(|problem| problem.code);
+
+    for fit in ["", "dev", "-dev", "by-dev"] {
+        assert_eq!(refused(fit), None, "{fit:?}");
+    }
+
+    for unfit in ["p.pt", "PPT", "-", "a b"] {
+        assert_eq!(refused(unfit).as_deref(), Some(PROBLEM_PATTERN), "{unfit:?}");
+    }
+
+    assert_eq!(refused(&"a".repeat(31)).as_deref(), Some(contract::PROBLEM_MAX_LENGTH));
 }

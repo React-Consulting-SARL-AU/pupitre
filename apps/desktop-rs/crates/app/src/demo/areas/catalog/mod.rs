@@ -26,6 +26,10 @@ const DOWN_UNTIL: &str = "down-until";
 /// How long the server stays out of reach after the demo's cut: short enough for the client's first
 /// reconnection round to get through, or it waits its longest backoff before the next one.
 const DOWN_MS: u64 = 1200;
+const REBOOT: &str = "reboot";
+/// The agent still answers this long after a restart is asked, as a real one does.
+const REBOOT_GOES_MS: u64 = 2000;
+const REBOOT_MS: u64 = 10_000;
 const TICK: Duration = Duration::from_millis(50);
 
 pub fn answer(demo: &Demo, cmd: &str, _: &Value) -> Option<Answer> {
@@ -219,8 +223,38 @@ pub fn install(demo: &Demo, params: &Value) -> io::Result<Answer> {
     Ok(Ok(run.verdict()))
 }
 
+pub fn reboot(state: &Path, server: &str) {
+    let folder = folder(state, server);
+
+    let _ = std::fs::create_dir_all(&folder);
+    let _ = std::fs::write(folder.join(REBOOT), now_ms().to_string());
+}
+
+fn reboot_asked(state: &Path, server: &str) -> Option<u64> {
+    std::fs::read_to_string(folder(state, server).join(REBOOT))
+        .ok()
+        .and_then(|text| text.trim().parse().ok())
+}
+
+pub fn rebooting(state: &Path, server: &str) -> bool {
+    reboot_asked(state, server)
+        .map(|asked| now_ms().saturating_sub(asked))
+        .is_some_and(|elapsed| (REBOOT_GOES_MS..REBOOT_MS).contains(&elapsed))
+}
+
+/// The machine's uptime once a restart of this demo is over.
+pub fn uptime_since_reboot(state: &Path, server: &str) -> Option<u64> {
+    let elapsed = now_ms().saturating_sub(reboot_asked(state, server)?);
+
+    elapsed.checked_sub(REBOOT_MS).map(|since| since / 1000)
+}
+
 /// Whether the demo's cut still keeps this server out of reach: a channel opened now must fail as ssh would.
 pub fn link_down(state: &Path, server: &str) -> bool {
+    if rebooting(state, server) {
+        return true;
+    }
+
     std::fs::read_to_string(folder(state, server).join(DOWN_UNTIL))
         .ok()
         .and_then(|text| text.trim().parse::<u64>().ok())

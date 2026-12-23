@@ -3,8 +3,8 @@ use std::time::SystemTime;
 
 use contract::schema::FsStatResult;
 use gpui::{
-    AnyElement, App, Context, Image, ImageFormat, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, Styled, StyledImage, Window, div, img, prelude::FluentBuilder, relative,
+    AnyElement, App, Context, Image, InteractiveElement, IntoElement, ObjectFit, ParentElement,
+    SharedString, Styled, StyledImage, Window, div, img, prelude::FluentBuilder, relative,
 };
 use ui::scale::u;
 use ui::tokens::RADIUS_MD;
@@ -56,7 +56,7 @@ fn picture(image: Arc<Image>, cx: &App) -> impl IntoElement {
         )
 }
 
-fn markdown(text: String, cx: &App) -> impl IntoElement {
+fn markdown(text: SharedString, cx: &App) -> impl IntoElement {
     let colors = cx.theme().colors;
 
     div()
@@ -203,23 +203,25 @@ fn text_pane(
     browser: &mut FileBrowser,
     path: &str,
     stat: &FsStatResult,
-    text: &str,
+    text: &SharedString,
     window: &mut Window,
     cx: &mut Context<FileBrowser>,
 ) -> AnyElement {
     let held = browser.files.read(cx);
     let drawn = rendered_form(path).filter(|_| held.view == View::Rendered);
-    let shown = held.draft.clone().unwrap_or_else(|| text.to_owned());
+    let shown = drawn.map(|_| {
+        held.draft
+            .clone()
+            .map_or_else(|| text.clone(), SharedString::from)
+    });
+    let shown = shown.unwrap_or_default();
 
     let body = match drawn {
         Some(Form::Svg) => div()
             .flex()
             .flex_col()
             .gap_3()
-            .child(picture(
-                Arc::new(Image::from_bytes(ImageFormat::Svg, shown.into_bytes())),
-                cx,
-            ))
+            .child(picture(browser.drawing(shown), cx))
             .child(sheet(stat, cx))
             .into_any_element(),
         Some(Form::Markdown) => markdown(shown, cx).into_any_element(),

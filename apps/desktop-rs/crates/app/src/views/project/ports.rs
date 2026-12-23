@@ -1,11 +1,14 @@
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use contract::naming::WebNames;
 use contract::schema::{
     ProjectAddParamsProcessesItemRoutesItem, ProjectDetectResultProcessesItemRoutesItem,
     ProjectUpdateParamsPatchProcessesItemRoutesItem,
 };
 use contract::{Pkgmgr, Process, Project};
+
+use crate::views::project::web_names::address;
 
 pub const FIRST_PORT: i64 = 3000;
 pub const LAST_PORT: i64 = 65_535;
@@ -40,6 +43,7 @@ pub enum RowProblem {
     Port,
     PortTaken,
     Web,
+    WebLong,
     WebTaken,
 }
 
@@ -47,6 +51,7 @@ pub enum RowProblem {
 pub struct Held {
     pub ports: Vec<i64>,
     pub hostnames: Vec<String>,
+    pub names: WebNames,
 }
 
 static KEYS: AtomicU64 = AtomicU64::new(0);
@@ -195,13 +200,6 @@ pub fn proposed_web(name: &str, label: &str, first: bool, taken: &[String]) -> S
     };
 
     free_subdomain(&stem, taken)
-}
-
-pub fn held_subdomains(hostnames: &[String]) -> Vec<String> {
-    hostnames
-        .iter()
-        .map(|hostname| hostname.split('.').next().unwrap_or_default().to_owned())
-        .collect()
 }
 
 fn row(label: &str, port: i64, publish: bool) -> PortRow {
@@ -363,15 +361,20 @@ pub fn row_problem(
         return Some(RowProblem::Web);
     }
 
-    let taken = if current.whole {
-        held.hostnames.iter().any(|hostname| hostname == web)
+    let Some(named) = address(&held.names, current) else {
+        return Some(RowProblem::WebLong);
+    };
+
+    let taken = if current.whole || !held.names.domain.is_empty() {
+        held.hostnames.contains(&named)
     } else {
         held.hostnames
             .iter()
-            .any(|hostname| hostname.starts_with(&format!("{web}.")))
+            .any(|hostname| hostname.starts_with(&format!("{named}.")))
     };
 
-    let twice = others().any(|other| other.publish && other.web.trim() == web && !web.is_empty());
+    let twice =
+        others().any(|other| other.publish && address(&held.names, other).as_ref() == Some(&named));
 
     (taken || twice).then_some(RowProblem::WebTaken)
 }
@@ -471,6 +474,7 @@ pub fn held_by(projects: &[Project], except: Option<&str>) -> Held {
             .flat_map(|project| hostnames_of(&project.processes))
             .collect(),
         ports: others().flat_map(ports_of).collect(),
+        names: WebNames::default(),
     }
 }
 
@@ -541,7 +545,7 @@ mod tests {
     fn a_line_is_added_on_a_free_port_and_label() {
         let held = Held {
             ports: vec![3001, 3002],
-            hostnames: Vec::new(),
+            ..Held::default()
         };
         let first = first_row(3000, true);
         let added = added_row(std::slice::from_ref(&first), &held, true);

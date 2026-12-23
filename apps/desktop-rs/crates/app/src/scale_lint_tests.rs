@@ -7,10 +7,12 @@ use std::path::Path;
 const PIXEL_FILES: [&str; 1] = ["boot.rs"];
 
 /// Test-only files and folders: harness geometry is in window pixels.
-const TEST_FILES: [&str; 6] = [
+const TEST_FILES: [&str; 8] = [
     "tests.rs",
     "screenshots.rs",
     "shots.rs",
+    "sidebar_shots.rs",
+    "sidebar_tests.rs",
     "zoom_shots.rs",
     "harsh.rs",
     "testing.rs",

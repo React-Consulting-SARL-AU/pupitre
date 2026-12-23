@@ -96,11 +96,13 @@
           "backup.restore.data": 1800000,
           "backup.restore.setup": 1800000,
           "completions": 10000,
+          "db.drop": 1800000,
           "db.dump": 1800000,
           "db.import": 1800000,
           "enroll": 60000,
           "fs.list": 10000,
           "fs.mkdir": 10000,
+          "fs.remove": 1800000,
           "fs.rename": 10000,
           "fs.stat": 10000,
           "harden": 1800000,
@@ -158,8 +160,19 @@
           "project.logs",
           "service.logs"
         ],
-        "work": [
+        "files": [
+          "fs.list",
+          "fs.stat",
           "fs.read",
+          "fs.write",
+          "fs.mkdir",
+          "fs.rename",
+          "fs.remove"
+        ],
+        "removal": [
+          "fs.remove"
+        ],
+        "work": [
           "project.git_status"
         ],
         "work_above_ms": 60000,

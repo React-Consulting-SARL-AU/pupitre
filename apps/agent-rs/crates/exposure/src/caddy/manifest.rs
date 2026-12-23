@@ -2,6 +2,8 @@ use contract::{FIELD_NUMBER, FIELD_TEXT, FORMAT_DOMAIN, FORMAT_EMAIL, FORMAT_POR
 use gocompat::json::Value;
 use i18n::t;
 
+use crate::routes::naming_fields;
+
 pub const ID: &str = "exposure.caddy";
 
 pub const DEFAULT_HTTP_PORT: i64 = 80;
@@ -32,6 +34,8 @@ pub(super) fn manifest() -> Manifest {
         ..Field::default()
     };
 
+    let [prefix, suffix] = naming_fields();
+
     Manifest {
         id: ID.into(),
         category: "exposure".into(),
@@ -43,6 +47,8 @@ pub(super) fn manifest() -> Manifest {
         arch: vec!["amd64".into(), "arm64".into()],
         fields: vec![
             text("domain", FORMAT_DOMAIN),
+            prefix,
+            suffix,
             text("email", FORMAT_EMAIL),
             port("http_port", DEFAULT_HTTP_PORT),
             port("https_port", DEFAULT_HTTPS_PORT),

@@ -13,6 +13,10 @@ L’app ouvre de vrais terminaux sur le serveur, avec le binaire `ssh` du systè
 
 Chaque terminal est une session `tmux`. Fermez l’app, fermez le laptop, perdez le réseau : la session continue et vous la retrouvez là où vous l’aviez laissée. C’est toute la raison pour laquelle le travail sort du laptop.
 
+## Nommer et ordonner vos terminaux
+
+Double-cliquez sur le nom d’un terminal, dans son onglet ou dans la barre latérale, pour le renommer. Entrée garde le nom, Échap abandonne, et un nom vide rend celui que l’app avait donné. Faites glisser un onglet, ou sa ligne dans la barre latérale, pour changer l’ordre. L’app garde les noms et l’ordre de chaque serveur sur cet ordinateur.
+
 ## Marqueurs de prompt
 
 `core.system` pose des marqueurs OSC 133 dans `zsh` et `bash`. Ils permettent à l’app de distinguer une commande de la suivante dans un flux d’octets : elle sait où une commande a commencé, combien de temps elle a duré, et si elle a échoué, sans analyser votre prompt.

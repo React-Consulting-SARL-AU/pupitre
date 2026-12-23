@@ -210,6 +210,35 @@ fn real_mkdir_rename_and_remove_stay_inside_the_root() {
 }
 
 #[test]
+fn real_remove_all_in_counts_what_went_and_never_what_a_link_leads_to() {
+    let (root, outside) = (TempDir::new(), TempDir::new());
+    std::fs::create_dir_all(root.join("deps/a/b")).unwrap();
+    std::fs::write(root.join("deps/one"), "1").unwrap();
+    std::fs::write(root.join("deps/a/b/two"), "2").unwrap();
+    std::fs::write(outside.join("kept"), "3").unwrap();
+    std::os::unix::fs::symlink(outside.path(), root.join("deps/link")).unwrap();
+
+    assert_eq!(Real.remove_all_in(root.path(), "deps").unwrap(), 6);
+    assert!(std::fs::symlink_metadata(root.join("deps")).is_err(), "the folder is still there");
+    assert!(std::fs::metadata(outside.join("kept")).is_ok(), "a link was followed");
+    assert_eq!(Real.remove_all_in(root.path(), "deps").unwrap(), 0);
+}
+
+#[test]
+fn real_list_first_in_describes_only_the_first_names() {
+    let root = TempDir::new();
+    for name in ["c", "a", "b"] {
+        std::fs::write(root.join(name), name).unwrap();
+    }
+
+    let (nodes, more) = Real.list_first_in(root.path(), "", 2).unwrap();
+
+    assert_eq!(nodes.iter().map(|node| node.name.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+    assert!(more);
+    assert!(!Real.list_first_in(root.path(), "", 3).unwrap().1);
+}
+
+#[test]
 fn real_write_file_keeps_the_mode_when_asked_to() {
     let dir = TempDir::new();
     let kept = dir.join("kept");

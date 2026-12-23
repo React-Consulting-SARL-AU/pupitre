@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use contract::naming::Naming;
 use contract::schema::{ProjectAddParams, ProjectUpdateParams};
 use contract::{Process, ProcessState, Project, ProjectState, Route};
 use serde_json::{Value, json};
@@ -157,6 +158,7 @@ fn env(demo: &Demo, name: &str, force: bool) -> Answer {
 fn process_of(
     project: &Project,
     patch: &contract::schema::ProjectUpdateParamsPatchProcessesItem,
+    naming: &Naming,
 ) -> Process {
     let before = project.processes.iter().find(|held| held.id == patch.id);
     let dir = patch.dir.clone().unwrap_or_else(|| ".".to_owned());
@@ -188,7 +190,7 @@ fn process_of(
                     route
                         .subdomain
                         .as_ref()
-                        .map(|subdomain| format!("{subdomain}.atelier.example"))
+                        .map(|subdomain| named(naming, subdomain))
                 }),
                 label: route.label.clone(),
                 port: route.port,
@@ -197,6 +199,33 @@ fn process_of(
         state: before.map_or(ProcessState::Stopped, |held| held.state),
         uptime_s: before.and_then(|held| held.uptime_s),
         url: None,
+    }
+}
+
+/// The demo server has no affixes of its own.
+fn affixes_of(project: &Project) -> Naming {
+    Naming::of(project.naming.as_ref())
+}
+
+fn named(naming: &Naming, subdomain: &str) -> String {
+    let name = naming.affixed(subdomain).unwrap_or(subdomain.to_owned());
+
+    format!("{name}.{DEMO_ZONE}")
+}
+
+fn rename(project: &mut Project, previous: &Naming) {
+    let naming = affixes_of(project);
+    let under = format!(".{DEMO_ZONE}");
+
+    for hostname in project
+        .processes
+        .iter_mut()
+        .flat_map(|process| &mut process.routes)
+        .filter_map(|route| route.hostname.as_mut())
+    {
+        if let Some(name) = hostname.strip_suffix(&under) {
+            *hostname = named(&naming, &previous.bare(name));
+        }
     }
 }
 
@@ -210,10 +239,23 @@ fn update(demo: &Demo, params: &Value) -> Answer {
     let patch = params.patch;
 
     if let Some(processes) = &patch.processes {
+        // A patch that carries `naming` composes the names bare, and puts the affixes on just after.
+        let naming = match patch.naming {
+            Some(_) => Naming::default(),
+            None => affixes_of(&project),
+        };
+
         project.processes = processes
             .iter()
-            .map(|item| process_of(&project, item))
+            .map(|item| process_of(&project, item, &naming))
             .collect();
+    }
+
+    if let Some(naming) = patch.naming {
+        let previous = affixes_of(&project);
+
+        project.naming = (!Naming::of(Some(&naming)).is_empty()).then_some(naming);
+        rename(&mut project, &previous);
     }
 
     if let Some(dir) = patch.dir {
@@ -252,6 +294,7 @@ fn add(demo: &Demo, params: &Value) -> Answer {
     }
 
     let path = format!("{PROJECTS_ROOT}/{}", params.dir);
+    let naming = Naming::of(params.naming.as_ref());
     let processes: Vec<Process> = params
         .processes
         .iter()
@@ -277,7 +320,7 @@ fn add(demo: &Demo, params: &Value) -> Answer {
                     hostname: route
                         .subdomain
                         .as_ref()
-                        .map(|subdomain| format!("{subdomain}.{DEMO_ZONE}")),
+                        .map(|subdomain| named(&naming, subdomain)),
                     label: route.label.clone(),
                     port: route.port,
                 })
@@ -292,6 +335,7 @@ fn add(demo: &Demo, params: &Value) -> Answer {
         branch: params.branch,
         dir: params.dir,
         name: params.name,
+        naming: params.naming,
         path,
         processes,
         protected: params.protected.or(Some(true)),
@@ -405,7 +449,7 @@ fn tunnel(demo: &Demo) -> Answer {
     }))
 }
 
-/// What a fresh clone of a Bun site reads as: one process, its own port.
+/// What a fresh clone of a Bun site reads as: one process, its own port. A component kit has nothing to start.
 fn detect(params: &Value) -> Answer {
     let source = params["repo"]
         .as_str()
@@ -418,6 +462,12 @@ fn detect(params: &Value) -> Answer {
             format!("git clone {source}: repository not found"),
             Some("Check the address, or connect the account that can read it."),
         );
+    }
+
+    if source.contains("kit") {
+        return Ok(json!({
+            "processes": [{ "id": "kit", "dir": ".", "pkgmgr": "bun", "cmd": "" }]
+        }));
     }
 
     Ok(json!({
@@ -628,6 +678,35 @@ mod tests {
             Some(true),
             "the edit stays for the next read"
         );
+    }
+
+    #[test]
+    fn affixes_go_around_new_names_and_rename_the_ones_in_place() {
+        let recording = recording("demo-atelier").unwrap_or_else(|| panic!("no recording"));
+        let folder = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let demo = demo(&recording, folder.path());
+        let hostname = |answer: &Value| answer["processes"][0]["routes"][0]["hostname"].clone();
+        let added = answered(answer(
+            &demo,
+            "project.add",
+            &json!({
+                "name": "shop", "dir": "shop", "naming": { "suffix": "dev" },
+                "processes": [{
+                    "id": "web", "pkgmgr": "bun", "host": "127.0.0.1", "cmd": "bun dev", "port": 3300,
+                    "routes": [{ "label": "web", "port": 3300, "subdomain": "shop" }],
+                }],
+            }),
+        ));
+
+        assert_eq!(hostname(&added), "shop-dev.atelier.example");
+
+        let renamed = answered(answer(
+            &demo,
+            "project.update",
+            &json!({ "name": "shop", "patch": { "naming": { "prefix": "qa", "suffix": "" } } }),
+        ));
+
+        assert_eq!(hostname(&renamed), "qa-shop.atelier.example");
     }
 
     #[test]

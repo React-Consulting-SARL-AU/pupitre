@@ -1,6 +1,8 @@
 use contract::{CONNECTION_CLOUDFLARE, FIELD_SECRET, FIELD_TEXT, FORMAT_DOMAIN, Field, Manifest, Resources};
 use i18n::t;
 
+use crate::routes::naming_fields;
+
 pub const ID: &str = "exposure.cloudflare";
 
 /// Written into cloudflared's YAML verbatim, so nothing but hex digits and a UUID may pass.
@@ -17,6 +19,8 @@ pub(super) fn manifest() -> Manifest {
         managed: true,
         ..Field::default()
     };
+
+    let [prefix, suffix] = naming_fields();
 
     Manifest {
         id: ID.into(),
@@ -39,6 +43,8 @@ pub(super) fn manifest() -> Manifest {
                 required: true,
                 ..Field::default()
             },
+            prefix,
+            suffix,
             managed("account_tag", FIELD_TEXT, "module.exposure.cloudflare.account_tag.label", ACCOUNT_TAG_PATTERN),
             managed("tunnel_id", FIELD_TEXT, "module.exposure.cloudflare.tunnel_id.label", TUNNEL_ID_PATTERN),
             managed("tunnel_secret", FIELD_SECRET, "module.exposure.cloudflare.tunnel_secret.label", ""),

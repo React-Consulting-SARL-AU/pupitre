@@ -5,6 +5,7 @@ mod access;
 mod activity;
 mod backups;
 mod catalog;
+mod databases;
 mod files;
 mod forwards;
 mod onboarding;
@@ -20,7 +21,7 @@ use serde_json::Value;
 use crate::demo::agent::Recording;
 use crate::demo::events::Emit;
 
-pub use catalog::{install, link_down};
+pub use catalog::{install, link_down, reboot, rebooting, uptime_since_reboot};
 pub use project::declared;
 pub use services::services as live_services;
 pub use updates::agent_version;
@@ -45,11 +46,12 @@ pub struct Demo<'a> {
 
 type Area = fn(&Demo, &str, &Value) -> Option<Answer>;
 
-const AREAS: [Area; 13] = [
+const AREAS: [Area; 14] = [
     access::answer,
     activity::answer,
     backups::answer,
     catalog::answer,
+    databases::answer,
     files::answer,
     forwards::answer,
     onboarding::answer,

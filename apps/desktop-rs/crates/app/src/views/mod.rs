@@ -17,6 +17,7 @@ pub mod help;
 pub mod import;
 pub mod install;
 pub mod onboarding;
+pub mod ports;
 pub mod project;
 pub mod project_add;
 pub mod router;

@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use sys::fake::MODE_NAMED_PIPE;
 
 use super::*;
-use crate::files::{FILE_IMAGE_MAX_BYTES, FILE_LIST_LIMIT, FILE_TEXT_MAX_BYTES, FILE_WRITE_MAX_BYTES, MEDIA_TYPE_TEXT};
+use crate::files::{FILE_COUNT_LIMIT, FILE_IMAGE_MAX_BYTES, FILE_LIST_LIMIT, FILE_TEXT_MAX_BYTES, FILE_WRITE_MAX_BYTES, MEDIA_TYPE_TEXT};
 
 fn files_fixture() -> (FakeSys, Reader) {
     let (fake, reader) = fixture();
@@ -229,6 +229,18 @@ fn a_folder_that_holds_something_is_not_deleted_by_accident() {
 
     assert_eq!(reader.remove_file("notes", true).unwrap().removed, 5);
     assert_eq!(file(&fake, "/home/dev/notes/readme.md"), None);
+}
+
+#[test]
+fn a_refusal_stops_counting_a_large_folder() {
+    let (fake, reader) = files_fixture();
+
+    for index in 0..FILE_COUNT_LIMIT + 50 {
+        fake.lock().files.insert(format!("/home/dev/notes/deps/{index}"), Vec::new());
+    }
+
+    let error = reader.remove_file("notes", false).expect_err("a folder that is not empty was deleted");
+    assert!(error.to_string().contains("more than 1000"), "the refusal must stop its count: {error}");
 }
 
 #[test]

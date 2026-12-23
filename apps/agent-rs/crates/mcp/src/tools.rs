@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use contract::{ErrorCode, ProcessState, Project, ProjectGitStatus, ProjectProcess, ProjectPull};
+use contract::{ErrorCode, ProcessState, Project, ProjectGitStatus, ProjectProcess, ProjectPull, ServiceStatus};
 use devcli::Caller;
 use gocompat::json::{self, Map, RawValue, Value, is_zero, nullable};
 use i18n::t;
@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::ports;
 use crate::screen::plain;
 use crate::server::{Annotations, Error, Tool, ToolResult, describe, text};
 
@@ -32,7 +33,7 @@ const INSTRUCTED_PROJECTS: usize = 30;
 /// Read by the model like the tools' descriptions: one language for the whole contract.
 pub const INSTRUCTIONS: &str = "Pupitre drives this server's projects and services. Start, stop and restart a dev server with these tools, \
 never by hand: a second process would take its port. Read its logs with project_logs. To look at a page, drive the playwright \
-MCP server's browser on the project's local address. Read and change the server's databases with db_query, never by asking \
+MCP server's browser on the project's local address. Take a new process's port from port_list. Read and change the server's databases with db_list and db_query, never by asking \
 the owner for a password or for sudo.";
 
 pub type Sleep = Arc<dyn Fn(Duration) + Send + Sync>;
@@ -49,6 +50,17 @@ pub struct Toolbox {
 struct Listed {
     #[serde(default, deserialize_with = "nullable")]
     projects: Vec<Project>,
+}
+
+/// The snapshot without its sessions, each part as the agent wrote it.
+#[derive(Deserialize, Serialize)]
+struct Overview {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    machine: Option<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    services: Option<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    projects: Option<Box<RawValue>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -151,6 +163,27 @@ struct Query {
 }
 
 #[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Engine {
+    #[serde(default, deserialize_with = "nullable")]
+    engine: String,
+}
+
+#[derive(Default, Deserialize)]
+struct Configured {
+    #[serde(default, deserialize_with = "nullable")]
+    values: Map<String, Value>,
+}
+
+#[derive(Default, Deserialize)]
+struct Machine {
+    #[serde(default, deserialize_with = "nullable")]
+    projects: Vec<Project>,
+    #[serde(default, deserialize_with = "nullable")]
+    services: Vec<ServiceStatus>,
+}
+
+#[derive(Default, Deserialize)]
 struct Queried {
     #[serde(default, deserialize_with = "nullable")]
     output: String,
@@ -230,6 +263,8 @@ impl Toolbox {
                 "Restart one of the server's services by its id, as status lists it.",
             ),
             self.service_logs(),
+            self.port_list(),
+            self.db_list(),
             self.db_query(),
             self.doctor(),
         ]
@@ -264,6 +299,10 @@ A public address behind Pupitre's access gate refuses a client that does not sen
                 let _ = write!(text, " (branch {})", project.branch);
             }
 
+            if processes_of(project).is_empty() {
+                text.push_str(", no process: nothing to start");
+            }
+
             text.push('\n');
 
             for process in processes_of(project) {
@@ -290,13 +329,16 @@ A public address behind Pupitre's access gate refuses a client that does not sen
         tool(
             "status",
             "Server status",
-            "The machine, its services and its projects with the state of each process (online, starting, failed, stopped), its port and its address.",
+            "The machine with its processor use (cpu_percent, 0 to 100 over all its cores), its memory (ram_used_mb of ram_total_mb) and its disk (disk_free_gb of disk_total_gb), its services, and its projects with the state of each process (online, starting, failed, stopped), its port and its address.",
             object(&[], &[]),
             READ_ONLY,
             move |raw| {
                 decode::<Nothing>(raw)?;
 
-                toolbox.relay("status", Map::new())
+                let snapshot = toolbox.call("snapshot", Map::new())?;
+                let overview: Overview = json::unmarshal(snapshot.get().as_bytes())?;
+
+                encoded(&json::raw(&overview))
             },
         )
     }
@@ -307,7 +349,7 @@ A public address behind Pupitre's access gate refuses a client that does not sen
         tool(
             "project_list",
             "List projects",
-            "Every project registered in Pupitre, its folder, its processes with their command, host, port, the span of ports each reserves, public routes and state.",
+            "Every project registered in Pupitre, its folder, its processes with their command, host, port, the span of ports each reserves, public routes and state. A project with an empty processes list starts nothing: a library or a folder other projects use.",
             object(&[], &[]),
             READ_ONLY,
             move |raw| {
@@ -381,6 +423,10 @@ A public address behind Pupitre's access gate refuses a client that does not sen
                 let lines = if asked.lines > 0 { asked.lines.min(MAX_LINES) } else { DEFAULT_LINES };
 
                 let mut text = String::new();
+
+                if processes.is_empty() {
+                    let _ = writeln!(text, "{NO_PROCESS}");
+                }
 
                 for process in processes {
                     let _ = writeln!(text, "── {}/{} · {}", project.name, process.id, name_of(&process.state));
@@ -506,6 +552,63 @@ Use it after pushing from a clone on another computer: the server does not see a
         )
     }
 
+    fn port_list(&self) -> Tool {
+        let toolbox = self.clone();
+
+        tool(
+            "port_list",
+            "List reserved ports",
+            "Every port this server's projects and services reserve, by number: the port or its span (port to last_port), whose it is, \
+its state now, its web addresses, held_by when another project's process listens on it, and shares_with when two reservations overlap. \
+next_free is a span nothing reserves: take it for a new process instead of guessing a number.",
+            object(&[], &[]),
+            READ_ONLY,
+            move |raw| {
+                decode::<Nothing>(raw)?;
+
+                let machine: Machine = as_type(&toolbox.call("status", Map::new())?)?;
+
+                indented(&ports::reserved(&machine.projects, &machine.services))
+            },
+        )
+    }
+
+    fn db_list(&self) -> Tool {
+        let toolbox = self.clone();
+
+        tool(
+            "db_list",
+            "List databases",
+            "The databases of the server's PostgreSQL, MySQL/MariaDB or MongoDB, the engine's own left out, with the size in bytes and \
+the number of tables (collections on MongoDB) of each. Query one with db_query. Deleting or exporting a whole database is not \
+open here: the pupitre MCP server of the owner's computer has db_drop and db_export, which wait for the owner's answer.",
+            object(&[("engine", json!({"type": "string", "description": "postgres, mysql (MySQL or MariaDB) or mongodb."}))], &["engine"]),
+            READ_ONLY,
+            move |raw| {
+                let asked = decode::<Engine>(raw)?;
+
+                toolbox.open_to_agents(&asked.engine)?;
+                toolbox.relay("db.list", params(&[("engine", Value::from(asked.engine))]))
+            },
+        )
+    }
+
+    /// The owner's choice for db_query holds for the names too; the app reads db.list whatever it says.
+    fn open_to_agents(&self, engine: &str) -> Result<(), Error> {
+        let Ok(answer) = self.call("module.config", params(&[("id", Value::from(format!("db.{engine}")))])) else {
+            return Ok(());
+        };
+        let held: Configured = as_type(&answer)?;
+
+        if held.values.get("ai_access") != Some(&Value::Bool(false)) {
+            return Ok(());
+        }
+
+        Err(protocol::Error::new(ErrorCode::AccessRefused, t!("db.query.refused", engine))
+            .with_fix(t!("db.query.refused.fix", engine))
+            .into())
+    }
+
     fn db_query(&self) -> Tool {
         let toolbox = self.clone();
         let limits = &*contract::DB_QUERY;
@@ -615,6 +718,10 @@ that is starting or online. project_logs shows how far it got.",
     fn report(&self, project: &Project, processes: &[ProjectProcess]) -> Settled {
         let mut answer = Settled { project: project.name.clone(), state: name_of(&project.state), ..Settled::default() };
 
+        if processes_of(project).is_empty() {
+            answer.note = NO_PROCESS.into();
+        }
+
         for process in processes {
             answer.processes.push(SettledProcess {
                 id: process.id.clone(),
@@ -675,6 +782,8 @@ that is starting or online. project_logs shows how far it got.",
         encoded(&self.call(cmd, params)?)
     }
 }
+
+const NO_PROCESS: &str = "This project has no process: there is nothing to start, stop or read the logs of.";
 
 const READ_ONLY: Annotations = Annotations { read_only: true, destructive: false, idempotent: true, open_world: false };
 

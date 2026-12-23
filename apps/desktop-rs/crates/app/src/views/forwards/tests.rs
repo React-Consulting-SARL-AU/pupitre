@@ -239,6 +239,43 @@ fn the_gate_closing_ends_every_forward_and_reopening_it_brings_the_kept_ones_bac
 }
 
 #[gpui::test]
+fn a_restart_holds_the_forwards_of_its_server_then_opens_them_all_again(cx: &mut TestAppContext) {
+    let (forwards, world) = forwards(None, cx);
+
+    open(&forwards, "demo-atelier", 8081, Opening::default(), cx).expect("restarting");
+    open(&forwards, "demo-labo", 5432, Opening::default(), cx).expect("the other server");
+
+    let before = forwards.read_with(cx, |forwards, _| forwards.list());
+
+    forwards.update(cx, |forwards, cx| forwards.hold_back("demo-atelier", cx));
+
+    assert_eq!(world.borrow().alive, [false, true]);
+    cx.executor().advance_clock(Duration::from_secs(60));
+    testing::settle(&cx.executor());
+    assert_eq!(world.borrow().spawned.len(), 2, "nothing knocks meanwhile");
+
+    let held = forwards.read_with(cx, |forwards, _| forwards.list());
+
+    assert_eq!(held.len(), 2);
+    assert!(
+        held.iter()
+            .all(|one| one.reconnecting == (one.server_id == "demo-atelier"))
+    );
+
+    forwards.update(cx, |forwards, cx| forwards.let_go("demo-atelier", cx));
+
+    let back = forwards.read_with(cx, |forwards, _| forwards.list());
+    let port = |list: &[PortForward]| {
+        list.iter()
+            .find(|one| one.server_id == "demo-atelier")
+            .map(|one| (one.local_port, one.reconnecting))
+    };
+
+    assert_eq!(port(&back), port(&before));
+    assert_eq!(world.borrow().alive, [false, true, true]);
+}
+
+#[gpui::test]
 fn a_forward_that_is_not_kept_goes_with_its_ssh(cx: &mut TestAppContext) {
     let (forwards, world) = forwards(None, cx);
 

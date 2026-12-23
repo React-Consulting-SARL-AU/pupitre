@@ -6,7 +6,7 @@ It is a subcommand of the signed binary, not a script, and it opens no port: the
 
 ## What it reaches, and what it does not
 
-`pupitred mcp` asks the agent exactly as `dev` does from a terminal (`pupitred dev`): through `sudo -n pupitred serve`, the **limited session** of [decision 0015](../decisions/0015-sudo-by-password.md). Every tool maps to a command of `LimitedCommands`; a test fails if one ever reaches a command that `requiresPrivilege` designates. The privileged session would ask the sudo password on a terminal this process does not have, and an AI agent running unattended as `dev` is precisely what that password keeps out. Installing, configuring, revealing a secret, opening a project to the web, dumping or importing a database stay the owner's gestures, in the app; querying one is not, unless the owner turned it off.
+`pupitred mcp` asks the agent exactly as `dev` does from a terminal (`pupitred dev`): through `sudo -n pupitred serve`, the **limited session** of [decision 0015](../decisions/0015-sudo-by-password.md). Every tool maps to a command of `LimitedCommands`; a test fails if one ever reaches a command that `requiresPrivilege` designates. The privileged session would ask the sudo password on a terminal this process does not have, and an AI agent running unattended as `dev` is precisely what that password keeps out. Installing, configuring, revealing a secret, opening a project to the web, dumping, importing or deleting a database stay the owner's gestures, in the app; querying one is not, unless the owner turned it off.
 
 A machine the agent cannot be reached on — no sudo, a licence refused — still starts the server: each tool then answers with the agent's refusal and its `fix`, where the model reads it.
 
@@ -26,6 +26,8 @@ The names, the arguments and the descriptions are the contract the model reads; 
 | `project_git_status` | `project` | `project.git_status` | the agent's answer |
 | `service_start`, `service_stop`, `service_restart` | `service` | `service.start`, `service.stop`, `service.restart` | the agent's answer |
 | `service_logs` | `service`, `lines?` | `service.logs` | the journal's lines |
+| `port_list` | — | `status` | every reserved port, by number: `{ ports: [{ port, last_port?, project?, process?, route?, service?, name?, state, addresses?, held_by?, shares_with? }], next_free?: { port, last_port } }` |
+| `db_list` | `engine` | `db.list` | the agent's answer, as JSON text; refused while the engine's `ai_access` is off |
 | `db_query` | `engine`, `database?`, `query` | `db.query` | what the engine's client printed; `isError` when it refused the statement |
 | `doctor` | — | `doctor` | the agent's answer |
 
@@ -92,20 +94,27 @@ The machine name is the server's SSH name prefixed by `pupitre-` (an alias `pupi
 | Tool | Arguments | Runs |
 | --- | --- | --- |
 | `servers` | — | the app's server list: `{ id, name, entry }`, `entry` the machine's server above |
-| `catalog` | `server` | `catalog` |
+| `catalog` | `server` | `catalog`, each installed module carrying its `values` from `module.config`, secrets left out |
 | `project_list` | `server` | `project.list` |
 | `project_detect` | `server`, `repo` + `branch?` or `dir` | `project.detect` |
-| `module_install` | `server`, `modules`, `config?` | `install.check`, then — allowed — the app's install flow |
+| `module_install` | `server`, `modules`, `config?`: a field left out of an installed module keeps its current value | `install.check`, then — allowed — the app's install flow |
 | `module_uninstall` | `server`, `modules` | — allowed — `uninstall` |
-| `project_add` | `server`, `project` (the params of `project.add`) | — allowed — `project.add` |
-| `project_update` | `server`, `name`, `patch` | — allowed — `project.update` |
+| `project_add` | `server`, `project` (the params of `project.add`; `processes: []` declares a project that starts nothing) | — allowed — `project.add` |
+| `project_update` | `server`, `name`, `patch` (`processes: []` leaves a project that starts nothing) | — allowed — `project.update` |
 | `project_remove` | `server`, `name` | — allowed — `project.remove` |
+| `port_list` | `server` | `status`, in the shape of the server's own `port_list` |
+| `db_list` | `server`, `engine` | `db.list` |
+| `db_export` | `server`, `engine`, `name` | `db.list` — allowed — `db.dump`: `{ path, size_bytes }`, the file on the server |
+| `db_drop` | `server`, `engine`, `name` | `db.list` — allowed — `db.drop`: `{ dropped }` |
+| `server_reboot` | `server` | — allowed — `reboot`. Answers once the server accepted, its text saying the server comes back by itself; the app shows its [restarting screen](../desktop.md#a-restart-we-asked-for) meanwhile |
 | `forward_list` | — | the forwards this computer holds: `{ address, local_port, remote_port, server, server_name, label, kept, reconnecting? }` |
 | `forward_open` | `server`, `port`, `local_port?`, `keep?` | the app's `ssh -L`, then a wait until the local port answers: `{ address, local_port, remote_port, server, kept }` |
 | `forward_close` | `server`, `port` | closes every forward to that port of that server, kept ones included |
 
+- **Databases.** `db_export` and `db_drop` read `db.list` before the owner is asked: a name the engine does not hold is refused at once, and the dialog names the database, its engine, the server, its size and its tables. All three follow the engine's `ai_access`: off, they are refused, without a dialog. The server's own tools only list and query, since a deletion goes through the privileged session. An agent that does not answer `db.list` is refused with the update to make.
+- **Ports.** `port_list` answers what the app's Ports page shows (`contract::ports`): the spans the projects and services reserve, and the first free one from 3000 on. A project's process whose port another one listens on carries `held_by`; two reservations that overlap name each other in `shares_with`.
 - **Forwards.** A server's ports stay on its loopback; `forward_open` brings one to this computer for an app, a simulator or a browser that calls `localhost:<port>`. Without `local_port` it takes the server's own number when it is free here, otherwise the one it took last time or a free one; an imposed `local_port` that something holds here is refused. `keep` writes it among the kept forwards ([desktop](../desktop.md#what-remains-when-the-app-closes)): it comes back with every window and after every drop. The forward is named after the project process that listens on that port. A forward that does not listen within 8 s is closed — unless kept, which keeps trying — and the refusal sends the model to the machine's own `status`. These three tools change only this computer and open nothing to the internet: they run at once, without the owner's dialog (`LOCAL_TOOLS`).
-- **Allowed** means the app's own dialog, drawn over whatever page shows — a window brought back from the tray when there is none —, answered *Autoriser*: its title names the gesture, its object and the machine (« Modifier le projet shop sur atelier ? »), its body what the change does — for `project_update`, only what differs from the project as `project.list` reads it (a folder that moves and the restart it brings, another repository, a command that changes and its restart, an address added or gone, addresses opened to anyone, an install command dropped from the patch), for `module_install` the catalogue's names and the values sent. *Refuser*, five minutes without an answer, or the test harness return a refusal that tells the model to ask the owner.
+- **Allowed** means the app's own dialog, drawn over whatever page shows — a window brought back from the tray when there is none —, answered *Autoriser*: its title names the gesture, its object and the machine (« Modifier le projet shop sur atelier ? »), its body what the change does — for `project_update`, only what differs from the project as `project.list` reads it (a folder that moves and the restart it brings, another repository, a command that changes and its restart, an address added or gone, a prefix or suffix and every address it renames, addresses opened to anyone, an install command dropped from the patch), for `module_install` the catalogue's names and the values sent. *Refuser*, five minutes without an answer, or the test harness return a refusal that tells the model to ask the owner.
 - **Unattended.** Réglages › Agents IA › *Appliquer leurs modifications sans me demander* (`preferences.json` `localAgentsUnattended`, off by default) runs the changes without the dialog. Secrets, the usage guard and the closed arguments still apply.
 - **Secrets.** A `config` that names a field the catalogue marks `secret` is refused before anything is asked, the field named, never its value. The app's vault fills secrets.
 - **Refusals.** An agent's refusal comes back as `code: message` then its `fix`; the app's own refusals are worded from its English dictionary.

@@ -185,6 +185,7 @@ pub struct WaitingNotice {
     detail: Option<SharedString>,
     phases: Vec<(SharedString, PhaseState)>,
     words: Option<DurationWords>,
+    since: Option<Instant>,
 }
 
 const COUNTED_FROM: Duration = Duration::from_secs(2);
@@ -198,6 +199,7 @@ impl WaitingNotice {
             detail: None,
             phases: Vec::new(),
             words: None,
+            since: None,
         }
     }
 
@@ -216,6 +218,12 @@ impl WaitingNotice {
         self.words = Some(Rc::new(words));
         self
     }
+
+    /// Counts from this moment instead of from the first draw: a wait left and found again keeps its length.
+    pub fn since(mut self, since: Instant) -> Self {
+        self.since = Some(since);
+        self
+    }
 }
 
 impl RenderOnce for WaitingNotice {
@@ -224,7 +232,7 @@ impl RenderOnce for WaitingNotice {
         let colors = theme.colors;
         let elapsed = self
             .words
-            .map(|words| (live_elapsed(&self.id, window, cx), words));
+            .map(|words| (live_elapsed(&self.id, self.since, window, cx), words));
 
         let phases = self
             .phases
@@ -331,8 +339,13 @@ impl RenderOnce for WaitingNotice {
 }
 
 /// The time since this element first showed, drawn again every tenth of a second while it shows.
-fn live_elapsed(id: &ElementId, window: &mut Window, cx: &mut App) -> Duration {
-    let since = window
+fn live_elapsed(
+    id: &ElementId,
+    since: Option<Instant>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Duration {
+    let shown = window
         .use_keyed_state(child_id(id, "since"), cx, |_, cx| {
             cx.background_executor().now()
         })
@@ -353,7 +366,7 @@ fn live_elapsed(id: &ElementId, window: &mut Window, cx: &mut App) -> Duration {
         })
     });
 
-    now.saturating_duration_since(since)
+    now.saturating_duration_since(since.unwrap_or(shown))
 }
 
 /// Counts from the moment it shows: the agent only gives a step's length once it is over.
@@ -374,7 +387,7 @@ impl LiveDuration {
 
 impl RenderOnce for LiveDuration {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let since = live_elapsed(&self.id, window, cx);
+        let since = live_elapsed(&self.id, None, window, cx);
 
         div().child((self.words)(since.as_millis() as u64))
     }

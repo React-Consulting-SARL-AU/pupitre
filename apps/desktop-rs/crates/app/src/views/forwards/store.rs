@@ -101,6 +101,8 @@ pub struct Forwards {
     opened: u64,
     ticking: Option<Task<()>>,
     folded: bool,
+    /// Closed while their server restarts on our request, to open again under the same number.
+    held_back: Vec<system::Forward>,
 }
 
 struct Held(Entity<Forwards>);
@@ -185,6 +187,7 @@ impl Forwards {
             opened: 0,
             ticking: None,
             folded: false,
+            held_back: Vec::new(),
         };
 
         forwards.reopen_kept(cx);
@@ -195,6 +198,7 @@ impl Forwards {
         self.supervisor
             .forwards()
             .into_iter()
+            .chain(self.held_back.iter().cloned())
             .map(|forward| {
                 let detail = self.details.get(&forward.id);
 
@@ -306,7 +310,12 @@ impl Forwards {
     }
 
     pub fn close(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(forward) = self.supervisor.close(id) else {
+        let held_back = self
+            .held_back
+            .iter()
+            .position(|forward| forward.id == id)
+            .map(|at| self.held_back.remove(at));
+        let Some(forward) = held_back.or_else(|| self.supervisor.close(id)) else {
             return;
         };
 
@@ -327,6 +336,10 @@ impl Forwards {
         };
 
         self.supervisor.set_kept(id, keep);
+
+        for held in self.held_back.iter_mut().filter(|held| held.id == id) {
+            held.kept = keep;
+        }
 
         if let Some(memory) = self.memory.as_mut() {
             written(if keep {
@@ -353,7 +366,53 @@ impl Forwards {
         }
 
         self.details.clear();
+        self.held_back.clear();
         self.ticking = None;
+        cx.notify();
+    }
+
+    /// The server restarts on our request: its forwards end now and read as reconnecting until it is back.
+    pub fn hold_back(&mut self, server: &str, cx: &mut Context<Self>) {
+        for forward in self.supervisor.forwards() {
+            if forward.server_id != server {
+                continue;
+            }
+
+            self.supervisor.close(&forward.id);
+            self.held_back.push(system::Forward {
+                reconnecting: true,
+                ..forward
+            });
+        }
+
+        cx.notify();
+    }
+
+    pub fn let_go(&mut self, server: &str, cx: &mut Context<Self>) {
+        let target = (self.targets)(cx).remove(server);
+        let (back, waiting) = std::mem::take(&mut self.held_back)
+            .into_iter()
+            .partition::<Vec<_>, _>(|forward| forward.server_id == server);
+
+        self.held_back = waiting;
+
+        for forward in back {
+            let id = forward.id.clone();
+            let opened = target.as_ref().map(|target| {
+                let forward = system::Forward {
+                    reconnecting: false,
+                    ..forward
+                };
+
+                self.supervisor.open(forward, target, self.now(cx))
+            });
+
+            if !matches!(opened, Some(Ok(()))) {
+                self.details.remove(&id);
+            }
+        }
+
+        self.follow(cx);
         cx.notify();
     }
 

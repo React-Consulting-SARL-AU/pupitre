@@ -5,6 +5,7 @@ use i18n::t;
 use sys::Context;
 
 use crate::conf::compose;
+use crate::naming::{Naming, distinct};
 use crate::{
     BRANCH, DIR, FIRST_PORT, File, HOSTNAME, HOSTNAME_MAX, LABEL, LABEL_MAX, LAST_PORT, LOCALHOST, LOOPBACK, NAME, Process, Project,
     ROOT_DIR, Route, SUBDOMAIN, SUBDOMAIN_MAX, clean, port_span_max, value,
@@ -18,8 +19,8 @@ pub struct RouteRequest {
     pub hostname: String,
 }
 
-/// A whole hostname is taken as is here; validate_routes still requires it under the machine's domain.
-pub fn resolve_routes(domain: &str, requests: &[RouteRequest]) -> Result<Vec<Route>, protocol::Error> {
+/// A whole hostname is taken as is here, without affixes; validate_routes still requires it under the machine's domain.
+pub fn resolve_routes(domain: &str, naming: &Naming, requests: &[RouteRequest]) -> Result<Vec<Route>, protocol::Error> {
     let mut routes = Vec::with_capacity(requests.len());
 
     for request in requests {
@@ -38,7 +39,7 @@ pub fn resolve_routes(domain: &str, requests: &[RouteRequest]) -> Result<Vec<Rou
                 return Err(bad(t!("registry.sub.invalid", &request.subdomain), t!("registry.sub.invalid.fix")));
             }
 
-            route.hostname = compose(&request.subdomain, domain);
+            route.hostname = compose(&naming.affixed(&request.subdomain)?, domain);
         }
 
         routes.push(route);
@@ -62,10 +63,6 @@ impl File {
             return Err(bad(t!("registry.branch.invalid", &branch), t!("registry.branch.invalid.fix")));
         }
 
-        if project.processes.is_empty() {
-            return Err(bad(t!("registry.processes.empty", &project.name), t!("registry.processes.empty.fix")));
-        }
-
         let mut ids = BTreeSet::new();
         let mut held: BTreeMap<i64, &str> = BTreeMap::new();
 
@@ -85,7 +82,20 @@ impl File {
             }
         }
 
+        if let Some(naming) = &project.naming {
+            naming.validate()?;
+        }
+
         self.check_unique(ctx, project, rewritten)
+    }
+
+    /// Affixes can bring two routes of the project itself to one name.
+    pub(crate) fn check_affixed(&self, ctx: &dyn Context, project: &Project) -> Result<(), protocol::Error> {
+        if project.affixes(&Naming::of_server(ctx)).is_empty() {
+            return Ok(());
+        }
+
+        distinct(&project.processes)
     }
 
     /// A folder that holds another project, or sits inside one, never moves alone: it would carry that project's files away.

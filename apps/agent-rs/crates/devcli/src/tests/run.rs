@@ -156,3 +156,51 @@ fn dev_db_names_the_dumps_it_imported() {
     assert_eq!(got.code, 0, "stderr = {:?}", got.stderr);
     assert!(got.stdout.contains("shop"), "db import must name what it loaded: {:?}", got.stdout);
 }
+
+fn with_a_kit() -> Server {
+    let mut server = server(License::Dev);
+    let kit = json!({
+        "name": "ui-kit", "dir": "ui-kit", "path": "/home/dev/projects/ui-kit", "branch": "main", "processes": [],
+        "state": "stopped", "boot": false, "runtimes": {}, "protected": true,
+    });
+
+    let listed = kit.clone();
+    server.register("status", move |_, _| Ok(json!({"services": [], "projects": [listed.clone()]})));
+    server.register("project.list", move |_, _| Ok(json!({"projects": [kit.clone()]})));
+    server.register("project.up", |_, raw| {
+        if param(raw, "name") == "all" {
+            return Ok(
+                json!({"state": "online", "projects": [{"name": "web", "state": "online"}, {"name": "ui-kit", "state": "stopped"}]}),
+            );
+        }
+
+        Ok(json!({"state": "stopped"}))
+    });
+
+    server
+}
+
+#[test]
+fn a_project_without_a_process_never_reads_as_stopped() {
+    let server = with_a_kit();
+
+    i18n::isolated(|| {
+        assert_eq!(dev(&server, &["status"]).stdout, format!("{:24} {:21} main\n", "ui-kit", "no process"));
+
+        let up = dev(&server, &["up", "ui-kit"]);
+        assert!(up.code == 0 && up.stdout.contains("no process") && !up.stdout.contains("stopped"), "{up:?}");
+
+        let all = dev(&server, &["up", "all"]);
+        assert!(all.stdout.contains("web") && !all.stdout.contains("ui-kit"), "{all:?}");
+    });
+}
+
+#[test]
+fn asking_its_logs_says_it_has_no_process_rather_than_that_it_is_unknown() {
+    let server = with_a_kit();
+
+    for verb in ["logs", "attach"] {
+        let got = i18n::isolated(|| dev(&server, &[verb, "ui-kit"]));
+        assert!(got.code != 0 && got.stderr.contains("has no process") && !got.stderr.contains("unknown"), "{got:?}");
+    }
+}

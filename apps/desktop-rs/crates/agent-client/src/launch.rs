@@ -5,6 +5,11 @@ use std::sync::{Arc, Mutex};
 
 use crate::error::Refusal;
 
+/// Sessions opened side by side for browsing, so a listing never waits behind the preview of a large image.
+pub const FILES_LANES: u8 = 2;
+/// Folders emptied at once; the next one waits. sshd takes ten sessions on one connection, all purposes together.
+pub const REMOVAL_LANES: u8 = 3;
+
 /// Separate channels so a gesture never waits behind a long command, the beat, or a followed journal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Purpose {
@@ -13,16 +18,38 @@ pub enum Purpose {
     Beat,
     Follow,
     Privileged,
+    Files(u8),
+    Removal(u8),
 }
 
 impl Purpose {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 10] = [
         Self::Control,
         Self::Beat,
+        Self::Files(0),
         Self::Work,
         Self::Follow,
         Self::Privileged,
+        Self::Files(1),
+        Self::Removal(0),
+        Self::Removal(1),
+        Self::Removal(2),
     ];
+
+    /// The sessions a call of this purpose may take, the least busy first come.
+    pub fn lanes(self) -> Vec<Self> {
+        match self {
+            Self::Files(_) => (0..FILES_LANES).map(Self::Files).collect(),
+            Self::Removal(_) => (0..REMOVAL_LANES).map(Self::Removal).collect(),
+            other => vec![other],
+        }
+    }
+
+    /// Opened for a gesture and closed once idle: root, and every session beside the first of its kind.
+    pub fn passing(self) -> bool {
+        matches!(self, Self::Privileged | Self::Removal(_))
+            || matches!(self, Self::Files(lane) if lane > 0)
+    }
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -31,6 +58,8 @@ impl Purpose {
             Self::Beat => "beat",
             Self::Follow => "follow",
             Self::Privileged => "privileged",
+            Self::Files(_) => "files",
+            Self::Removal(_) => "removal",
         }
     }
 }

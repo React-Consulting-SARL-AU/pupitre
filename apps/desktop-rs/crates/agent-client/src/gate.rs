@@ -2,7 +2,7 @@ use contract::commands::checked_params;
 use serde_json::{Value, json};
 
 /// Allow-list: a new protocol command stays refused for screens until one needs it.
-pub const SCREEN_COMMANDS: [&str; 29] = [
+pub const SCREEN_COMMANDS: [&str; 31] = [
     "snapshot",
     "processes.list",
     "process.kill",
@@ -14,6 +14,8 @@ pub const SCREEN_COMMANDS: [&str; 29] = [
     "service.start",
     "service.stop",
     "service.restart",
+    "db.list",
+    "db.drop",
     "db.dump",
     "db.import",
     "db.shell",

@@ -126,6 +126,22 @@ impl Consoles {
         cx.notify();
     }
 
+    /// A project gone from the server: one made later under its name starts from its own console.
+    pub fn forget(&mut self, server: &str, project: &str, cx: &mut Context<Self>) {
+        self.chosen.remove(&(server.to_owned(), project.to_owned()));
+
+        let gone: Vec<String> = self
+            .held
+            .iter()
+            .filter(|(_, held)| held.target.server == server && held.target.project == project)
+            .map(|(id, _)| id.clone())
+            .collect();
+
+        for id in gone {
+            self.close(&id, cx);
+        }
+    }
+
     pub fn tab(&self, id: &str) -> Option<&Entity<TerminalTab>> {
         self.held.get(id).map(|held| &held.tab)
     }
@@ -205,6 +221,20 @@ impl Consoles {
         }
 
         cx.notify();
+    }
+
+    /// The server restarts: a console opens again on its process once its page shows it.
+    pub fn release(&mut self, server: &str, cx: &mut Context<Self>) {
+        let held: Vec<String> = self
+            .held
+            .iter()
+            .filter(|(_, held)| held.target.server == server)
+            .map(|(id, _)| id.clone())
+            .collect();
+
+        for id in held {
+            self.close(&id, cx);
+        }
     }
 
     pub fn set_input(&mut self, id: &str, allowed: bool, cx: &mut Context<Self>) {

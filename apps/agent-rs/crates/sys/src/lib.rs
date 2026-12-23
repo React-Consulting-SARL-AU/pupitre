@@ -146,6 +146,16 @@ pub trait Sys: Send + Sync {
     fn read_file_in(&self, root: &str, rel: &str) -> Result<Vec<u8>>;
     /// A link is listed as a link, never as its target.
     fn list_in(&self, root: &str, rel: &str) -> Result<Vec<Node>>;
+    /// The first entries by name, and whether more follow: only those kept are described, however large the folder.
+    fn list_first_in(&self, root: &str, rel: &str, max: usize) -> Result<(Vec<Node>, bool)> {
+        let mut nodes = self.list_in(root, rel)?;
+        let more = nodes.len() > max;
+
+        nodes.sort_by(|a, b| a.name.cmp(&b.name));
+        nodes.truncate(max);
+
+        Ok((nodes, more))
+    }
     /// A link is reported as one but described by its target, refused when that target lies outside root.
     fn stat_in(&self, root: &str, rel: &str) -> Result<Node>;
     /// Atomic; an existing file keeps its owner and mode, a new one goes to owner; a link leaving root is refused.
@@ -153,6 +163,13 @@ pub trait Sys: Send + Sync {
     fn mkdir_in(&self, root: &str, rel: &str, owner: &str) -> Result<()>;
     fn rename_in(&self, root: &str, from: &str, to: &str) -> Result<()>;
     fn remove_in(&self, root: &str, rel: &str, recursive: bool) -> Result<()>;
+    /// remove_in with recursive, telling how many entries went: counted on the way, never by a walk beforehand.
+    fn remove_all_in(&self, root: &str, rel: &str) -> Result<i64> {
+        let held = entries_below(self, root, rel);
+        self.remove_in(root, rel, true)?;
+
+        Ok(held + 1)
+    }
     /// Replaces whatever stood at the name, a link included, without writing through it.
     fn create_in(&self, root: &str, rel: &str, owner: &str) -> Result<Box<dyn Write + Send>>;
     /// create_in with the file's Sync and Close, whose errors Go's callers report.
@@ -178,6 +195,14 @@ pub trait Sys: Send + Sync {
     fn ranged(&self) -> Option<&dyn Ranged> {
         None
     }
+}
+
+fn entries_below(sys: &(impl Sys + ?Sized), root: &str, rel: &str) -> i64 {
+    let listed = sys.list_in(root, rel).unwrap_or_default();
+    let below: i64 =
+        listed.iter().filter(|node| node.kind == NODE_DIR).map(|node| entries_below(sys, root, &path::join(&[rel, &node.name]))).sum();
+
+    listed.len() as i64 + below
 }
 
 /// The io.WriteCloser create_in_file hands back, *os.File's Sync included.

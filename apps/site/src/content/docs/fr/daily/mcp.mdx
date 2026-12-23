@@ -20,14 +20,16 @@ Un agent IA sur le serveur pilote vos projets par Pupitre plutôt que par le she
 
 | Outil | Ce qu’il fait |
 | --- | --- |
-| `status` | la machine, ses services et ses projets, avec l’état, le port et l’adresse de chaque processus |
+| `status` | la machine avec son processeur, sa mémoire et son disque, ses services et ses projets, avec l’état, le port et l’adresse de chaque processus |
 | `doctor` | les vérifications de la machine, chacune réussie ou non, avec sa correction |
 | `project_list` | chaque projet, son dossier, ses processus, leurs ports et leurs routes publiques |
 | `project_start`, `project_stop`, `project_restart` | les processus d’un projet, ou seulement celui qui est nommé |
 | `project_logs` | les dernières lignes écrites par ses processus |
 | `project_git_status`, `project_pull` | où en est sa branche, et récupérer ce qui a été poussé |
 | `service_start`, `service_stop`, `service_restart`, `service_logs` | un service déjà installé, par son identifiant |
-| `db_query` | les bases de données du serveur |
+| `port_list` | les ports que vos projets et services réservent, et les prochains libres |
+| `db_list` | les bases de PostgreSQL, MySQL, MariaDB ou MongoDB, avec leur taille |
+| `db_query` | ce qu’une base contient : le lire et le modifier |
 
 ## Regarder une page
 
@@ -35,7 +37,7 @@ Le serveur de Pupitre n’a pas d’outil de capture. Avec `ai.browser` install�
 
 ## Ce qu’il ne peut pas faire
 
-Le serveur MCP tourne en `dev`, par la même session limitée que la commande `dev`. Installer ou configurer un service, révéler un secret, ouvrir un projet au web, exporter ou importer une base entière restent vos gestes, dans l’app, derrière votre mot de passe sudo. Quand l’agent en demande un, l’outil répond par le refus et par ce qu’il faut faire à la place.
+Le serveur MCP tourne en `dev`, par la même session limitée que la commande `dev`. Installer ou configurer un service, révéler un secret, ouvrir un projet au web, exporter, importer ou supprimer une base entière restent vos gestes, dans l’app, derrière votre mot de passe sudo. Quand l’agent en demande un, l’outil répond par le refus et par ce qu’il faut faire à la place.
 
 C’est pourquoi Claude Code peut se servir de ces outils sans vous le demander à chaque fois : `ai.claude` ajoute la règle `mcp__pupitre` aux permissions de `~/.claude/settings.json`, à côté de vos propres règles. Retirez-la de ce fichier pour être de nouveau consulté ; la prochaine mise à jour du module la remet.
 
@@ -45,15 +47,18 @@ Il n’ouvre aucun port : l’agent le lance et lui parle par son entrée et sa 
 
 Les agents de votre ordinateur peuvent eux aussi atteindre le serveur. Dans l’app, **Réglages › Agents IA**, un interrupteur déclare deux serveurs MCP dans Claude Code, Claude Desktop et Codex sur votre ordinateur, et les retire quand vous le coupez :
 
-- **`pupitre`** met le serveur en place : le catalogue, installer ou retirer un service, déclarer, modifier ou supprimer un projet — son sous-dossier, son dépôt git, ses adresses —, et ouvrir un [port local](/fr/docs/daily/ports/).
+- **`pupitre`** met le serveur en place : le catalogue, installer ou retirer un service, déclarer, modifier ou supprimer un projet — son sous-dossier, son dépôt git, ses adresses —, exporter ou supprimer une base de données, et ouvrir un [port local](/fr/docs/daily/ports/).
 - **`pupitre-<serveur>`**, un par machine, est le serveur MCP du serveur décrit plus haut, atteint par la session SSH de l’app : démarrer, arrêter, logs, bases de données, état.
 
 | Outil de `pupitre` | Ce qu’il fait |
 | --- | --- |
-| `servers` | vos serveurs, et le nom du serveur MCP propre à chacun |
+| `servers` | vos serveurs, le nom du serveur MCP propre à chacun, et ce que chacun utilise de processeur, de mémoire et de disque |
 | `catalog` | les services que Pupitre sait installer |
 | `module_install`, `module_uninstall` | un service du catalogue |
 | `project_list`, `project_detect`, `project_add`, `project_update`, `project_remove` | les projets déclarés sur un serveur |
+| `port_list` | les ports que les projets et services d’un serveur réservent, et les prochains libres |
+| `db_list`, `db_export`, `db_drop` | les bases d’un serveur : les lister, en exporter une dans un fichier du serveur, en supprimer une |
+| `server_reboot` | le serveur entier, redémarré |
 | `forward_open`, `forward_list`, `forward_close` | les ports locaux |
 
 Une modification du serveur attend votre réponse dans une fenêtre que l’app dessine par-dessus chaque page ; une modification refusée n’est pas retentée. Vous pouvez laisser passer les modifications sans cette fenêtre, dans les mêmes réglages. Les secrets ne passent jamais par là : vous les saisissez dans l’app.

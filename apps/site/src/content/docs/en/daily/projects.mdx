@@ -21,11 +21,25 @@ A project is a git repository or a folder on the server. The agent keeps a regis
 
 If a step needs something the machine does not have — a runtime you did not install, a database the project expects — it says so and names the module that provides it.
 
+If a step fails, nothing is lost. **Fix and try again** brings the form back filled in and saves your correction to the same project; you can also retry the failed step alone, open the project as it is, remove it and keep the form, or create another project meanwhile. A creation goes on when you leave the page: **Add a project** then opens an empty form, with the running creation listed above it.
+
+## A project that starts nothing
+
+A component library, or a folder other projects use, has no command to run. When the agent finds no start command in the source, the form ticks **This project starts nothing**; you can also tick it yourself. The project then has no port, no address and no start button, and is never counted as stopped. Its folder, git, files, terminals and editors work as for any other project.
+
+To give it a command later, open its **Configuration** tab, under **Processes**, and add a process. Removing the last process does the reverse. The server's agent must be up to date.
+
+## Removing one
+
+**Remove from registry**, on the project's page, stops its processes and takes its addresses down; its folder stays on the server. Its ports are free as soon as the removal is done, so the same project can be added again on the same ports. If a program refuses to let go of a port, the dashboard says which one.
+
 ## Where it lives
 
 Projects sit under the directory you chose during `core.system`, one folder per project, owned by `dev`.
 
 To sort them by client or company, give a project a subfolder: when you add it, or later in its **Configuration** tab, under **General**. With the subfolder `acme`, the project `shop` lives in `acme/shop`, and the sidebar and the dashboard group the projects of one subfolder together. In the sidebar, click a subfolder to fold it: it then shows how many projects it holds, and a red mark if one of them has failed. A subfolder's name holds no space.
+
+Drag a subfolder or a project in the sidebar to change its position; the dashboard follows. A project stays in its subfolder when you drag it: to move it to another one, use its **Configuration** tab.
 
 Moving a project carries its whole folder, uncommitted work included. What was running stops, then starts again in the new place; its addresses do not change. If you moved the folder by hand, give the project the same subfolder in the app: it follows without touching the files.
 
@@ -67,5 +81,7 @@ A process the app starts receives all of them at start and keeps them: when they
 ## Exposure
 
 By default a project listens on localhost and the app reaches it through the SSH session it already holds. That is a state, not a module: tick no exposure and nothing is published. With `exposure.cloudflare` installed, you can give a project a route on your domain — one tunnel for the machine, one route per project, DNS and certificate handled; `exposure.caddy` does the same for a domain outside Cloudflare.
+
+Every subdomain can carry a prefix or a suffix. Set the server's in the configuration of its exposure service: with the suffix `dev`, `shop` answers at `shop-dev`, and a name that already ends with it is left alone. A project can have its own, when you add it or in its configuration; the screen lists the addresses the change renames before you save, and Pupitre moves their DNS records. Changing the server's applies to the names given afterwards and renames nothing.
 
 A published address opens only with an access key: the project is protected as soon as it is declared, and a process can be left public for a webhook receiver. The app adds this computer's key to every address it opens. See [access to addresses](/docs/daily/access/). A script on the server that calls its own project goes through `PUPITRE_LOCAL_URL`: `PUPITRE_PUBLIC_URL` asks it for a key like any client.

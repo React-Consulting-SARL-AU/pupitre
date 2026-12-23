@@ -137,8 +137,10 @@ pub fn answer(id: u64, allowed: bool, cx: &mut App) {
 mod tests {
     use std::time::Duration;
 
+    use contract::schema::DbUrlParamsEngine as Engine;
     use gpui::TestAppContext;
-    use local_mcp::ApprovalRequest;
+    use local_mcp::{ApprovalRequest, McpDeps};
+    use serde_json::json;
 
     use super::*;
     use crate::i18n::Locale;
@@ -176,6 +178,81 @@ mod tests {
         assert!(cx.update(pending).is_none());
     }
 
+    fn reached(
+        capabilities: &'static [&'static str],
+        ai_access: bool,
+        cx: &mut TestAppContext,
+    ) -> AppDeps {
+        cx.update(|cx| crate::testing::app(Locale::En, cx));
+        crate::testing::answered_by(
+            move |cmd, params| match cmd {
+                "hello" => Ok(json!({
+                    "agent_version": "9.9.9", "protocol": contract::PROTOCOL_VERSION, "license": "valid",
+                    "capabilities": capabilities,
+                })),
+                "module.config" => Ok(json!({
+                    "id": params["id"], "secrets": [], "values": { "ai_access": ai_access },
+                })),
+                "db.list" => Ok(
+                    json!({ "databases": [{ "name": "shop", "size_bytes": 2048, "tables": 3 }] }),
+                ),
+                _ => Err(json!({ "code": "unknown_command", "message": cmd })),
+            },
+            cx,
+        );
+
+        cx.update(|cx| {
+            let account = AccountArea::get(cx).read(cx).platform();
+            let bridge = host(cx).bridge.clone();
+            let runtime = Runtime::get(cx);
+
+            AppDeps {
+                bridge,
+                approvals: Approvals::default(),
+                client: runtime.client.clone(),
+                account,
+                servers: runtime.servers.clone(),
+                home: runtime.home.clone(),
+            }
+        })
+    }
+
+    #[gpui::test]
+    fn an_agent_reads_the_databases_the_owner_left_open(cx: &mut TestAppContext) {
+        let deps = reached(&["module.config", "db.list"], true, cx);
+        let listed = deps
+            .databases("demo-atelier", Engine::Mysql)
+            .unwrap_or_else(|error| panic!("{error:?}"));
+
+        assert_eq!(listed.databases[0].name, "shop");
+        assert_eq!(
+            deps.figures(Engine::Mongodb, &listed.databases[0]),
+            "2 KB · 3 collections"
+        );
+    }
+
+    #[gpui::test]
+    fn an_engine_closed_to_agents_or_an_older_server_lists_nothing(cx: &mut TestAppContext) {
+        let refused = |deps: AppDeps| {
+            deps.databases("demo-atelier", Engine::Mysql)
+                .map_err(|error| (error.code, error.message))
+                .err()
+        };
+        let words = Locale::En.strings();
+
+        assert_eq!(
+            refused(reached(&["module.config", "db.list"], false, cx)),
+            Some(("access_refused".to_owned(), words.mcp.db_closed.to_owned()))
+        );
+        assert_eq!(
+            refused(reached(&["module.config"], true, cx)),
+            Some((
+                "bad_request".to_owned(),
+                words.services.databases_outdated.to_owned()
+            ))
+        );
+    }
+
     #[cfg(unix)]
     #[gpui::test]
     fn the_switch_opens_the_socket_and_closing_removes_it(cx: &mut TestAppContext) {
@@ -211,6 +288,11 @@ mod tests {
             "mcpBootOff",
             "mcpBootOn",
             "mcpChanged",
+            "mcpDbCopied",
+            "mcpDbDrop",
+            "mcpDbExport",
+            "mcpDbHolds",
+            "mcpDbLost",
             "mcpFieldBranch",
             "mcpFieldCommand",
             "mcpFieldDir",
@@ -218,9 +300,11 @@ mod tests {
             "mcpFieldInstall",
             "mcpFieldPkgmgr",
             "mcpFieldPort",
+            "mcpFieldPrefix",
             "mcpFieldRepo",
             "mcpFieldRuntimes",
             "mcpFieldSpan",
+            "mcpFieldSuffix",
             "mcpInstallDefault",
             "mcpLocalRoute",
             "mcpModuleInstall",
@@ -232,16 +316,22 @@ mod tests {
             "mcpProcess",
             "mcpProcessAdded",
             "mcpProcessRemoved",
+            "mcpStartsNothing",
+            "mcpRemoveBare",
             "mcpProjectAdd",
             "mcpProjectRemove",
             "mcpProjectUpdate",
             "mcpProtect",
+            "mcpRebootStops",
             "mcpRemoveKeeps",
             "mcpRemoveStops",
             "mcpRestarts",
             "mcpRouteAdded",
             "mcpRouteMoved",
             "mcpRouteRemoved",
+            "mcpRouteRenamed",
+            "mcpServerAffix",
+            "mcpServerReboot",
             "mcpSet",
         ];
 

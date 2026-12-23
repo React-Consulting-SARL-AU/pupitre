@@ -3,6 +3,7 @@ mod add;
 mod config;
 mod credentials;
 mod database;
+pub mod databases;
 mod forward;
 mod journal;
 mod list;
@@ -28,7 +29,7 @@ use crate::views::scaffold::Screen;
 use crate::views::updates::modules::module_panel;
 
 pub use pairing::{PAIR_COMMAND, T3CODE};
-pub use store::ServicesStore;
+pub use store::{ServicesStore, exportable};
 
 /// The services of the machine; a service's page when the navigation names one; the add flow when asked.
 pub fn screen(window: &mut Window, cx: &mut App) -> AnyElement {

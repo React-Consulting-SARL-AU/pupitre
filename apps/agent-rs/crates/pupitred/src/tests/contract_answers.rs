@@ -120,6 +120,8 @@ fn answer_cases(platform_url: &str) -> Vec<AnswerCase> {
         case("fs.mkdir", json!({"path": "notes/drafts"})),
         case("fs.rename", json!({"path": "notes/todo.md", "to": "notes/drafts/todo.md"})),
         case("fs.remove", json!({"path": "notes/drafts", "recursive": true})),
+        case("db.list", json!({"engine": "mysql"})),
+        case("db.drop", json!({"engine": "mysql", "name": "shop"})),
         case("db.dump", json!({"engine": "mysql"})),
         case("db.import", json!({"engine": "mysql"})),
         case("db.shell", json!({"engine": "mysql", "name": "shop"})),
@@ -278,6 +280,7 @@ fn seed_machine(setup: &Setup) {
     }
 
     state.serves("web/web", 3000);
+    state.answer("SHOW DATABASES", "mysql\nshop\n");
     state.answer("rev-parse --show-toplevel", "/home/dev/projects/web\n");
     state.answer("rev-parse --abbrev-ref HEAD", "main\n");
     state.answer("for-each-ref --format=%(refname:short) refs/heads", "main\n");

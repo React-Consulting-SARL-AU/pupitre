@@ -7,6 +7,7 @@ mod agent;
 mod assets;
 mod button;
 mod callout;
+mod chart;
 mod check_box;
 mod clipped;
 mod combobox;
@@ -40,6 +41,7 @@ mod placement_tests;
 mod popover;
 mod progress;
 mod radio_group;
+mod reorder;
 #[cfg(test)]
 mod row_width_tests;
 pub mod scale;
@@ -75,6 +77,7 @@ pub use agent::{AgentDot, AgentIcon, AgentKind, AgentState};
 pub use assets::Assets;
 pub use button::{Button, ButtonSize, ButtonVariant, Flush};
 pub use callout::{Callout, CalloutTone};
+pub use chart::{Chart, ChartPoint, ChartTick};
 pub use check_box::{CheckBox, CheckLine};
 pub use clipped::Clipped;
 pub use combobox::Combobox;
@@ -102,6 +105,10 @@ pub use panel::{Inset, ListRow, Panel};
 pub use popover::{Hint, Popover};
 pub use progress::Progress;
 pub use radio_group::{RadioGroup, RadioOption};
+pub use reorder::{
+    Dragged, Place, REORDER_CHIP, REORDER_LINE, Reorderable, Welcome, dragging,
+    scroll_while_dragging, step_chord,
+};
 pub use scroll::{ScrollArea, scrollbar};
 pub use section::Section;
 pub use select::Select;
@@ -132,5 +139,6 @@ pub fn init(cx: &mut App) {
     gpui_base::init(cx);
     assets::register_fonts(cx);
     tooltip::install_defaults(cx);
+    reorder::install(cx);
     Theme::apply(Appearance::Light, cx);
 }

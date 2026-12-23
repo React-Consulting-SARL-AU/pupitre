@@ -457,3 +457,21 @@ fn the_exposure_marker_is_roots_alone() {
         statuses(&ctx)
     );
 }
+
+#[test]
+fn affixes_are_kept_for_the_registry_and_forgotten_with_the_module() {
+    let fake = machine();
+    let mut chosen = values();
+    chosen["name_prefix"] = "dev".into();
+
+    let ctx = context(&fake, values());
+    run(&ctx);
+    let written = file(&fake, CONFIG_PATH);
+
+    run(&context(&fake, chosen.clone()));
+    assert_eq!(registry::Naming::of_server(&ctx), registry::Naming::new("dev", ""));
+    assert_eq!(file(&fake, CONFIG_PATH), written);
+
+    Module.uninstall(&context(&fake, chosen)).unwrap();
+    assert!(registry::Naming::of_server(&ctx).is_empty());
+}

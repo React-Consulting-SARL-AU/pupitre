@@ -191,6 +191,7 @@ mod tests {
             id: id.to_owned(),
             kind,
             title: id.to_owned(),
+            automatic: None,
             project: Some("shop".to_owned()),
             dir: None,
             session: None,

@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use contract::naming::WebNames;
 use gpui::{
     AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, svg,
@@ -17,6 +18,7 @@ use crate::views::project::processes::{
     Edit, Exposure, PACKAGE_MANAGERS, PORT_SPAN_MAX, ProcessDraft, ProcessProblem, Provider,
     SpanProblem, span_range,
 };
+use crate::views::project::web_names::address;
 
 /// A store that holds a process list the reader edits: the configuration tab, or the add form.
 pub trait ProcessForm: 'static + Sized {
@@ -33,9 +35,12 @@ pub struct ProcessList<'a> {
     /// None for an agent that predates spans: the field stays hidden.
     pub span_problems: Option<Vec<Option<SpanProblem>>>,
     pub exposure: Option<&'a Exposure>,
+    pub names: &'a WebNames,
     pub placeholder: &'a str,
     /// The processes already there when the list opened start folded.
     pub folded: bool,
+    /// The agent takes a project without a process; an older one keeps at least one.
+    pub bare: bool,
 }
 
 fn edit<S: ProcessForm>(form: &Entity<S>, edit: Edit) -> impl Fn(&mut App) + 'static {
@@ -82,6 +87,22 @@ pub fn process_list<S: ProcessForm>(
         .on_click(move |_, _, cx| add(cx))
     };
 
+    let nothing = list.bare.then(|| {
+        let turn = form.clone();
+
+        Panel::new().inset(ui::Inset::Lg).child(
+            CheckLine::new(
+                ElementId::Name(format!("{}-starts-nothing", list.scope).into()),
+                strings.project_add.processes_none_label,
+                list.processes.is_empty(),
+            )
+            .detail(strings.project_add.processes_none_detail)
+            .on_change(move |nothing, _, cx| {
+                turn.update(cx, |form, cx| form.edit(Edit::StartsNothing(nothing), cx));
+            }),
+        )
+    });
+
     let count = list.processes.len();
     let cards: Vec<AnyElement> = list
         .processes
@@ -107,17 +128,26 @@ pub fn process_list<S: ProcessForm>(
     }
 
     section
-        .child(div().flex().flex_col().gap_4().children(cards))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .children(nothing)
+                .children(cards),
+        )
         .into_any_element()
 }
 
-fn ports_summary(draft: &ProcessDraft) -> String {
+fn ports_summary(draft: &ProcessDraft, names: &WebNames) -> String {
     draft
         .rows
         .iter()
         .map(|row| {
             if row.publish && !row.web.is_empty() {
-                format!("{} → {}", row.port, row.web)
+                let shown = address(names, row).unwrap_or_else(|| row.web.clone());
+
+                format!("{} → {shown}", row.port)
             } else {
                 row.port.to_string()
             }
@@ -245,7 +275,7 @@ fn card<S: ProcessForm>(
                                 .font_data()
                                 .text_small()
                                 .text_color(colors.ink_3)
-                                .child(ports_summary(draft)),
+                                .child(ports_summary(draft, list.names)),
                         ),
                 )
                 .when(!summary.is_empty(), |column| {
@@ -274,7 +304,7 @@ fn card<S: ProcessForm>(
         )
     });
 
-    let remove = (list.processes.len() > 1).then(|| {
+    let remove = (list.bare || list.processes.len() > 1).then(|| {
         let remove = edit(form, Edit::RemoveProcess(key));
 
         IconButton::new(
@@ -519,6 +549,7 @@ fn row_words(problem: RowProblem, cx: &App) -> (&'static str, &'static str) {
         RowProblem::Port => ("port", strings.ports_port),
         RowProblem::PortTaken => ("port", strings.ports_port_taken),
         RowProblem::Web => ("web", strings.form_subdomain_invalid),
+        RowProblem::WebLong => ("web", strings.form_subdomain_long),
         RowProblem::WebTaken => ("web", strings.form_subdomain_taken),
     }
 }
@@ -674,6 +705,12 @@ fn port_row<S: ProcessForm>(
     let warned =
         exposed && row.publish && problem.is_none() && !row.whole && spans_several_levels(&row.web);
 
+    // A stored name already reads whole in its field, until new affixes rename it.
+    let named = (exposed && row.publish && problem.is_none() && !list.names.domain.is_empty())
+        .then(|| address(list.names, row))
+        .flatten()
+        .filter(|named| *named != row.web.trim());
+
     let label = {
         let form = form.clone();
 
@@ -821,6 +858,15 @@ fn port_row<S: ProcessForm>(
                 .children(web)
                 .child(remove),
         )
+        .children(named.map(|named| {
+            div()
+                .pl(u(244.))
+                .truncate()
+                .font_data()
+                .text_small()
+                .text_color(colors.ink_3)
+                .child(named)
+        }))
         .children(words.map(|words| div().text_small().text_color(colors.danger).child(words)))
         .children(warned.then(|| {
             div()

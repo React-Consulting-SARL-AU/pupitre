@@ -10,6 +10,8 @@ use crate::{Reader, Result, bad};
 
 pub(crate) const FILE_CHUNK_BYTES: usize = 48 * 1024;
 pub(crate) const FILE_LIST_LIMIT: usize = 2000;
+/// A refusal counts what a folder holds no further than this.
+pub(crate) const FILE_COUNT_LIMIT: usize = 1000;
 pub(crate) const FILE_TEXT_MAX_BYTES: i64 = 1 << 20;
 pub(crate) const FILE_IMAGE_MAX_BYTES: i64 = 16 << 20;
 pub(crate) const FILE_WRITE_MAX_BYTES: usize = 1 << 20;
@@ -56,12 +58,10 @@ impl Reader {
 
         let (root, _) = self.work();
 
-        let mut listed = self.ctx().sys().list_in(&root, &relative).map_err(|error| refuse(&relative, &error))?;
-        listed.sort_by(|a, b| a.name.cmp(&b.name));
+        let (listed, truncated) =
+            self.ctx().sys().list_first_in(&root, &relative, FILE_LIST_LIMIT).map_err(|error| refuse(&relative, &error))?;
 
-        let kept = listed.len().min(FILE_LIST_LIMIT);
-
-        let entries = listed[..kept]
+        let entries = listed
             .iter()
             .map(|node| FileEntry {
                 name: node.name.clone(),
@@ -72,7 +72,7 @@ impl Reader {
             })
             .collect();
 
-        Ok(FileList { path: relative, entries: Some(entries), truncated: listed.len() > kept })
+        Ok(FileList { path: relative, entries: Some(entries), truncated })
     }
 
     pub fn stat_file(&self, wanted: &str, hash: bool) -> Result<FileStat> {
@@ -230,35 +230,54 @@ impl Reader {
         let relative = work_path(wanted)?;
         let node = self.node(&relative)?;
 
-        let held = if node.kind == NODE_DIR { self.entries_below(&relative) } else { 0 };
-
-        if held > 0 && !recursive {
-            return Err(bad(t!("files.remove.notEmpty", &relative, held), t!("files.remove.notEmpty.fix")));
+        if node.kind == NODE_DIR && !recursive {
+            self.empty(&relative)?;
         }
 
         let (root, _) = self.work();
+        let removal = if recursive {
+            self.ctx().sys().remove_all_in(&root, &relative)
+        } else {
+            self.ctx().sys().remove_in(&root, &relative, false).map(|()| 1)
+        };
 
-        if let Err(error) = self.ctx().sys().remove_in(&root, &relative, recursive) {
-            return Err(bad(t!("files.remove.failed", error.to_string()), String::new()));
+        match removal {
+            Ok(removed) => Ok(FileRemoved { path: relative, removed }),
+            Err(error) => Err(bad(t!("files.remove.failed", error.to_string()), String::new())),
         }
-
-        Ok(FileRemoved { path: relative, removed: held + 1 })
     }
 
-    fn entries_below(&self, relative: &str) -> i64 {
+    fn empty(&self, relative: &str) -> Result<()> {
+        let held = self.entries_below(relative, FILE_COUNT_LIMIT + 1);
+
+        if held == 0 {
+            return Ok(());
+        }
+
+        let message = if held > FILE_COUNT_LIMIT {
+            t!("files.remove.notEmpty.many", relative, FILE_COUNT_LIMIT)
+        } else {
+            t!("files.remove.notEmpty", relative, held)
+        };
+
+        Err(bad(message, t!("files.remove.notEmpty.fix")))
+    }
+
+    /// Stops at max, so refusing a dependency folder costs no walk of it.
+    fn entries_below(&self, relative: &str, max: usize) -> usize {
         let (root, _) = self.work();
 
-        let Ok(listed) = self.ctx().sys().list_in(&root, relative) else {
+        let Ok((listed, _)) = self.ctx().sys().list_first_in(&root, relative, max) else {
             return 0;
         };
 
-        let below: i64 = listed
-            .iter()
-            .filter(|node| node.kind == NODE_DIR)
-            .map(|node| self.entries_below(&sys::path::join(&[relative, &node.name])))
-            .sum();
+        listed.iter().filter(|node| node.kind == NODE_DIR).fold(listed.len(), |held, node| {
+            if held >= max {
+                return held;
+            }
 
-        listed.len() as i64 + below
+            held + self.entries_below(&sys::path::join(&[relative, &node.name]), max - held)
+        })
     }
 
     fn node(&self, relative: &str) -> Result<Node> {

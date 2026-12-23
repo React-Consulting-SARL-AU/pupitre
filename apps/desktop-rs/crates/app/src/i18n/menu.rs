@@ -41,6 +41,11 @@ pub struct Menu {
     pub tray_agents: &'static str,
     pub tray_forward: &'static str,
     pub tray_forward_down: &'static str,
+    pub tray_processor: &'static str,
+    pub tray_memory: &'static str,
+    pub tray_storage: &'static str,
+    pub tray_read: &'static str,
+    pub tray_unreached: &'static str,
 }
 
 pub(super) const EN: Menu = Menu {
@@ -85,6 +90,11 @@ pub(super) const EN: Menu = Menu {
     tray_agents: "The AI agents of this computer reach Pupitre",
     tray_forward: "{label} on {server} → localhost:{port}",
     tray_forward_down: "{label} on {server}: reconnecting",
+    tray_processor: "Processor {value}",
+    tray_memory: "Memory {value}",
+    tray_storage: "Storage {value}",
+    tray_read: "{server} · read {since}",
+    tray_unreached: "{server} · not answering, read {since}",
 };
 
 pub(super) const FR: Menu = Menu {
@@ -129,4 +139,9 @@ pub(super) const FR: Menu = Menu {
     tray_agents: "Les agents IA de cet ordinateur joignent Pupitre",
     tray_forward: "{label} sur {server} → localhost:{port}",
     tray_forward_down: "{label} sur {server} : reconnexion",
+    tray_processor: "Processeur {value}",
+    tray_memory: "Mémoire {value}",
+    tray_storage: "Stockage {value}",
+    tray_read: "{server} · relevé {since}",
+    tray_unreached: "{server} · ne répond pas, relevé {since}",
 };

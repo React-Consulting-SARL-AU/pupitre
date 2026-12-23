@@ -135,6 +135,15 @@ pub(crate) static CATALOG: &[(&str, Message)] = &[
         "devcli.project.unknown.fix",
         Message { fr: "Listez les projets avec pupitred dev status.", en: "List the projects with pupitred dev status." },
     ),
+    ("devcli.project.bare", Message { fr: "le projet %s n'a aucun processus", en: "project %s has no process" }),
+    (
+        "devcli.project.bare.fix",
+        Message {
+            fr: "Il ne démarre rien : ajoutez-lui un processus dans l'app Pupitre s'il doit tourner.",
+            en: "It starts nothing: add a process to it in the Pupitre app if it should run.",
+        },
+    ),
+    ("devcli.status.bare", Message { fr: "sans processus", en: "no process" }),
     ("devcli.engine.expected", Message { fr: "moteur de base attendu", en: "a database engine is expected" }),
     (
         "devcli.engine.expected.fix",
@@ -142,6 +151,44 @@ pub(crate) static CATALOG: &[(&str, Message)] = &[
     ),
     ("db.engine.unknown", Message { fr: "moteur inconnu : %s", en: "unknown engine: %s" }),
     ("db.engine.unknown.fix", Message { fr: "Choisissez mysql, postgres ou mongodb.", en: "Pick mysql, postgres or mongodb." }),
+    (
+        "db.drop.system",
+        Message {
+            fr: "la base %s appartient au moteur lui-même : elle ne se supprime pas",
+            en: "the database %s belongs to the engine itself and cannot be deleted",
+        },
+    ),
+    ("db.drop.system.fix", Message { fr: "Choisissez une base que liste db.list.", en: "Pick a database that db.list names." }),
+    ("db.drop.unknown", Message { fr: "aucune base %s sur ce moteur", en: "no database %s on this engine" }),
+    (
+        "db.drop.unknown.fix",
+        Message {
+            fr: "Actualisez la liste des bases : elle a peut-être déjà été supprimée.",
+            en: "Refresh the list of databases: it may already be deleted.",
+        },
+    ),
+    (
+        "db.mongodb.drop.refused",
+        Message { fr: "MongoDB n'a pas supprimé la base %s : %s", en: "MongoDB did not delete the database %s: %s" },
+    ),
+    (
+        "db.mysql.drop.held",
+        Message {
+            fr: "la base %s n'a pas été supprimée : une transaction en cours l'utilise encore",
+            en: "the database %s was not deleted: a running transaction still uses it",
+        },
+    ),
+    (
+        "db.mysql.drop.held.fix",
+        Message {
+            fr: "Arrêtez le projet qui s'en sert, ou redémarrez MySQL, puis supprimez-la à nouveau.",
+            en: "Stop the project that uses it, or restart MySQL, then delete it again.",
+        },
+    ),
+    (
+        "db.import.into.alone",
+        Message { fr: "charger dans %s demande le nom du fichier à importer", en: "loading into %s takes the name of the file to import" },
+    ),
     ("db.query.engine.fix", Message { fr: "Choisissez postgres, mysql, mongodb ou redis.", en: "Pick postgres, mysql, mongodb or redis." }),
     ("db.redis.index.invalid", Message { fr: "base Redis inconnue : %s", en: "unknown Redis database: %s" }),
     (

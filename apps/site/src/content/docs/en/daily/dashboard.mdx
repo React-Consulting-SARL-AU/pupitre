@@ -11,13 +11,21 @@ Once a server is set up, the app opens on its dashboard. It is one page and one 
 
 ## One command, one page
 
-Everything on the dashboard comes from a single `snapshot` the agent answers: the machine, the services, the projects, the sessions. One command, however many projects the machine holds, refreshed every few seconds. Nothing is cached and nothing is guessed — a figure you read is a figure the server sent.
+Everything on the dashboard comes from a single `snapshot` the agent answers: the machine, the services, the projects, the sessions. One command, however many projects the machine holds, refreshed every few seconds. Nothing is guessed — a figure you read is a figure the server sent.
 
 ## The four figures
 
-Memory, load, disk, and what the projects weigh together. The load is the Unix load average divided by the number of cores, because that is what the machine actually reports; there is no processor percentage in the protocol, and the app does not invent one. Each figure turns to an alert shape when it crosses the line that matters: under a gigabyte of memory left, more than one of load per core, more than ninety per cent of the disk taken.
+Memory, processor, disk, and what the projects weigh together. The processor is the share of its time spent working, over all the cores, from 0 to 100%. Each figure turns to an alert shape when it crosses the line that matters: under a gigabyte of memory left, a processor above 90% for a whole minute, more than ninety per cent of the disk taken.
 
-Under them, in plain text: the distribution, its version, the architecture, and the agent version the machine runs.
+A server whose agent is too old to send the percentage shows its load instead: how many tasks are running or waiting for the processor, with an alert above one per core. Updating the agent brings the percentage.
+
+## Memory and processor over time
+
+Two charts follow the figures: memory from zero to what the machine has, processor from 0 to 100%, over the last fifteen minutes at most. Point at a line to read its value and its time. A gap means the app was not reading: another server was on screen, the machine was restarting, or the connection was lost. The app keeps these minutes while it runs and writes them nowhere.
+
+The Pupitre icon in the menu bar, or the system tray, stays there while the app runs. Its menu gives the processor, memory and storage of the server on screen without opening the window.
+
+Above the figures, in plain text: the distribution, its version, the architecture, and the agent version the machine runs.
 
 ## Services and projects
 
@@ -31,6 +39,10 @@ A `tmux` session outlives whatever started it. An AI agent left running, a JetBr
 
 The activity screen goes one level lower: a full process list, as `ps` reports it, on a slower beat than the dashboard because it costs more. You see what weighs, and you can stop a process by name and pid. The same background sessions are listed underneath.
 
+## Arranging the sidebar
+
+Drag the pages of the server — Dashboard, Services, Files and the others — to put them in the order you want, or drop them on **More** to fold them away. A right click on a page offers the same moves, and **Restore the default order**. If you take every page out of **More**, it disappears; it comes back while you drag a page, and **Put in More** in the right-click menu fills it again. The order is the same for all your servers, on this computer.
+
 ## Restarting the machine
 
-At the bottom of the dashboard, apart from everything else, one button restarts the server. It is the only gesture on the page that interrupts everyone and cannot be undone, so it is placed alone and asks first. The machine comes back about a minute later: `systemd` brings up the agent, the databases and anything a module installed as a unit. A project running in a `tmux` session does not restart by itself — start it again from here.
+At the bottom of the dashboard, apart from everything else, one button restarts the server. It is the only gesture on the page that interrupts everyone and cannot be undone, so it is placed alone and asks first. A screen says the server is restarting, on all its pages, and closes by itself once it is back; you can work on another server meanwhile. The machine comes back about a minute later: `systemd` brings up the agent, the databases and anything a module installed as a unit. A project running in a `tmux` session does not restart by itself — start it again from here.

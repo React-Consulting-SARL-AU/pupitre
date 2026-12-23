@@ -17,7 +17,8 @@ pub use channel::EventSink;
 pub use client::{AgentClient, Backoff, Call, ChannelState, ClientOptions};
 pub use error::{CallError, Refusal};
 pub use launch::{
-    Launcher, Purpose, SUDO_PROMPT, Spawned, SshLauncher, SshTarget, privileged_serve_as,
+    FILES_LANES, Launcher, Purpose, REMOVAL_LANES, SUDO_PROMPT, Spawned, SshLauncher, SshTarget,
+    privileged_serve_as,
 };
 pub use routing::{purpose_of, timeout_of};
 

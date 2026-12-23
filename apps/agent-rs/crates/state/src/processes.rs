@@ -14,6 +14,17 @@ pub const SESSION_IDLE: Duration = Duration::minutes(120);
 
 pub const KILL_GRACE: Duration = Duration::seconds(2);
 
+/// What the interruption and the closed window leave a dev server to end by itself, before any signal of ours.
+const CLOSE_GRACE: Duration = Duration::milliseconds(500);
+
+/// A container client stops its containers in the ten seconds Docker gives them; killed earlier, it leaves them running on their ports.
+const CONTAINER_GRACE: Duration = Duration::seconds(12);
+
+const DEATH_POLL: Duration = Duration::milliseconds(50);
+
+/// A supervisor may start a child again between two passes; past these, what resists is said and left.
+const KILL_PASSES: usize = 3;
+
 const TOP_PROCESSES: usize = 12;
 const MAX_ANCESTORS: usize = 40;
 
@@ -29,12 +40,13 @@ pub(crate) struct Marker {
 
 pub(crate) type Markers = Mutex<BTreeMap<i64, Marker>>;
 
-/// A detached process a stop terminates, with the start that tells it from a later one under the same pid.
+/// A process a stop terminates, with the start that tells it from a later one under the same pid.
 #[derive(Clone, Debug)]
 pub(crate) struct Doomed {
     pid: i64,
     user: String,
     start: i64,
+    program: String,
 }
 
 const SIGTERM: i32 = 15;
@@ -44,6 +56,10 @@ static REMOTE_IDE: LazyLock<Regex> = LazyLock::new(|| gocompat::regex::must("Rem
 
 /// Killing one of these would cut the channel the order arrived through.
 const CARRIERS: [&str; 10] = ["tmux", "tmux-server", "sshd", "systemd", "init", "zsh", "bash", "sh", "login", "pupitred"];
+
+const SHELLS: [&str; 3] = ["zsh", "bash", "sh"];
+
+const CONTAINER_CLIENTS: [&str; 3] = ["docker", "docker-compose", "podman"];
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Process {
@@ -59,6 +75,11 @@ impl Process {
     fn program(&self) -> String {
         base(&field(&self.args, 0)).to_string()
     }
+
+    /// A zombie holds neither memory nor port: it only waits for its parent to read its end.
+    fn ended(&self) -> bool {
+        self.args.ends_with("<defunct>")
+    }
 }
 
 #[derive(Default)]
@@ -72,6 +93,10 @@ pub(crate) struct ProcessTable {
 impl ProcessTable {
     fn get(&self, pid: i64) -> Option<&Process> {
         self.rows.iter().find(|row| row.pid == pid)
+    }
+
+    pub(crate) fn program(&self, pid: i64) -> Option<String> {
+        self.get(pid).map(Process::program)
     }
 
     /// The pane above a process; failing one, the nearest ancestor whose environment names a window that is open.
@@ -249,55 +274,99 @@ impl Reader {
         table.adopted = adopted;
     }
 
-    /// Read before the window closes and without the snapshot's cap, so no detached descendant is left out of the stop.
-    pub(crate) fn detached_of(&self, window: &str) -> Vec<Doomed> {
+    /// The pane's tree, and what left it: read before the window closes, while the parents still tell whose they are.
+    pub(crate) fn running_in(&self, window: &str) -> Vec<Doomed> {
         let table = self.table(usize::MAX);
         let panes = self.panes();
+        let agent = self.self_pid();
+        let pane = panes.iter().find(|(_, name)| name.as_str() == window).map(|(pid, _)| *pid);
+
+        self.doomed(&table, |row| {
+            pane.is_some_and(|pane| table.ancestor(pane, row.pid) && !table.ancestor(row.pid, agent))
+                || self.left(&table, &panes, row, window)
+        })
+    }
+
+    /// Read without the snapshot's cap, so no detached descendant is left out of the stop.
+    fn detached_of(&self, window: &str) -> Vec<Doomed> {
+        let table = self.table(usize::MAX);
+        let panes = self.panes();
+
+        self.doomed(&table, |row| self.left(&table, &panes, row, window))
+    }
+
+    /// A shell counts: one that restarts its server in a loop brings the port back as long as it lives.
+    fn left(&self, table: &ProcessTable, panes: &BTreeMap<i64, String>, row: &Process, window: &str) -> bool {
+        let program = row.program();
+        let carrier = CARRIERS.contains(&program.as_str()) && !SHELLS.contains(&program.as_str());
+
+        !carrier && table.detached(row.pid, panes).is_some_and(|name| name == window) && !table.ancestor(row.pid, self.self_pid())
+    }
+
+    fn doomed(&self, table: &ProcessTable, ours: impl Fn(&Process) -> bool) -> Vec<Doomed> {
         let now = self.now().unix_timestamp();
         let user = &self.options.tmux.user;
-        let agent = self.self_pid();
 
         table
             .rows
             .iter()
-            .filter(|row| row.pid > 1 && &row.user == user && !CARRIERS.contains(&row.program().as_str()))
-            .filter(|row| table.detached(row.pid, &panes).is_some_and(|name| name == window))
-            .filter(|row| !table.ancestor(row.pid, agent))
-            .map(|row| Doomed { pid: row.pid, user: row.user.clone(), start: now - row.seconds })
+            .filter(|row| row.pid > 1 && &row.user == user && !row.ended())
+            .filter(|row| ours(row))
+            .map(|row| Doomed { pid: row.pid, user: row.user.clone(), start: now - row.seconds, program: row.program() })
             .collect()
     }
 
-    /// A Gradle client keeps its daemon as a child until the stop ends the client: only then is the daemon detached.
-    pub(crate) fn left_detached(&self, window: &str, mut doomed: Vec<Doomed>) -> Vec<Doomed> {
-        for left in self.detached_of(window) {
-            if !doomed.iter().any(|known| known.pid == left.pid) {
-                doomed.push(left);
+    /// TERM, the grace, then KILL to the survivors; a pid that no longer has the start it was captured with is never signalled.
+    pub(crate) fn terminate(&self, window: &str, running: Vec<Doomed>) {
+        let mut left = self.outlived(window, running, CLOSE_GRACE);
+        if left.is_empty() {
+            return;
+        }
+
+        self.ctx().log(&format!("{window}: stopping {}", named(&left)));
+        self.signal_all(&left, SIGTERM);
+
+        let contained = left.iter().any(|target| CONTAINER_CLIENTS.contains(&target.program.as_str()));
+        left = self.outlived(window, left, if contained { CONTAINER_GRACE } else { KILL_GRACE });
+
+        for _ in 0..KILL_PASSES {
+            if left.is_empty() {
+                return;
+            }
+
+            self.signal_all(&left, SIGKILL);
+            left = self.outlived(window, left, CLOSE_GRACE);
+        }
+
+        if !left.is_empty() {
+            self.ctx().log(&format!("{window}: still running after the kill: {}", named(&left)));
+        }
+    }
+
+    /// Waits for the captured processes to die, at most the grace, and answers those left with the ones detached meanwhile.
+    fn outlived(&self, window: &str, captured: Vec<Doomed>, grace: Duration) -> Vec<Doomed> {
+        let mut waited = Duration::ZERO;
+        let mut left: Vec<Doomed> = self.still(&captured).into_iter().cloned().collect();
+
+        while !left.is_empty() && waited < grace {
+            self.sleep(DEATH_POLL);
+            waited += DEATH_POLL;
+
+            left = self.still(&left).into_iter().cloned().collect();
+        }
+
+        for detached in self.detached_of(window) {
+            if !captured.iter().any(|known| known.pid == detached.pid) {
+                left.push(detached);
             }
         }
 
-        doomed
+        left
     }
 
-    /// TERM, the grace, then KILL to the survivors; a pid that no longer has the start it was captured with is never signalled.
-    pub(crate) fn terminate(&self, window: &str, doomed: &[Doomed]) {
-        if doomed.is_empty() {
-            return;
-        }
-
-        let pids: Vec<String> = doomed.iter().map(|target| target.pid.to_string()).collect();
-        self.ctx().log(&format!("{window}: stopping detached {}", pids.join(" ")));
-
-        let termed: Vec<&Doomed> =
-            self.still(doomed).into_iter().filter(|target| self.signal(target.pid, &target.user, SIGTERM).is_ok()).collect();
-        if termed.is_empty() {
-            return;
-        }
-
-        self.sleep(KILL_GRACE);
-
-        let survivors: Vec<Doomed> = termed.into_iter().cloned().collect();
-        for target in self.still(&survivors) {
-            let _ = self.signal(target.pid, &target.user, SIGKILL);
+    fn signal_all(&self, targets: &[Doomed], signal: i32) {
+        for target in self.still(targets) {
+            let _ = self.signal(target.pid, &target.user, signal);
         }
     }
 
@@ -308,7 +377,9 @@ impl Reader {
         doomed
             .iter()
             .filter(|target| {
-                table.get(target.pid).is_some_and(|row| row.user == target.user && (now - row.seconds - target.start).abs() <= 1)
+                table
+                    .get(target.pid)
+                    .is_some_and(|row| row.user == target.user && !row.ended() && (now - row.seconds - target.start).abs() <= 1)
             })
             .collect()
     }
@@ -466,6 +537,10 @@ impl Reader {
     pub(crate) fn panes(&self) -> BTreeMap<i64, String> {
         tmux::live_windows(self.ctx(), &self.options.tmux).into_iter().map(|(name, pid)| (pid, name)).collect()
     }
+}
+
+fn named(targets: &[Doomed]) -> String {
+    targets.iter().map(|target| format!("{} {}", target.program, target.pid)).collect::<Vec<_>>().join(", ")
 }
 
 fn session_kind(row: &Process) -> Option<&'static str> {

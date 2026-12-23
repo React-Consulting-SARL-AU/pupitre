@@ -126,6 +126,10 @@ pub(crate) static CATALOG: &[(&str, Message)] = &[
         Message { fr: "dossier non vide : %s contient %d entrées", en: "the folder is not empty: %s holds %d entries" },
     ),
     (
+        "files.remove.notEmpty.many",
+        Message { fr: "dossier non vide : %s contient plus de %d entrées", en: "the folder is not empty: %s holds more than %d entries" },
+    ),
+    (
         "files.remove.notEmpty.fix",
         Message {
             fr: "Rappelez fs.remove avec recursive: true pour supprimer le dossier et ce qu'il contient.",

@@ -1,58 +1,42 @@
 use contract::Project;
 use gpui::{
-    AnyElement, App, ElementId, Global, InteractiveElement, IntoElement, ParentElement, Styled,
+    AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, ParentElement, Styled,
     div, prelude::FluentBuilder, svg,
 };
-use serde_json::json;
 use ui::scale::u;
 use ui::{
-    ActiveTheme, AgentDot, ButtonVariant, IconButton, IconName, Label, Logo, ScrollArea, StatusDot,
-    TypeExt,
+    ActiveTheme, AgentDot, ButtonVariant, Dragged, IconButton, IconName, Label, Logo, MenuItem,
+    Reorderable, ScrollArea, StatusDot, TypeExt, Welcome,
 };
 
 use crate::format::memory;
 use crate::i18n::{fill, locale, t};
 use crate::looks::project_look;
-use crate::memory::{recall, remember};
 use crate::stores::navigation::{Navigation, View};
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
 use crate::views::band::window_band;
-use crate::views::project::folder::grouped;
+use crate::views::project::arrangement::{
+    in_order, move_folder, move_project, step_folder, step_project,
+};
 use crate::views::shell::server_switch::server_switch;
 use crate::views::shell::sidebar_entry::SidebarEntry;
-use crate::views::shell::sidebar_folder::{chevron, folded_folders, folder_heading, listed};
+use crate::views::shell::sidebar_folder::{folded_folders, folder_heading, listed};
+use crate::views::shell::sidebar_menu::{RowMenu, step_items};
+use crate::views::shell::sidebar_pages::page_entries;
 use crate::views::shell::view_title;
-use crate::views::terminals::{Row, Terminals, state_word};
-use crate::views::{forwards, transfers};
-
-/// The server's less-used pages: folded so the projects stay high; the one on screen keeps it open.
-const FOLDED: [View; 3] = [View::Activity, View::Backups, View::Access];
-const MORE_KEY: &str = "sidebarMore";
+use crate::views::terminals::{
+    RenamedIn, Row, TerminalInfo, Terminals, group_key, name_field, state_word,
+};
+use crate::views::{files, forwards, transfers};
 
 /// The server's pages, projects and terminals, drawn once its snapshot is read.
 pub const SERVER_GROUPS: &str = "sidebar-server-groups";
 
-struct MoreOpen(bool);
+/// Held by each row under itself, so a dragged one is never between two rows.
+pub const ROW_GAP: f32 = 2.;
 
-impl Global for MoreOpen {}
-
-fn more_open(cx: &App) -> bool {
-    cx.try_global::<MoreOpen>().map_or_else(
-        || recall(cx, MORE_KEY).and_then(|value| value.as_bool()) == Some(true),
-        |held| held.0,
-    )
-}
-
-fn toggle_more(cx: &mut App) {
-    let open = !more_open(cx);
-
-    cx.set_global(MoreOpen(open));
-    remember(cx, [(MORE_KEY, json!(open))]);
-    cx.refresh_windows();
-}
-
-fn glyph(name: IconName, cx: &App) -> impl IntoElement {
+pub fn glyph(name: IconName, cx: &App) -> impl IntoElement {
     svg()
         .path(name.path())
         .size(u(14.))
@@ -64,7 +48,7 @@ fn go_to(view: View, cx: &mut App) {
     Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(view, cx));
 }
 
-fn view_entry(view: View, icon: IconName, here: View, cx: &App) -> AnyElement {
+pub fn view_entry(view: View, icon: IconName, here: View, cx: &App) -> AnyElement {
     SidebarEntry::new(
         ElementId::Name(format!("view-{}", view.slug()).into()),
         view_title(view, t(cx)),
@@ -90,7 +74,13 @@ fn group(title: &'static str, action: AnyElement, entries: Vec<AnyElement>) -> i
                 .child(Label::new(title))
                 .child(action),
         )
-        .child(div().flex().flex_col().gap(u(2.)).px_2().children(entries))
+        .child(
+            div().flex().flex_col().px_2().children(
+                entries
+                    .into_iter()
+                    .map(|entry| div().pb(u(ROW_GAP)).child(entry)),
+            ),
+        )
 }
 
 /// Electron's `AppSidebar`: the server switch, the server's pages, its projects, its terminals, then the footer.
@@ -122,18 +112,32 @@ pub fn sidebar(cx: &mut App) -> AnyElement {
     let on_screen = selection.as_deref().filter(|_| here == View::Project);
     let folded_folders = folded_folders(cx);
 
-    for (folder, held) in grouped(&projects) {
+    let groups = in_order(&projects, cx);
+    let folders: Vec<String> = groups
+        .iter()
+        .map(|(folder, _)| folder.clone())
+        .filter(|folder| !folder.is_empty())
+        .collect();
+
+    for (folder, held) in groups {
         let folded = folded_folders.contains(&folder);
+        let names: Vec<&str> = held.iter().map(|project| project.name.as_str()).collect();
+        let heading = (!folder.is_empty()).then(|| folder_heading(&folder, &held, folded, cx));
+        let rows = listed(held.clone(), folded, on_screen)
+            .into_iter()
+            .map(|project| {
+                let entry = project_entry(project, on_screen == Some(&project.name), cx);
 
-        if !folder.is_empty() {
-            project_entries.push(folder_heading(&folder, &held, folded, cx));
+                project_row(&folder, &project.name, &names, entry, cx)
+            })
+            .collect();
+
+        match heading {
+            Some(heading) => {
+                project_entries.push(folder_block(&folder, &folders, heading, rows, cx))
+            }
+            None => project_entries.extend(rows),
         }
-
-        project_entries.extend(
-            listed(held, folded, on_screen)
-                .into_iter()
-                .map(|project| project_entry(project, on_screen == Some(&project.name), cx)),
-        );
     }
 
     let add_project = IconButton::new(
@@ -180,7 +184,7 @@ pub fn sidebar(cx: &mut App) -> AnyElement {
             .child(div().pt_2().child(group(
                 strings.shell.sidebar_server,
                 div().into_any_element(),
-                server_entries(here, cx),
+                page_entries(here, cx),
             )))
             .child(group(
                 strings.shell.sidebar_projects,
@@ -217,28 +221,8 @@ pub fn sidebar(cx: &mut App) -> AnyElement {
                 .min_h_0()
                 .child(ScrollArea::new("sidebar-scroll").pb_4().child(list)),
         )
+        .child(files::removals_panel(cx))
         .into_any_element()
-}
-
-fn server_entries(here: View, cx: &App) -> Vec<AnyElement> {
-    let open = more_open(cx) || FOLDED.contains(&here);
-
-    let mut entries = vec![
-        view_entry(View::Dashboard, IconName::LayoutDashboard, here, cx),
-        view_entry(View::Services, IconName::Boxes, here, cx),
-        view_entry(View::Files, IconName::Files, here, cx),
-        more_entry(open, cx),
-    ];
-
-    if open {
-        entries.extend([
-            view_entry(View::Activity, IconName::Activity, here, cx),
-            view_entry(View::Backups, IconName::DatabaseBackup, here, cx),
-            view_entry(View::Access, IconName::KeyRound, here, cx),
-        ]);
-    }
-
-    entries
 }
 
 /// Server-level terminals only, shells then agents; a project's terminals live on its page.
@@ -250,6 +234,7 @@ fn terminal_entries(here: View, cx: &mut App) -> Vec<AnyElement> {
 
     for row in [Row::Shell, Row::Agent] {
         let front = held.active_in(None, row);
+        let list = format!("terminals:{}", group_key(None, row));
 
         for terminal in held.group(None, row) {
             let active = here == View::Terminals && front == Some(terminal.id.as_str());
@@ -277,33 +262,182 @@ fn terminal_entries(here: View, cx: &mut App) -> Vec<AnyElement> {
                 closer.update(cx, |terminals, cx| terminals.ask_close(&closed, cx));
             });
 
-            entries.push(
-                SidebarEntry::new(
-                    ElementId::Name(format!("sidebar-terminal-{}", terminal.id).into()),
-                    terminal.title.clone(),
-                    active,
-                )
-                .bullet(glyph(IconName::SquareTerminal, cx))
-                .when_some(dot, |entry, dot| entry.suffix(dot))
-                .suffix(close)
-                .on_pick(move |_, cx| {
-                    go_to(View::Terminals, cx);
-                    opener.update(cx, |terminals, cx| terminals.activate(&opened, cx));
-                })
-                .into_any_element(),
-            );
+            let naming = held.renaming(&terminal.id, RenamedIn::Sidebar).cloned();
+            let renamed = naming.is_some();
+            let (renamer, named) = (terminals.clone(), terminal.id.clone());
+            let entry = SidebarEntry::new(
+                ElementId::Name(format!("sidebar-terminal-{}", terminal.id).into()),
+                terminal.title.clone(),
+                active,
+            )
+            .bullet(glyph(IconName::SquareTerminal, cx))
+            .when_some(naming, |entry, input| {
+                entry.editing(name_field(&input, &terminals))
+            })
+            .when_some(dot, |entry, dot| entry.suffix(dot))
+            .suffix(close)
+            .on_pick(move |_, cx| {
+                go_to(View::Terminals, cx);
+                opener.update(cx, |terminals, cx| terminals.activate(&opened, cx));
+            })
+            .on_rename(move |window, cx| {
+                renamer.update(cx, |terminals, cx| {
+                    terminals.start_rename(&named, RenamedIn::Sidebar, window, cx);
+                });
+            });
+
+            entries.push(terminal_row(
+                &list, terminal, renamed, entry, &terminals, cx,
+            ));
         }
     }
 
     entries
 }
 
-fn more_entry(open: bool, cx: &App) -> AnyElement {
-    SidebarEntry::new("sidebar-more", t(cx).shell.sidebar_more, false)
-        .bullet(glyph(IconName::Ellipsis, cx))
-        .suffix(div().pr_1().child(chevron(open, cx)))
-        .on_pick(|_, cx| toggle_more(cx))
+fn terminal_row(
+    list: &str,
+    terminal: &TerminalInfo,
+    renamed: bool,
+    entry: SidebarEntry,
+    store: &Entity<Terminals>,
+    cx: &App,
+) -> AnyElement {
+    const RENAME: &str = "rename";
+
+    let held = store.read(cx);
+    let [up, down] = step_items(
+        held.can_step(&terminal.id, -1),
+        held.can_step(&terminal.id, 1),
+        cx,
+    );
+    let id = terminal.id.clone();
+    let selector = format!("sidebar-terminal-row-{id}");
+    let (stepper, picker, renamer, dropper) =
+        (store.clone(), store.clone(), store.clone(), store.clone());
+    let (stepped, picked, named, beside) = (id.clone(), id.clone(), id.clone(), id.clone());
+    let menu = RowMenu::new(format!("sidebar-terminal-menu-{id}"), entry)
+        .item(up)
+        .item(down)
+        .item(
+            MenuItem::new(RENAME, t(cx).terminals.menu_rename)
+                .icon(IconName::Pencil)
+                .detail("F2")
+                .parted(true),
+        )
+        .on_step(move |by, cx| picker.update(cx, |store, cx| store.step(&picked, by, cx)))
+        .on_pick(move |_, window, cx| {
+            renamer.update(cx, |store, cx| {
+                store.start_rename(&named, RenamedIn::Sidebar, window, cx);
+            });
+        });
+
+    Reorderable::new(
+        selector.clone(),
+        Dragged::new(list.to_owned(), id, terminal.title.clone()).icon(IconName::SquareTerminal),
+        div().debug_selector(move || selector).child(menu),
+    )
+    .fixed(renamed)
+    .on_step(move |by, _, cx| stepper.update(cx, |store, cx| store.step(&stepped, by, cx)))
+    .on_drop(move |dragged, place, _, cx| {
+        dropper.update(cx, |store, cx| {
+            store.move_beside(&dragged.key, &beside, place.is_after(), cx);
+        });
+    })
+    .into_any_element()
+}
+
+const FOLDERS: &str = "folders";
+const PROJECTS: &str = "projects:";
+
+/// A folder takes the folders dragged around it, and tells a project of another one why it cannot come in.
+fn folder_block(
+    folder: &str,
+    folders: &[String],
+    heading: AnyElement,
+    rows: Vec<AnyElement>,
+    cx: &App,
+) -> AnyElement {
+    let item = Dragged::new(FOLDERS, folder.to_owned(), folder.to_owned()).icon(IconName::Folder);
+    let at = folders.iter().position(|held| held == folder);
+    let [up, down] = step_items(
+        at.is_some_and(|at| at > 0),
+        at.is_some_and(|at| at + 1 < folders.len()),
+        cx,
+    );
+    let (stepped, picked, beside) = (folder.to_owned(), folder.to_owned(), folder.to_owned());
+    let own_projects = format!("{PROJECTS}{folder}");
+    let stays = t(cx).shell.sidebar_project_stays;
+    let menu = RowMenu::new(format!("folder-menu-{folder}"), heading)
+        .item(up)
+        .item(down)
+        .on_step(move |by, cx| step_folder(&picked, by, cx));
+    let handle = Reorderable::new(format!("folder-handle-{folder}"), item.clone(), menu)
+        .on_step(move |by, _, cx| step_folder(&stepped, by, cx));
+    let block = div()
+        .flex()
+        .flex_col()
+        .child(div().pb(u(ROW_GAP)).child(handle))
+        .children(rows);
+
+    Reorderable::new(format!("folder-block-{folder}"), item, block)
+        .fixed(true)
+        .welcomes(move |dragged, _| match dragged.list.as_ref() {
+            FOLDERS => Welcome::Taken,
+            list if list.starts_with(PROJECTS) && list != own_projects => {
+                Welcome::Refused(Some(stays.into()))
+            }
+            _ => Welcome::Ignored,
+        })
+        .on_drop(move |dragged, place, _, cx| {
+            move_folder(&dragged.key, &beside, place.is_after(), cx);
+        })
         .into_any_element()
+}
+
+fn project_row(
+    folder: &str,
+    name: &str,
+    siblings: &[&str],
+    entry: AnyElement,
+    cx: &App,
+) -> AnyElement {
+    let at = siblings.iter().position(|held| *held == name);
+    let [up, down] = step_items(
+        at.is_some_and(|at| at > 0),
+        at.is_some_and(|at| at + 1 < siblings.len()),
+        cx,
+    );
+    let list = format!("{PROJECTS}{folder}");
+    let item = Dragged::new(list.clone(), name.to_owned(), name.to_owned());
+    let stays = t(cx).shell.sidebar_project_stays;
+    let own = (folder.to_owned(), name.to_owned());
+    let (stepped, picked) = (own.clone(), own.clone());
+    let selector = format!("project-row-{name}");
+    let menu = RowMenu::new(format!("project-menu-{name}"), entry)
+        .item(up)
+        .item(down)
+        .on_step(move |by, cx| step_project(&picked.0, &picked.1, by, cx));
+
+    Reorderable::new(
+        selector.clone(),
+        item,
+        div().debug_selector(move || selector).child(menu),
+    )
+    .welcomes(move |dragged, _| {
+        if dragged.list == list {
+            Welcome::Taken
+        } else if dragged.list.starts_with(PROJECTS) {
+            Welcome::Refused(Some(stays.into()))
+        } else {
+            Welcome::Ignored
+        }
+    })
+    .on_step(move |by, _, cx| step_project(&stepped.0, &stepped.1, by, cx))
+    .on_drop(move |dragged, place, _, cx| {
+        move_project(&own.0, &dragged.key, &own.1, place.is_after(), cx);
+    })
+    .into_any_element()
 }
 
 fn project_entry(project: &Project, active: bool, cx: &App) -> AnyElement {
@@ -312,28 +446,34 @@ fn project_entry(project: &Project, active: bool, cx: &App) -> AnyElement {
     let ram = project.ram_mb();
     let name = project.name.clone();
 
-    SidebarEntry::new(
+    let entry = SidebarEntry::new(
         ElementId::Name(format!("project-{}", project.name).into()),
         project.name.clone(),
         active,
-    )
-    .bullet(
-        StatusDot::new(look.shape, look.tone)
-            .size(9.)
-            .id(ElementId::Name(format!("dot-{}", project.name).into())),
-    )
-    .when(ram > 0, |entry| {
-        entry.suffix(
-            div()
-                .flex_none()
-                .font_data()
-                .text_caption()
-                .text_color(colors.ink_3)
-                .child(memory(locale(cx), Some(ram))),
+    );
+    let entry = if project.is_bare() {
+        entry.bullet(glyph(IconName::Folder, cx))
+    } else {
+        entry.bullet(
+            StatusDot::new(look.shape, look.tone)
+                .size(9.)
+                .id(ElementId::Name(format!("dot-{}", project.name).into())),
         )
-    })
-    .on_pick(move |_, cx| {
-        Navigation::get(cx).update(cx, |navigation, cx| navigation.select(&name, cx));
-    })
-    .into_any_element()
+    };
+
+    entry
+        .when(ram > 0, |entry| {
+            entry.suffix(
+                div()
+                    .flex_none()
+                    .font_data()
+                    .text_caption()
+                    .text_color(colors.ink_3)
+                    .child(memory(locale(cx), Some(ram))),
+            )
+        })
+        .on_pick(move |_, cx| {
+            Navigation::get(cx).update(cx, |navigation, cx| navigation.select(&name, cx));
+        })
+        .into_any_element()
 }

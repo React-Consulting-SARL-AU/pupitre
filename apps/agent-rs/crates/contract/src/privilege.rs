@@ -53,6 +53,7 @@ mod tests {
             "harden",
             "harden.sudo",
             "service.secret",
+            "db.drop",
             "db.dump",
             "db.import",
             "backup.run",

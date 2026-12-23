@@ -106,7 +106,7 @@ impl modules::Module for Module {
         store_passwords(ctx)?;
         install_extensions(ctx)?;
 
-        import_dumps(ctx, String::new(), false)?;
+        import_dumps(ctx, String::new(), String::new(), false)?;
 
         Ok(())
     }
@@ -318,13 +318,16 @@ fn install_extensions(ctx: &Context) -> Result<()> {
 }
 
 /// ~dev is closed to the postgres account, so root opens the dump on its stdin.
-fn import_dumps(ctx: &Context, only: String, force: bool) -> Result<Vec<String>> {
+fn import_dumps(ctx: &Context, only: String, into: String, force: bool) -> Result<Vec<String>> {
+    // An export carries its owners and replaces what the database holds; a dump from elsewhere names roles unknown here.
+    let restore = if into.is_empty() { vec!["--no-owner"] } else { vec!["--clean", "--if-exists"] };
+
     let load = |dump: &File| -> Result<()> {
         create_database(ctx, &dump.database)?;
 
         let target = format!("--dbname={}", dump.database);
         let argv = if dump.path.ends_with(".dump") {
-            ["pg_restore", "--no-owner", &target].map(String::from).to_vec()
+            [vec!["pg_restore"], restore.clone(), vec![target.as_str()]].concat().into_iter().map(String::from).collect()
         } else {
             ["psql", "-v", "ON_ERROR_STOP=1", &target].map(String::from).to_vec()
         };
@@ -341,6 +344,7 @@ fn import_dumps(ctx: &Context, only: String, force: bool) -> Result<Vec<String>>
         patterns: ["*.sql", "*.sql.gz", "*.dump"].map(String::from).to_vec(),
         native_gzip: false,
         only,
+        into,
         force,
         load: Box::new(load),
     };
@@ -393,10 +397,10 @@ pub fn dump(ctx: &Context, name: &str) -> Result<(String, i64)> {
     })
 }
 
-pub fn import(ctx: &Context, name: &str) -> Result<Vec<String>> {
+pub fn import(ctx: &Context, name: &str, into: &str) -> Result<Vec<String>> {
     require_installed(ctx)?;
 
-    import_dumps(ctx, name.to_string(), !name.is_empty())
+    import_dumps(ctx, name.to_string(), into.to_string(), !name.is_empty())
 }
 
 /// The app role, never the superuser: COPY … TO PROGRAM would hand the caller the postgres account.
@@ -426,7 +430,7 @@ pub fn query(ctx: &Context, name: &str, statement: &str) -> Result<QueryResult> 
     ))
 }
 
-fn require_installed(ctx: &Context) -> Result<()> {
+pub(super) fn require_installed(ctx: &Context) -> Result<()> {
     if !apt::installed(ctx, &pkg(ctx)) {
         return Err(not_installed(ID, "PostgreSQL").into());
     }

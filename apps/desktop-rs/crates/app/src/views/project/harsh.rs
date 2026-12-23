@@ -22,6 +22,7 @@ fn tab(id: &str, kind: TabKind) -> TerminalInfo {
         id: id.to_owned(),
         kind,
         title: id.to_owned(),
+        automatic: None,
         project: Some(NAME.to_owned()),
         dir: None,
         session: None,

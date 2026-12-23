@@ -1,6 +1,11 @@
 use crate::schema::{HelloResult, Process, ProcessState, Project, ProjectState};
 
 impl Project {
+    /// A library or a folder other projects use: nothing to start, so neither up nor stopped.
+    pub fn is_bare(&self) -> bool {
+        self.processes.is_empty()
+    }
+
     pub fn ram_mb(&self) -> u64 {
         self.processes
             .iter()

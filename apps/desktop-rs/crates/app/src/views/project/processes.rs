@@ -1,3 +1,4 @@
+use contract::naming::WebNames;
 use contract::schema::{
     ProjectAddParamsProcessesItem, ProjectDetectResult, ProjectDetectResultProcessesItem,
     ProjectUpdateParams, ProjectUpdateParamsPatch, ProjectUpdateParamsPatchProcessesItem,
@@ -7,8 +8,9 @@ use contract::{Pkgmgr, Process, Project};
 use crate::views::project::ports::{
     FIRST_PORT, Held, LAST_PORT, PortRow, RowProblem, first_row, follow_name, free_port, free_span,
     next_key, route_patches, route_requests, row_problem, rows_from_detection, rows_from_process,
-    rows_ready, span_ports, start_command, valid_label,
+    rows_ready, span_ports, start_command, subdomain_from_name, valid_label,
 };
+use crate::views::project::web_names::address;
 
 const HOST: &str = "127.0.0.1";
 const ROOT_DIR: &str = ".";
@@ -181,19 +183,30 @@ fn ports_held_by(draft: &ProcessDraft) -> Vec<i64> {
     ports
 }
 
+/// The names it publishes, whole: a subdomain alone says nothing while the domain is unknown.
+fn addresses(draft: &ProcessDraft, names: &WebNames) -> Vec<String> {
+    draft
+        .rows
+        .iter()
+        .filter(|row| row.publish && (row.whole || !names.domain.is_empty()))
+        .filter(|row| !row.web.trim().is_empty())
+        .filter_map(|row| address(names, row))
+        .collect()
+}
+
 pub fn held_around(processes: &[ProcessDraft], index: Option<usize>, held: &Held) -> Held {
-    let mut ports = held.ports.clone();
+    let mut around = held.clone();
 
     for (at, other) in processes.iter().enumerate() {
-        if Some(at) != index {
-            ports.extend(ports_held_by(other));
+        if Some(at) == index {
+            continue;
         }
+
+        around.ports.extend(ports_held_by(other));
+        around.hostnames.extend(addresses(other, &held.names));
     }
 
-    Held {
-        ports,
-        hostnames: held.hostnames.clone(),
-    }
+    around
 }
 
 pub fn span_range(draft: &ProcessDraft) -> String {
@@ -375,9 +388,21 @@ pub fn follow_processes(
     processes: &[ProcessDraft],
     name: &str,
     exposure: bool,
-    taken: &[String],
+    held: &Held,
 ) -> Vec<ProcessDraft> {
-    let mut claimed = taken.to_vec();
+    let name = &held.names.naming.bare(&subdomain_from_name(name));
+    let mut claimed = held.names.taken(&held.hostnames);
+
+    claimed.extend(
+        held.names.taken(
+            &processes
+                .iter()
+                .flat_map(|process| &process.rows)
+                .filter(|row| row.own_web && row.publish && !row.web.trim().is_empty())
+                .filter_map(|row| address(&held.names, row))
+                .collect::<Vec<_>>(),
+        ),
+    );
 
     processes
         .iter()
@@ -447,16 +472,15 @@ pub fn row_problems(
 }
 
 pub fn processes_ready(processes: &[ProcessDraft], held: &Held, exposure: bool) -> bool {
-    !processes.is_empty()
-        && processes.iter().enumerate().all(|(index, current)| {
-            process_problem(processes, index).is_none()
-                && span_problem(processes, index, held).is_none()
-                && rows_ready(
-                    &current.rows,
-                    &held_around(processes, Some(index), held),
-                    exposure,
-                )
-        })
+    processes.iter().enumerate().all(|(index, current)| {
+        process_problem(processes, index).is_none()
+            && span_problem(processes, index, held).is_none()
+            && rows_ready(
+                &current.rows,
+                &held_around(processes, Some(index), held),
+                exposure,
+            )
+    })
 }
 
 fn dir_of(draft: &ProcessDraft) -> String {
@@ -525,15 +549,16 @@ pub fn process_patches(
         .collect()
 }
 
-pub fn published_subdomains(processes: &[ProcessDraft], exposure: bool) -> Vec<String> {
-    process_requests(processes, exposure)
-        .into_iter()
-        .flat_map(|request| {
-            request
-                .routes
-                .into_iter()
-                .filter_map(|route| route.subdomain)
-        })
+pub fn published_names(
+    processes: &[ProcessDraft],
+    exposure: bool,
+    names: &WebNames,
+) -> Vec<String> {
+    processes
+        .iter()
+        .flat_map(|process| &process.rows)
+        .filter(|row| exposure && row.publish && !row.web.trim().is_empty())
+        .filter_map(|row| address(names, row))
         .collect()
 }
 
@@ -585,6 +610,8 @@ pub enum Edit {
     RemoveRow(u64, u64),
     AddProcess,
     RemoveProcess(u64),
+    /// The reader says the project starts nothing, or takes it back.
+    StartsNothing(bool),
 }
 
 impl Edit {
@@ -612,7 +639,7 @@ impl Edit {
             | Self::GenerateRowWeb(key, _)
             | Self::AddRow(key)
             | Self::RemoveRow(key, _) => Some(*key),
-            Self::AddProcess | Self::RemoveProcess(_) => None,
+            Self::AddProcess | Self::RemoveProcess(_) | Self::StartsNothing(_) => None,
         }
     }
 }
@@ -635,8 +662,12 @@ pub fn applied(
 
     match edit {
         Edit::AddProcess => next.push(added_process(processes, held, publish, span)),
-        Edit::RemoveProcess(key) if next.len() > 1 => next.retain(|draft| draft.key != key),
-        Edit::RemoveProcess(_) => {}
+        Edit::RemoveProcess(key) => next.retain(|draft| draft.key != key),
+        Edit::StartsNothing(true) => next.clear(),
+        Edit::StartsNothing(false) if next.is_empty() => {
+            next.push(added_process(processes, held, publish, span));
+        }
+        Edit::StartsNothing(false) => {}
         edit => {
             let Some(draft) = next
                 .iter_mut()
@@ -679,12 +710,50 @@ pub fn applied(
                         draft.rows.retain(|held| held.key != row);
                     }
                 }
-                Edit::AddProcess | Edit::RemoveProcess(_) => {}
+                Edit::AddProcess | Edit::RemoveProcess(_) | Edit::StartsNothing(_) => {}
             }
         }
     }
 
     next
+}
+
+/// The list a "starts nothing" ticked by mistake took away, given back when it is unticked.
+#[derive(Clone, Debug, Default)]
+pub struct SetAside(Vec<ProcessDraft>);
+
+impl SetAside {
+    pub fn keep(&mut self, processes: &[ProcessDraft]) {
+        self.0 = processes.to_vec();
+    }
+
+    pub fn given_back(
+        &mut self,
+        edit: &Edit,
+        processes: &[ProcessDraft],
+    ) -> Option<Vec<ProcessDraft>> {
+        match edit {
+            Edit::StartsNothing(true) => {
+                self.keep(processes);
+
+                None
+            }
+            Edit::StartsNothing(false) if processes.is_empty() && !self.0.is_empty() => {
+                Some(std::mem::take(&mut self.0))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// A folder where the agent found no command at all: the project most likely starts nothing.
+pub fn nothing_detected(result: &ProjectDetectResult) -> bool {
+    result.processes.iter().all(|detected| {
+        detected
+            .cmd
+            .as_deref()
+            .is_none_or(|cmd| cmd.trim().is_empty())
+    })
 }
 
 /// The same patch the configuration screen would send, with only this process's access turned over.
@@ -720,6 +789,7 @@ pub fn access_turned(project: &Project, process: &str) -> Option<ProjectUpdatePa
             boot: None,
             branch: None,
             dir: None,
+            naming: None,
             processes: Some(process_patches(&drafts, true)),
             protected: None,
             repo: None,
@@ -765,7 +835,7 @@ mod tests {
     fn a_span_is_refused_out_of_range_or_over_another_port() {
         let held = Held {
             ports: vec![3002],
-            hostnames: Vec::new(),
+            ..Held::default()
         };
         let mut drafts = vec![first_process(3000, false)];
 
@@ -808,7 +878,7 @@ mod tests {
         let drafts = vec![first_process(3000, false)];
         let held = Held {
             ports: vec![3001],
-            hostnames: Vec::new(),
+            ..Held::default()
         };
         let added = added_process(&drafts, &held, false, 1);
 
@@ -824,7 +894,7 @@ mod tests {
         }];
         let held = Held {
             ports: vec![3015],
-            hostnames: Vec::new(),
+            ..Held::default()
         };
         let added = added_process(&drafts, &held, false, new_span(true));
 
@@ -881,7 +951,7 @@ mod tests {
         .unwrap_or_else(|error| panic!("{error}"));
         let held = Held {
             ports: vec![3000],
-            hostnames: Vec::new(),
+            ..Held::default()
         };
         let drafts = processes_from_detection(&result, false, &held, 1);
 
@@ -899,7 +969,7 @@ mod tests {
         .unwrap_or_else(|error| panic!("{error}"));
         let held = Held {
             ports: vec![3005],
-            hostnames: Vec::new(),
+            ..Held::default()
         };
         let drafts = processes_from_detection(&result, false, &held, new_span(true));
         let ports =
@@ -909,5 +979,32 @@ mod tests {
         assert_eq!(ports(&drafts[0]), vec![3006, 3007, 3020]);
         assert_eq!(drafts[1].span, 10);
         assert_eq!(main_port(&drafts[1]), 3021);
+    }
+
+    #[test]
+    fn a_project_that_starts_nothing_is_ready_and_gets_its_list_back() {
+        let held = Held::default();
+        let drafts = vec![first_process(3000, false)];
+        let mut aside = SetAside::default();
+        let ticked = Edit::StartsNothing(true);
+
+        assert!(aside.given_back(&ticked, &drafts).is_none());
+
+        let none = applied(&drafts, ticked, &held, false, 1);
+
+        assert!(none.is_empty());
+        assert!(processes_ready(&none, &held, false));
+        assert_eq!(
+            aside.given_back(&Edit::StartsNothing(false), &none),
+            Some(drafts.clone())
+        );
+
+        let last = applied(&drafts, Edit::RemoveProcess(drafts[0].key), &held, false, 1);
+
+        assert!(last.is_empty());
+        assert_eq!(
+            applied(&last, Edit::StartsNothing(false), &held, false, 1).len(),
+            1
+        );
     }
 }

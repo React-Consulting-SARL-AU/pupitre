@@ -14,6 +14,7 @@ use crate::i18n::{fill, t};
 use crate::stores::account::AccountArea;
 use crate::stores::announcements::Announcements;
 use crate::stores::navigation::{Navigation, SettingsSection, View};
+use crate::stores::restarts::Restarts;
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::{Reading, Snapshot};
 use crate::views::band::window_band;
@@ -25,6 +26,7 @@ use crate::views::scaffold::refused;
 use crate::views::settings::account_gate;
 use crate::views::shell::mcp_dialog::mcp_dialog;
 use crate::views::shell::palette::{Palette, palette};
+use crate::views::shell::restarting::restarting;
 use crate::views::shell::restricted::restricted_notice;
 use crate::views::shell::shortcuts::shortcuts_dialog;
 use crate::views::shell::sidebar::sidebar;
@@ -56,7 +58,9 @@ impl Shell {
         let onboarding = Onboarding::get(cx);
         let announcements = Announcements::get(cx);
         let account = AccountArea::get(cx);
+        let restarts = Restarts::get(cx);
 
+        cx.observe(&restarts, |_, _, cx| cx.notify()).detach();
         cx.observe(&palette, |_, _, cx| cx.notify()).detach();
         cx.observe(&onboarding, |_, _, cx| cx.notify()).detach();
         cx.observe(&announcements, |_, _, cx| cx.notify()).detach();
@@ -205,6 +209,7 @@ impl Shell {
             .map(|server| server.name.clone())
             .unwrap_or_default();
         let view = Navigation::get(cx).read(cx).view();
+        let restarts = Restarts::get(cx);
         let snapshot = Snapshot::get(cx).read(cx);
         let reading = snapshot.reading(active.as_deref());
 
@@ -220,8 +225,14 @@ impl Shell {
         };
 
         let read = reading.snapshot().is_some();
-        let body = if read {
+        let restart = active
+            .as_deref()
+            .and_then(|server| Some((server, restarts.read(cx).of(server)?)));
+        // The app's own pages need no server.
+        let body = if read || matches!(view, View::Settings | View::Help) {
             router::screen(view, window, cx)
+        } else if let Some((server, restart)) = restart {
+            restarting(server, &name, restart, cx)
         } else {
             unready(reading, &name, cx)
         };
@@ -393,6 +404,49 @@ mod tests {
             "the gate stands in for the dashboard"
         );
         assert!(drawn(View::Settings, cx), "the settings stay reachable");
+    }
+
+    #[gpui::test]
+    fn a_restart_takes_every_page_of_its_server_and_no_other(cx: &mut TestAppContext) {
+        let cx = shell_window(Locale::En, cx);
+        let restarting = |cx: &mut gpui::VisualTestContext| {
+            crate::testing::draw(cx);
+            cx.debug_bounds(crate::views::shell::restarting::RESTARTING)
+                .is_some()
+        };
+        let go = |view: View, cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| {
+                Navigation::get(cx).update(cx, |navigation, cx| navigation.go_to(view, cx));
+            });
+        };
+
+        cx.update(|_, cx| crate::stores::restarts::begin("demo-atelier", None, cx));
+
+        for view in [
+            View::Dashboard,
+            View::Services,
+            View::Files,
+            View::Terminals,
+        ] {
+            go(view, cx);
+            assert!(restarting(cx), "{view:?}");
+        }
+
+        go(View::Settings, cx);
+        assert!(!restarting(cx), "the app's own pages stay");
+        assert!(cx.debug_bounds(ui::PAGE_HEADING).is_some());
+
+        go(View::Dashboard, cx);
+        cx.update(|_, cx| {
+            Servers::get(cx).update(cx, |servers, cx| servers.activate("demo-labo", cx));
+            crate::testing::show_recording("demo-labo", cx);
+        });
+        assert!(!restarting(cx), "another server works meanwhile");
+
+        cx.update(|_, cx| {
+            Servers::get(cx).update(cx, |servers, cx| servers.activate("demo-atelier", cx));
+        });
+        assert!(restarting(cx), "coming back finds the restart");
     }
 
     #[gpui::test]

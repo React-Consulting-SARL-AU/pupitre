@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use agent_client::{
     AgentClient, ClientOptions, Launcher, Purpose, SshLauncher, privileged_serve_as,
@@ -14,6 +15,7 @@ use gpui::{
 use serde_json::json;
 
 use crate::args::{self, Args, Source as Flag};
+use crate::background::Resting;
 use crate::demo;
 use crate::fleet::{Fleet, SharedServers, read_fleet, ssh_config};
 use crate::i18n::{Locale, spoken};
@@ -370,14 +372,18 @@ pub(crate) fn wire_runtime(plan: &Plan, cx: &mut App) {
 
     let (on_channel, channels) = wire();
     let held = plan.sudo.clone();
+    let resting = Resting::default();
+    let rests = resting.0.clone();
     let options = ClientOptions {
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
         locale: Arc::new(|| spoken().code().to_owned()),
         on_channel,
         sudo_held: Arc::new(move |server| held.state(server).held),
+        rests: Arc::new(move || rests.load(Ordering::SeqCst)),
         ..ClientOptions::default()
     };
 
+    cx.set_global(resting);
     cx.set_global(plan.secrets.clone());
     cx.set_global(plan.sudo.clone());
 

@@ -12,6 +12,7 @@ mod journal;
 mod links;
 mod looks;
 mod memory;
+mod order;
 mod os;
 mod runtime;
 #[cfg(test)]

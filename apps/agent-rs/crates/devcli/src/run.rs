@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use contract::{
     BackupRunResult, BackupStatusResult, DoctorCheck, ErrorCode, Project, ProjectActionResult, ProjectBranches, ProjectCheckout,
-    ProjectSync, Status,
+    ProjectState, ProjectSync, Status,
 };
 use gocompat::json::{Map, Value};
 use gocompat::sprintf;
@@ -141,7 +141,7 @@ fn action(options: &Options, asked: &Request, out: &Printer, cmd: &str) -> i32 {
     }
 
     match call(options, cmd, Value::Object(params), None) {
-        Ok(result) => render(out, &result, |value: ProjectActionResult| out.project_action(name, &value)),
+        Ok(result) => render(out, &result, |value: ProjectActionResult| out.project_action(name, &value, &bare_of(options, &value))),
         Err(error) => out.failure(&error),
     }
 }
@@ -384,6 +384,27 @@ fn target(asked: &Request) -> Result<&str, String> {
     asked.words.first().map(String::as_str).ok_or_else(|| t!("devcli.project.expected", asked.verb.as_str()))
 }
 
+/// The projects with no process among those an action left stopped: "stopped" alone would read as a start that failed.
+fn bare_of(options: &Options, result: &ProjectActionResult) -> Vec<String> {
+    let stopped = |state: &ProjectState| *state == ProjectState::Stopped;
+    if !stopped(&result.state) && !result.projects.iter().any(|project| stopped(&project.state)) {
+        return Vec::new();
+    }
+
+    let Ok(answer) = call(options, "project.list", Value::Null, None) else {
+        return Vec::new();
+    };
+
+    let listed: Listed = decode(&answer).unwrap_or_default();
+
+    listed
+        .projects
+        .into_iter()
+        .filter(|project| project.processes.as_deref().is_some_and(<[_]>::is_empty))
+        .map(|project| project.name)
+        .collect()
+}
+
 fn process_of(options: &Options, name: &str, process: &str) -> Result<String, Failure> {
     if !process.is_empty() {
         return Ok(process.to_string());
@@ -392,10 +413,14 @@ fn process_of(options: &Options, name: &str, process: &str) -> Result<String, Fa
     let result = call(options, "project.list", Value::Null, None)?;
     let listed: Listed = decode(&result)?;
 
-    let first = listed.projects.iter().find(|project| project.name == name).and_then(|project| project.processes.as_deref()?.first());
+    let declared = listed.projects.iter().find(|project| project.name == name);
+    let first = declared.and_then(|project| project.processes.as_deref()?.first());
 
     match first {
         Some(process) => Ok(process.id.clone()),
+        None if declared.is_some() => {
+            Err(protocol::Error::new(ErrorCode::BadRequest, t!("devcli.project.bare", name)).with_fix(t!("devcli.project.bare.fix")).into())
+        }
         None => Err(protocol::Error::new(ErrorCode::ProjectNotFound, t!("registry.project.unknown", name))
             .with_fix(t!("devcli.project.unknown.fix"))
             .into()),

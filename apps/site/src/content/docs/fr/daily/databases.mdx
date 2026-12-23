@@ -75,7 +75,8 @@ Chaque base a un réglage **Accès des agents IA**, dans ses réglages de l’ap
 - **Avec le compte applicatif, jamais le superutilisateur.** Sur PostgreSQL, il n’a donc ni `COPY … TO PROGRAM` ni le droit de créer une table dans la base `postgres` : il crée sa propre base, qui lui appartient. Sur Redis, l’utilisateur par défaut a tous les droits sur les données, mais Redis refuse de changer ses réglages protégés, comme le dossier où il écrit.
 - **En tant que `dev`.** Le client de la base tourne sous le compte `dev`, celui de l’agent. Un `\!` de `psql`, un `system` de `mysql` ou un `require` de mongosh lancent une commande en `dev`, rien de plus.
 - **Ce réglage n’est pas une barrière.** Ce qui tourne en `dev`, vos projets compris, peut retrouver le mot de passe du compte applicatif. Le réglage dit ce que vous voulez de vos agents ; il ne cache pas la base à `dev`.
-- **Exporter ou importer une base entière** reste votre geste, dans l’app.
+- **Exporter ou supprimer une base entière** n’est pas ouvert à un agent sur le serveur. Un agent de [votre ordinateur](/fr/docs/daily/mcp/) peut le demander avec `db_export` et `db_drop` : l’app vous montre la base, sa taille et le serveur, et attend votre réponse. Le réglage ci-dessus les ferme aussi.
+- **Importer une base** reste votre geste, dans l’app.
 
 ## Ce qui a été vérifié
 

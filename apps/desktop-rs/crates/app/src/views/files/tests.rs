@@ -1,14 +1,19 @@
+use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
+use agent_client::{CallError, Refusal};
 use contract::schema::FsStatResultKind as Kind;
 use gpui::{AppContext, Entity, TestAppContext};
 use serde_json::json;
 
 use crate::i18n::Locale;
+use crate::stores::announcements::Announcements;
 use crate::testing;
 use crate::views::files::bytes::{base64_of, fingerprint};
 use crate::views::files::fake::{Agent, ENV, SERVER, entry, refused};
 use crate::views::files::problem::Problem;
+use crate::views::files::removals::Stage;
 use crate::views::files::store::{Files, Leave, Listing, Preview, View, Write};
 use crate::views::files::trail::root_label;
 
@@ -63,7 +68,7 @@ fn listed(files: &Entity<Files>, cx: &TestAppContext) -> Option<String> {
 
 fn shown_text(files: &Entity<Files>, cx: &TestAppContext) -> Option<(String, String)> {
     files.read_with(cx, |files, _| match &files.preview {
-        Preview::Text { path, text, .. } => Some((path.clone(), text.clone())),
+        Preview::Text { path, text, .. } => Some((path.clone(), text.to_string())),
         _ => None,
     })
 }
@@ -559,14 +564,142 @@ fn a_refused_removal_shows_the_agent_s_words(cx: &mut TestAppContext) {
         agent.asked("fs.remove"),
         [json!({ "path": "projects/atlas/src", "recursive": true })]
     );
-    files.read_with(cx, |files, _| {
-        let problem = files
-            .problem
-            .as_ref()
-            .unwrap_or_else(|| panic!("no problem"));
+    files.read_with(cx, |files, cx| {
+        let removals = files.removals.read(cx);
+
+        assert!(!removals.going(SERVER, "projects/atlas/src"));
+
+        let Stage::Failed(problem) = &removals.list[0].stage else {
+            panic!("{:?}", removals.list[0].stage);
+        };
 
         assert_eq!(message(problem), "permission denied: projects/atlas/src");
     });
+}
+
+fn stages(files: &Entity<Files>, cx: &TestAppContext) -> Vec<String> {
+    files.read_with(cx, |files, cx| {
+        files
+            .removals
+            .read(cx)
+            .list
+            .iter()
+            .map(|removal| format!("{} {:?}", removal.path, removal.stage))
+            .collect()
+    })
+}
+
+#[gpui::test]
+fn a_folder_on_its_way_out_leaves_the_browser_usable_and_outlives_the_server_switch(
+    cx: &mut TestAppContext,
+) {
+    let (agent, files) = opened(cx);
+    let release = agent.hold("fs.remove");
+
+    remove(&files, "projects/atlas/src", true, cx);
+    files.read_with(cx, |files, cx| {
+        let removals = files.removals.read(cx);
+
+        assert!(removals.going(SERVER, "projects/atlas/src"));
+        assert!(removals.going(SERVER, "projects/atlas/src/index.ts"));
+        assert!(!removals.going(SERVER, "projects/atlas/srcs"));
+        assert!(!removals.going("srv-2", "projects/atlas/src"));
+    });
+
+    remove(&files, "projects/atlas/src", true, cx);
+    assert_eq!(agent.asked("fs.remove").len(), 1, "asked for only once");
+
+    show(&files, "projects/atlas/.env", cx);
+    assert!(shown_text(&files, cx).is_some());
+
+    open(&files, "srv-2", None, cx);
+    cx.executor().advance_clock(Duration::from_secs(2));
+    let _ = release.send(());
+    testing::settle(&cx.executor());
+
+    assert_eq!(
+        stages(&files, cx),
+        ["projects/atlas/src Done { removed: 1 }"]
+    );
+    assert_eq!(
+        cx.update(|cx| Announcements::get(cx).read(cx).polite.to_string()),
+        format!("src is deleted from {SERVER}.")
+    );
+
+    cx.executor().advance_clock(Duration::from_secs(10));
+    testing::settle(&cx.executor());
+    assert!(stages(&files, cx).is_empty(), "the word leaves by itself");
+}
+
+#[gpui::test]
+fn folders_past_the_client_s_sessions_wait_their_turn(cx: &mut TestAppContext) {
+    let (agent, files) = opened(cx);
+    let held: Vec<_> = (0..4).map(|_| agent.hold("fs.remove")).collect();
+
+    for name in ["a", "b", "c", "d"] {
+        remove(&files, name, true, cx);
+    }
+
+    assert_eq!(
+        stages(&files, cx),
+        ["a Running", "b Running", "c Running", "d Waiting"]
+    );
+
+    let mut held = held.into_iter();
+    let _ = held.next().map(|first| first.send(()));
+    testing::settle(&cx.executor());
+
+    assert_eq!(stages(&files, cx), ["b Running", "c Running", "d Running"]);
+}
+
+#[gpui::test]
+fn a_deletion_cut_midway_is_checked_never_asked_twice(cx: &mut TestAppContext) {
+    let agent = Agent::new();
+    let cut = |detail: &str| {
+        Err(CallError::from(Refusal::Dropped {
+            detail: detail.to_owned(),
+        }))
+    };
+    let there = Rc::new(Cell::new(true));
+    let seen = there.clone();
+
+    agent.answer("fs.remove", move |_| Some(cut("reset by peer")));
+    agent.answer("fs.stat", move |_| {
+        (!seen.get()).then(|| Err(refused("bad_request", "nothing at src", None)))
+    });
+
+    let (agent, files) = opened_with(agent, cx);
+
+    remove(&files, "projects/atlas/src", true, cx);
+    assert_eq!(stages(&files, cx), ["projects/atlas/src Cut"]);
+
+    cx.executor().advance_clock(Duration::from_secs(6));
+    testing::settle(&cx.executor());
+    assert_eq!(
+        stages(&files, cx),
+        ["projects/atlas/src Cut"],
+        "still at it"
+    );
+
+    there.set(false);
+    cx.executor().advance_clock(Duration::from_secs(6));
+    testing::settle(&cx.executor());
+
+    assert_eq!(
+        stages(&files, cx),
+        ["projects/atlas/src Done { removed: 0 }"]
+    );
+    assert_eq!(agent.asked("fs.remove").len(), 1);
+}
+
+#[gpui::test]
+fn the_reader_inside_a_folder_that_goes_is_led_to_its_parent(cx: &mut TestAppContext) {
+    let (_, files) = opened(cx);
+
+    browse(&files, "projects/atlas/src", cx);
+    remove(&files, "projects/atlas/src", true, cx);
+
+    assert_eq!(listed(&files, cx).as_deref(), Some("projects/atlas"));
 }
 
 fn walk(files: &Entity<Files>, back: bool, cx: &mut TestAppContext) -> bool {

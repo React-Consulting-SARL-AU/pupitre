@@ -20,14 +20,16 @@ An AI agent on the server drives your projects through Pupitre rather than throu
 
 | Tool | What it does |
 | --- | --- |
-| `status` | the machine, its services and its projects, with the state, port and address of each process |
+| `status` | the machine with its processor, memory and disk use, its services and its projects, with the state, port and address of each process |
 | `doctor` | the machine's checks, each passed or not, with its fix |
 | `project_list` | every project, its folder, its processes, their ports and public routes |
 | `project_start`, `project_stop`, `project_restart` | a project's processes, or only the one named |
 | `project_logs` | the last lines its processes wrote |
 | `project_git_status`, `project_pull` | where its branch stands, and fetching what was pushed |
 | `service_start`, `service_stop`, `service_restart`, `service_logs` | a service already installed, by its id |
-| `db_query` | the server's databases |
+| `port_list` | the ports your projects and services reserve, and the next free ones |
+| `db_list` | the databases of PostgreSQL, MySQL, MariaDB or MongoDB, with their size |
+| `db_query` | what a database holds: reading and changing it |
 
 ## Looking at a page
 
@@ -35,7 +37,7 @@ Pupitre's server has no screenshot tool. With `ai.browser` installed, Claude Cod
 
 ## What it cannot do
 
-The MCP server runs as `dev`, through the same limited session as the `dev` command. Installing or configuring a service, revealing a secret, opening a project to the web, dumping or importing a whole database stay your gestures, in the app, behind your sudo password. When the agent asks for one of them, the tool answers with the refusal and what to do instead.
+The MCP server runs as `dev`, through the same limited session as the `dev` command. Installing or configuring a service, revealing a secret, opening a project to the web, exporting, importing or deleting a whole database stay your gestures, in the app, behind your sudo password. When the agent asks for one of them, the tool answers with the refusal and what to do instead.
 
 That is why Claude Code may use these tools without asking you each time: `ai.claude` adds the rule `mcp__pupitre` to the permissions of `~/.claude/settings.json`, beside your own rules. Remove it there to be asked again; the next update of the module puts it back.
 
@@ -45,15 +47,18 @@ It opens no port: the agent launches it and talks to it over its standard input 
 
 The agents on your laptop can reach the server too. In the app, **Settings › AI agents**, one switch declares two MCP servers in Claude Code, Claude Desktop and Codex on your computer, and takes them out when you turn it off:
 
-- **`pupitre`** sets the server up: the catalogue, installing or removing a service, declaring, changing or removing a project — its subfolder, its git repository, its addresses —, and opening a [local port](/docs/daily/ports/).
+- **`pupitre`** sets the server up: the catalogue, installing or removing a service, declaring, changing or removing a project — its subfolder, its git repository, its addresses —, exporting or deleting a database, and opening a [local port](/docs/daily/ports/).
 - **`pupitre-<server>`**, one per machine, is the server's own MCP server described above, reached over the app's SSH session: start, stop, logs, databases, status.
 
 | Tool of `pupitre` | What it does |
 | --- | --- |
-| `servers` | your servers, and the name of each one's own MCP server |
+| `servers` | your servers, the name of each one's own MCP server, and the processor, memory and disk each is using |
 | `catalog` | the services Pupitre can install |
 | `module_install`, `module_uninstall` | a service of the catalogue |
 | `project_list`, `project_detect`, `project_add`, `project_update`, `project_remove` | the projects declared on a server |
+| `port_list` | the ports a server's projects and services reserve, and the next free ones |
+| `db_list`, `db_export`, `db_drop` | the databases of a server: list them, export one to a file on the server, delete one |
+| `server_reboot` | the whole server, restarted |
 | `forward_open`, `forward_list`, `forward_close` | local ports |
 
 A change to the server waits for your answer in a window the app draws over every page; a refused one is not retried. You can let changes through without the window, in the same settings. Secrets are never passed this way: you fill them in the app.

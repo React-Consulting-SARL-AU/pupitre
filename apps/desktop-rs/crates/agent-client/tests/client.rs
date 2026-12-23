@@ -9,8 +9,8 @@ use contract::{
 use futures::executor::block_on;
 use futures::future::{Either, select};
 use pupitre_agent_client::{
-    AgentClient, Backoff, Call, CallError, ChannelState, ClientOptions, Refusal, SshLauncher,
-    SshTarget, privileged_serve_as, serve_as,
+    AgentClient, Backoff, Call, CallError, ChannelState, ClientOptions, Purpose, Refusal,
+    SshLauncher, SshTarget, privileged_serve_as, serve_as,
 };
 use serde_json::json;
 use tempfile::TempDir;
@@ -870,6 +870,72 @@ fn a_command_waiting_its_turn_says_so_and_one_that_leaves_at_once_does_not() {
 }
 
 #[test]
+fn a_folder_being_emptied_holds_neither_a_listing_nor_another_removal() {
+    let folder = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+    let root = folder.path().to_owned();
+    let launched = Arc::new(Mutex::new(Vec::new()));
+    let noted = launched.clone();
+    let launcher = SshLauncher::new(env!("CARGO_BIN_EXE_fake-ssh"), move |_, purpose| {
+        let mut held = noted.lock().unwrap_or_else(|e| e.into_inner());
+        let state = root.join(held.len().to_string());
+        let exchange = match purpose {
+            Purpose::Removal(_) => {
+                "@hang\n> {\"id\":2,\"cmd\":\"fs.remove\",\"params\":{\"path\":\"deps\",\"recursive\":true}}\n"
+            }
+            _ => {
+                "> {\"id\":2,\"cmd\":\"fs.list\",\"params\":{\"path\":\"\"}}\n< {\"id\":2,\"ok\":true,\"result\":{\"path\":\"\",\"entries\":[],\"truncated\":false}}\n"
+            }
+        };
+
+        held.push(purpose);
+        std::fs::create_dir_all(&state).ok()?;
+
+        let transcript = own(&state, "lane.jsonl", &format!("{HELLO}{exchange}"));
+        let config = own(
+            &state,
+            "config",
+            &format!(
+                "State {}\nTranscript {}",
+                state.display(),
+                transcript.display()
+            ),
+        );
+
+        Some(SshTarget {
+            args: vec![
+                "-F".to_owned(),
+                config.display().to_string(),
+                "srv".to_owned(),
+            ],
+            remote: serve_as("dev"),
+        })
+    });
+    let client = AgentClient::new(Arc::new(launcher), ClientOptions::default());
+    let remove = || {
+        client.request(
+            SERVER,
+            "fs.remove",
+            Some(json!({ "path": "deps", "recursive": true })),
+            Call::new(),
+        )
+    };
+    let removals = futures::future::join(remove(), remove());
+    let listing = client.request(SERVER, "fs.list", Some(json!({ "path": "" })), Call::new());
+
+    let Either::Right((listed, removals)) = block_on(select(Box::pin(removals), Box::pin(listing)))
+    else {
+        panic!("a removal ended before the listing");
+    };
+
+    assert!(listed.is_ok(), "{listed:?}");
+    drop(removals);
+    assert_eq!(
+        *launched.lock().unwrap_or_else(|e| e.into_inner()),
+        [Purpose::Removal(0), Purpose::Removal(1), Purpose::Files(0)]
+    );
+}
+
+#[test]
 fn a_result_off_the_contract_is_refused_only_where_it_becomes_a_command_line() {
     let folder = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
     let transcript = own(
@@ -945,4 +1011,39 @@ fn the_privileged_serve_line_swallows_the_password_when_sudo_needs_none() {
         privileged_serve_as("dev"),
         "if sudo -n true 2>/dev/null; then IFS= read -r p; exec sudo -n pupitred serve --privileged; fi; exec sudo -S -p 'pupitre-sudo:' pupitred serve --privileged"
     );
+}
+
+#[test]
+fn a_session_opened_before_the_app_rests_closes_once_it_does() {
+    let folder = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+    let resting = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let read = resting.clone();
+    let harness = Harness::new(
+        &[own(
+            folder.path(),
+            "rested.jsonl",
+            &REPEATED.replace("reboot", "snapshot"),
+        )],
+        ClientOptions {
+            idle: Duration::from_millis(20),
+            rests: Arc::new(move || read.load(std::sync::atomic::Ordering::SeqCst)),
+            ..ClientOptions::default()
+        },
+    );
+    let snapshot = || {
+        block_on(
+            harness
+                .client
+                .request(SERVER, "snapshot", None, Call::new()),
+        )
+    };
+
+    assert!(snapshot().is_ok());
+
+    resting.store(true, std::sync::atomic::Ordering::SeqCst);
+    harness.client.rest();
+    std::thread::sleep(Duration::from_millis(150));
+
+    assert!(snapshot().is_ok());
+    assert_eq!(harness.connections(), 2);
 }

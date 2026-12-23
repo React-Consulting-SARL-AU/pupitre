@@ -9,6 +9,7 @@ use time::{Duration, OffsetDateTime};
 mod agents;
 mod commands;
 mod completions;
+mod cpu;
 mod detect;
 mod environment;
 mod files;
@@ -125,6 +126,7 @@ pub struct Reader {
     journal: Option<modules::Context>,
     silent: Silent,
     pub(crate) markers: processes::Markers,
+    pub(crate) cpu: cpu::Meter,
 }
 
 impl Reader {
@@ -162,6 +164,7 @@ impl Reader {
             journal: None,
             silent: Silent { sys },
             markers: processes::Markers::default(),
+            cpu: cpu::Meter::default(),
         }
     }
 

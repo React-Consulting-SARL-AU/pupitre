@@ -13,6 +13,10 @@ The app opens real terminals on the server, over the system `ssh` binary, in the
 
 Every terminal is a `tmux` session. Close the app, close the laptop, lose the network: the session keeps running and you find it again where you left it. This is the whole reason work moves off the laptop in the first place.
 
+## Name and order your terminals
+
+Double-click a terminal's name, in its tab or in the sidebar, to rename it. Enter keeps the name, Escape gives up, and an empty name brings back the one the app gave. Drag a tab, or its row in the sidebar, to change the order. The app keeps names and order for each server on this computer.
+
 ## Prompt markers
 
 `core.system` sets OSC 133 markers in `zsh` and `bash`. They let the app tell one command from the next in a stream of bytes: it can show you where a command started, how long it took, and whether it failed, without parsing your prompt.

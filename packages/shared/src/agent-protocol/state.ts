@@ -21,6 +21,8 @@ export const MachineSchema = z.object({
   cores: z.int().positive(),
   uptime_s: z.int().nonnegative(),
   load: z.tuple([z.number(), z.number(), z.number()]),
+  // Over the time since the previous snapshot. Absent from an agent older than the field.
+  cpu_percent: z.number().min(0).max(100).optional(),
   ram_total_mb: z.int().nonnegative(),
   ram_used_mb: z.int().nonnegative(),
   swap_mb: z.int().nonnegative(),
@@ -215,6 +217,31 @@ export const PROJECT_REPO_CAPABILITY = "project_repo"
 // Announced in hello's capabilities by an agent that moves a project's folder on a dir in a project.update patch.
 export const PROJECT_DIR_CAPABILITY = "project_dir"
 
+// Announced in hello's capabilities by an agent that declares a project without a process.
+export const PROJECT_BARE_CAPABILITY = "project_bare"
+
+// Announced in hello's capabilities by an agent that reads naming in project.add and in a project.update patch.
+export const PROJECT_NAMING_CAPABILITY = "project_naming"
+
+export const NAME_AFFIX_MAX = 30
+
+// A dash typed at either end is dropped by the agent, which joins the affix to the name with one.
+export const NAME_AFFIX_PATTERN = new RegExp(`^-?${SUBDOMAIN_LABEL}-?$`)
+
+const NameAffixSchema = z.union([
+  z.literal(""),
+  z.string().max(NAME_AFFIX_MAX).regex(NAME_AFFIX_PATTERN),
+])
+
+// Put around a subdomain that does not carry them yet; a whole hostname is never touched.
+// Each one left empty follows the exposure module's own.
+export const ProjectNamingSchema = z.strictObject({
+  prefix: NameAffixSchema.default(""),
+  suffix: NameAffixSchema.default(""),
+})
+
+export type ProjectNaming = z.infer<typeof ProjectNamingSchema>
+
 // The ports a process holds from its main one on, which nothing else may declare.
 export const PortSpanSchema = z.int().min(1).max(PORT_SPAN_MAX)
 
@@ -289,20 +316,22 @@ const ProjectBaseSchema = z.object({
 })
 
 export const ProjectRegistrationSchema = ProjectBaseSchema.extend({
+  // Empty for a project nothing starts, a library other projects use for instance.
   processes: z
     .array(ProcessRegistrationSchema)
-    .min(1)
     .refine(uniqueProcessIds, "two processes of a project cannot share an id"),
   // Starts with the server, whatever ran when it went down.
   boot: z.boolean().default(false),
   runtimes: ProjectRuntimesSchema.optional(),
   // Its names on the web answer only to an access key.
   protected: z.boolean().default(true),
+  naming: ProjectNamingSchema.optional(),
 })
 
 export const ProjectSchema = ProjectBaseSchema.extend({
   path: AbsolutePathSchema,
-  processes: z.array(ProcessSchema).min(1),
+  // Without any, the state is `stopped`.
+  processes: z.array(ProcessSchema),
   state: ProjectStateSchema,
   boot: z.boolean().default(false),
   runtimes: ProjectRuntimesSchema.optional(),
@@ -312,6 +341,8 @@ export const ProjectSchema = ProjectBaseSchema.extend({
   branch: z.string().optional(),
   // Absent from an agent that has no access gate.
   protected: z.boolean().optional(),
+  // Absent when the project follows the exposure module's.
+  naming: ProjectNamingSchema.optional(),
 })
 
 export type Project = z.infer<typeof ProjectSchema>

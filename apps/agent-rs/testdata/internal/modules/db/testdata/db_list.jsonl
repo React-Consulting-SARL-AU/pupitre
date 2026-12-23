@@ -1,0 +1,20 @@
+# db.list names the databases a project or its owner made, never the engine's own, with the size and the tables of each; a name no shell could take is still listed.
+@package mysql-server 8.0.36-0ubuntu0.24.04.1
+@package postgresql-17 17.2-1.pgdg24.04+1
+@package mongodb-org 8.0.4
+@answer SHOW DATABASES :: information_schema\nmysql\nperformance_schema\nshop\nsys\nmy shop\nempty\n
+@answer GROUP BY table_schema :: 2048\t3\tshop\n16384\t1\tmy shop\n4096\t37\tmysql\n
+@answer ORDER BY datname :: shop\nmy-shop\n
+@answer pg_database_size 8192000|shop\n7700000|my-shop\n7600000|postgres\n
+@answer --quiet -tA :: pupitre-tables 0 12\npupitre-tables 1 0\n
+@answer mongosh pupitre-db 40960 0 admin\npupitre-db 73728 2 shop\npupitre-db 40960 0 local\npupitre-script-done\n
+> {"id":1,"cmd":"hello","params":{"app_version":"0.2.0","protocol":3}}
+> {"id":2,"cmd":"db.list","params":{"engine":"mysql"}}
+> {"id":3,"cmd":"db.list","params":{"engine":"postgres"}}
+> {"id":4,"cmd":"db.list","params":{"engine":"mongodb"}}
+> {"id":5,"cmd":"db.list","params":{"engine":"redis"}}
+< {"id":1,"ok":true,"result":{"agent_version":"0.0.0-test","protocol":3,"license":"dev","capabilities":["catalog","db.drop","db.dump","db.import","db.list","db.query","db.shell","db.url","hello","install","install.check","module.config","ping","report","uninstall","upgrade"]}}
+< {"id":2,"ok":true,"result":{"databases":[{"name":"empty","size_bytes":0,"tables":0},{"name":"my shop","size_bytes":16384,"tables":1},{"name":"shop","size_bytes":2048,"tables":3}]}}
+< {"id":3,"ok":true,"result":{"databases":[{"name":"my-shop","size_bytes":7700000,"tables":0},{"name":"shop","size_bytes":8192000,"tables":12}]}}
+< {"id":4,"ok":true,"result":{"databases":[{"name":"shop","size_bytes":73728,"tables":2}]}}
+< {"id":5,"ok":false,"error":{"code":"bad_request","message":"invalid parameters: params/engine: must be one of mysql, postgres, mongodb"}}

@@ -337,7 +337,21 @@ pub(crate) static CATALOG: &[(&str, Message)] = &[
     ),
     (
         "state.project.warning.dir",
-        Message { fr: "un dossier de processus n'a pas pu être créé : %s", en: "a process folder could not be created: %s" },
+        Message { fr: "un dossier du projet n'a pas pu être créé : %s", en: "a folder of the project could not be created: %s" },
+    ),
+    (
+        "state.project.warning.taken",
+        Message {
+            fr: "le port %d est encore pris par %s (pid %d), que l'arrêt du projet n'a pas terminé",
+            en: "port %d is still taken by %s (pid %d), which stopping the project did not end",
+        },
+    ),
+    (
+        "state.project.warning.takenUnknown",
+        Message {
+            fr: "le port %d est encore pris par un programme que Pupitre ne peut pas nommer",
+            en: "port %d is still taken by a program Pupitre cannot name",
+        },
     ),
     (
         "state.project.warning.port",

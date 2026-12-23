@@ -154,7 +154,7 @@ pub fn editors(
     cx: &mut Context<ProjectPage>,
 ) -> Option<AnyElement> {
     let (root, waiting) = match &page.git {
-        GitReading::Read { git, .. } => (git.root.clone(), false),
+        GitReading::Read { git, .. } => (page.folder(git, cx), false),
         GitReading::Reading => (page.name.clone(), true),
         GitReading::Failed(_) => return None,
     };

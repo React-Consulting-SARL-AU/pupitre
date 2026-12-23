@@ -5,7 +5,7 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use contract::{
-    HelloResult, License, Pkgmgr, Process, ProcessState, Project, ProjectBranchesResult,
+    HelloResult, License, Machine, Pkgmgr, Process, ProcessState, Project, ProjectBranchesResult,
     ProjectGitStatusResult, ProjectState, SnapshotResult,
 };
 use serde::Deserialize;
@@ -62,6 +62,22 @@ fn fresh_recording(server: &str) -> Recording {
     });
 
     serde_json::from_value(fresh).unwrap_or_else(|error| panic!("the fresh recording: {error}"))
+}
+
+/// The machine a few seconds later than its recording: two slow waves and a little noise, the same for every channel.
+fn living(machine: &mut Machine, now: u64) {
+    let beat = now / 3000;
+    let seconds = beat as f64 * 3.;
+    let noise = Dice::new(beat).next(1000) as f64 / 1000. - 0.5;
+    let wave = (seconds / 47.).sin() * 0.7 + (seconds / 13.).sin() * 0.3;
+
+    machine.ram_used_mb = (machine.ram_used_mb as f64 * (1. + 0.09 * wave + 0.01 * noise)) as u64;
+
+    if let Some(recorded) = machine.cpu_percent {
+        let share = (recorded * (1. + 0.7 * wave + 0.5 * noise)).clamp(0., 100.);
+
+        machine.cpu_percent = Some((share * 10.).round() / 10.);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,7 +203,9 @@ fn derived(processes: &[Process]) -> ProjectState {
         )
     };
 
-    if states.contains(&ProcessState::Failed) {
+    if states.is_empty() {
+        ProjectState::Stopped
+    } else if states.contains(&ProcessState::Failed) {
         ProjectState::Failed
     } else if states.contains(&ProcessState::Starting) {
         ProjectState::Starting
@@ -328,6 +346,11 @@ pub fn serve(server: &str, state: &Path) -> i32 {
         let Some(cmd) = request["cmd"].as_str().map(str::to_owned) else {
             continue;
         };
+
+        if areas::rebooting(state, server) {
+            break;
+        }
+
         let id = request["id"].as_u64().unwrap_or_default();
         let params = request.get("params").cloned().unwrap_or(json!({}));
 
@@ -413,7 +436,13 @@ impl Agent {
                 let mut snapshot = self.recording.snapshot.clone();
 
                 snapshot.projects = self.projects();
+
+                if let Some(uptime) = areas::uptime_since_reboot(&self.state, &self.server) {
+                    snapshot.machine.uptime_s = uptime;
+                }
+
                 snapshot.machine.agent_version = self.agent_version();
+                living(&mut snapshot.machine, now_ms());
                 snapshot.services = areas::live_services(&Demo {
                     server: &self.server,
                     recording: &self.recording,
@@ -439,6 +468,10 @@ impl Agent {
             "project.branches" => self.branches(id, &name),
             "project.sync" => self.sync(id, &name),
             "project.logs" => self.logs(id, &name, process.as_deref(), params),
+            "reboot" => {
+                areas::reboot(&self.state, &self.server);
+                self.ok(id, json!({}))
+            }
             "install" => self.install(id, params),
             other => self.answer_from_areas(id, other, params),
         }
@@ -733,6 +766,8 @@ impl Agent {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::*;
 
     #[test]
@@ -778,6 +813,25 @@ mod tests {
 
         processes[0].state = ProcessState::Starting;
         assert_eq!(derived(&processes), ProjectState::Starting);
+    }
+
+    #[test]
+    fn the_demo_machine_moves_and_stays_within_itself() {
+        let recorded = recording("demo-atelier")
+            .unwrap_or_else(|| panic!("no recording"))
+            .snapshot
+            .machine;
+        let shares: HashSet<String> = (0..200)
+            .map(|beat| {
+                let mut machine = recorded.clone();
+                living(&mut machine, beat * 3000);
+
+                assert!(machine.ram_used_mb < machine.ram_total_mb);
+                format!("{:?}", machine.cpu_percent)
+            })
+            .collect();
+
+        assert!(shares.len() > 50, "{} figures", shares.len());
     }
 
     #[test]

@@ -41,6 +41,43 @@ export const DbParamsSchema = z.strictObject({
   name: z.string().min(1).optional(),
 })
 
+export const DbImportParamsSchema = DbParamsSchema.extend({
+  // The database one dump is loaded into, replacing what it holds; name is then the dump's file name, since an export's carries its hour.
+  // Sent only to an agent that answers db.list, the others refuse it.
+  into: z.string().min(1).optional(),
+}).refine(({ name, into }) => into === undefined || name !== undefined, {
+  message: "into loads the one file that name gives",
+  path: ["into"],
+})
+
+export const DbListParamsSchema = z.strictObject({ engine: DbEngineSchema })
+
+const DatabaseSchema = z.object({
+  name: z.string(),
+  // Absent when the engine does not say.
+  size_bytes: z.int().nonnegative().optional(),
+  // Tables, or collections.
+  tables: z.int().nonnegative().optional(),
+})
+
+export type Database = z.infer<typeof DatabaseSchema>
+
+// The engine's own databases are left out: they are neither exported nor dropped.
+export const DbListResultSchema = z.object({
+  databases: z.array(DatabaseSchema),
+})
+
+export type DbListResult = z.infer<typeof DbListResultSchema>
+
+export const DbDropParamsSchema = z.strictObject({
+  engine: DbEngineSchema,
+  name: z.string().min(1),
+})
+
+export const DbDropResultSchema = z.object({ dropped: z.string() })
+
+export type DbDropResult = z.infer<typeof DbDropResultSchema>
+
 export const DbDumpResultSchema = z.object({
   path: z.string(),
   size_bytes: z.int().nonnegative(),

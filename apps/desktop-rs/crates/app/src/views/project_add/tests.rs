@@ -10,7 +10,8 @@ use crate::stores::snapshot::Snapshot;
 use crate::testing;
 use crate::views::install::managed::{Connected, HeldConnection, Tunnels, provide};
 use crate::views::project::process_card::ProcessForm;
-use crate::views::project::processes::Edit;
+use crate::views::project::processes::{Edit, published_names};
+use crate::views::project::web_names::{Affix, ServerNames};
 use crate::views::project_add::ProjectAdd;
 use crate::views::project_add::github::fake::{FakeGithub, repo};
 use crate::views::project_add::github::{Repos, Sourced};
@@ -326,5 +327,51 @@ fn a_subfolder_groups_the_clone_and_leaves_an_existing_folder_alone(cx: &mut Tes
         });
         assert_eq!(form.read(cx).draft.dir, "clients/site");
         assert_eq!(form.read(cx).folder_problem(), None);
+    });
+}
+
+#[gpui::test]
+fn a_new_projects_names_carry_the_servers_affixes_until_it_has_its_own(cx: &mut TestAppContext) {
+    let form = form(cx);
+
+    cx.update(|cx| {
+        form.update(cx, |form, cx| {
+            form.set_source("https://github.com/me/shop-dev.git".into(), cx);
+            form.edit(Edit::AddProcess, cx);
+            form.show_server_names(
+                ServerNames {
+                    domain: "example.org".into(),
+                    naming: Some(contract::naming::Naming::new("", "dev")),
+                },
+                cx,
+            );
+        });
+
+        let named = |cx: &App| {
+            let held = form.read(cx);
+
+            published_names(&held.draft.processes, true, &held.names())
+        };
+
+        assert_eq!(
+            named(cx),
+            ["shop-dev.example.org", "web-shop-dev.example.org"],
+            "the project's own name does not double the suffix"
+        );
+        assert_eq!(form.read(cx).params().naming, None);
+
+        form.update(cx, |form, cx| {
+            form.set_affix(Affix::Suffix, "-qa".into(), cx)
+        });
+        assert_eq!(
+            form.read(cx)
+                .params()
+                .naming
+                .and_then(|naming| naming.suffix),
+            Some("qa".to_owned())
+        );
+
+        form.update(cx, |form, cx| form.set_affix(Affix::Suffix, "Q".into(), cx));
+        assert!(form.read(cx).naming_refused() && !form.read(cx).ready());
     });
 }

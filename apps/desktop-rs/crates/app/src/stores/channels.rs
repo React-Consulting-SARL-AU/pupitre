@@ -9,6 +9,7 @@ use gpui::{App, AppContext, Context, Entity, EventEmitter, Global};
 use crate::i18n::{fill, t};
 use crate::runtime::Runtime;
 use crate::stores::announcements::{Urgency, announce};
+use crate::stores::restarts::Restarts;
 
 /// One channel to one server, as the client reported it from its own thread.
 pub type ChannelChange = (String, Purpose, ChannelState);
@@ -70,18 +71,27 @@ impl Channels {
         cx.global::<Held>().0.clone()
     }
 
-    /// A server none of whose channels is lost reads open; one never opened reads open too.
+    /// A server none of whose channels is lost reads open; one never opened reads open too. The sessions of the
+    /// files come and go with their gestures: a cut one says nothing of the server.
     pub fn state_of(&self, server: &str) -> ChannelState {
-        let lost = self
-            .states
-            .iter()
-            .any(|((held, _), state)| held == server && *state == ChannelState::Lost);
+        let lost = self.states.iter().any(|((held, purpose), state)| {
+            held == server
+                && *state == ChannelState::Lost
+                && !matches!(purpose, Purpose::Files(_) | Purpose::Removal(_))
+        });
 
         if lost {
             ChannelState::Lost
         } else {
             ChannelState::Open
         }
+    }
+
+    /// A server back from the restart we asked for: a screen that waited on it reads again.
+    pub fn back(&mut self, server: &str, cx: &mut Context<Self>) {
+        cx.emit(Reconnected {
+            server: server.to_owned(),
+        });
     }
 
     pub fn note(
@@ -91,6 +101,12 @@ impl Channels {
         state: ChannelState,
         cx: &mut Context<Self>,
     ) {
+        if Restarts::silences(server, cx) {
+            self.states
+                .insert((server.to_owned(), purpose), ChannelState::Open);
+            return;
+        }
+
         let was = self.state_of(server);
         let before = self.states.insert((server.to_owned(), purpose), state);
         let now = self.state_of(server);

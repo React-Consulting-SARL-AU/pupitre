@@ -237,7 +237,7 @@ pub fn panel(
         store,
         cx,
     );
-    let engine = database_sections(module, store, cx);
+    let engine = database_sections(&detail, store, window, cx);
     let served = routes(store, cx);
 
     let mut pages: Vec<(ServiceTab, Vec<AnyElement>)> = vec![

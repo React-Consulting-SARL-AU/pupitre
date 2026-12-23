@@ -1,0 +1,14 @@
+# A dump db.dump wrote carries its hour in its name: into says which database it goes back to.
+@package postgresql-17 17.2-1.pgdg24.04+1
+@file /home/dev/dumps
+@reply find /home/dev/dumps/shop_20260101-1200.dump\0/home/dev/dumps/shop_20260101-1200.sql
+> {"id":1,"cmd":"hello","params":{"app_version":"0.2.0","protocol":3}}
+> {"id":2,"cmd":"db.import","params":{"engine":"postgres","name":"shop_20260101-1200.dump","into":"shop"}}
+> {"id":3,"cmd":"db.import","params":{"engine":"postgres","into":"shop"}}
+> {"id":4,"cmd":"db.import","params":{"engine":"postgres","name":"shop","into":"shop; drop"}}
+< {"id":1,"ok":true,"result":{"agent_version":"0.0.0-test","protocol":3,"license":"dev","capabilities":["catalog","db.drop","db.dump","db.import","db.list","db.query","db.shell","db.url","hello","install","install.check","module.config","ping","report","uninstall","upgrade"]}}
+< {"event":"step","id":2,"module":"db.postgres","ms":0,"status":"start","step":"import-shop"}
+< {"event":"step","id":2,"module":"db.postgres","ms":0,"status":"ok","step":"import-shop"}
+< {"id":2,"ok":true,"result":{"imported":["shop"]}}
+< {"id":3,"ok":false,"error":{"code":"bad_request","message":"loading into shop takes the name of the file to import"}}
+< {"id":4,"ok":false,"error":{"code":"bad_request","message":"database name refused: shop; drop","fix":"A database name is letters, digits, dashes and underscores, 64 characters at most."}}

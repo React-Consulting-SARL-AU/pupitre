@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use gpui::{App, AppContext, Context, Entity, Global};
+use gpui::{App, AppContext, Context, Entity, EventEmitter, Global};
 use serde_json::{Value, json};
 
 use crate::memory::{recall, remember};
@@ -16,13 +16,14 @@ pub enum View {
     Files,
     Backups,
     Access,
+    Ports,
     Terminals,
     Settings,
     Help,
 }
 
 impl View {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Dashboard,
         Self::Project,
         Self::ProjectAdd,
@@ -31,6 +32,7 @@ impl View {
         Self::Files,
         Self::Backups,
         Self::Access,
+        Self::Ports,
         Self::Terminals,
         Self::Settings,
         Self::Help,
@@ -46,6 +48,7 @@ impl View {
             Self::Files => "files",
             Self::Backups => "backups",
             Self::Access => "access",
+            Self::Ports => "ports",
             Self::Terminals => "terminals",
             Self::Settings => "settings",
             Self::Help => "help",
@@ -163,6 +166,15 @@ pub struct Navigation {
     project_tabs: BTreeMap<String, ProjectTab>,
     settings_section: SettingsSection,
 }
+
+/// The reader went to a view. `anew` tells a press on an entry from a step in the history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Went {
+    pub view: View,
+    pub anew: bool,
+}
+
+impl EventEmitter<Went> for Navigation {}
 
 struct Held(Entity<Navigation>);
 
@@ -304,10 +316,18 @@ impl Navigation {
         cx.notify();
     }
 
+    pub fn forget_project_tab(&mut self, project: &str, cx: &mut Context<Self>) {
+        if self.project_tabs.remove(project).is_some() {
+            self.persist(cx);
+            cx.notify();
+        }
+    }
+
     pub fn back(&mut self, cx: &mut Context<Self>) {
         if self.can_go_back() {
             self.cursor -= 1;
             self.persist(cx);
+            self.tell(false, cx);
             cx.notify();
         }
     }
@@ -316,6 +336,7 @@ impl Navigation {
         if self.can_go_forward() {
             self.cursor += 1;
             self.persist(cx);
+            self.tell(false, cx);
             cx.notify();
         }
     }
@@ -382,7 +403,15 @@ impl Navigation {
         }
 
         self.persist(cx);
+        self.tell(true, cx);
         cx.notify();
+    }
+
+    fn tell(&self, anew: bool, cx: &mut Context<Self>) {
+        cx.emit(Went {
+            view: self.view(),
+            anew,
+        });
     }
 
     fn persist(&self, cx: &mut App) {

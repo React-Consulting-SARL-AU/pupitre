@@ -75,7 +75,8 @@ Each database has an **AI agents' access** setting, in its settings in the app. 
 - **With the application account, never the superuser.** On PostgreSQL it therefore has neither `COPY … TO PROGRAM` nor the right to create a table in the `postgres` database: it creates its own database, which it owns. On Redis, the default user has every right on the data, but Redis refuses to change its protected settings, such as the folder it writes to.
 - **As `dev`.** The database's client runs as `dev`, the agent's account. A `\!` in `psql`, a `system` in `mysql` or a `require` in mongosh runs a command as `dev`, nothing more.
 - **This setting is not a wall.** What runs as `dev`, your projects included, can find the application account's password. The setting says what you want from your agents; it does not hide the database from `dev`.
-- **Dumping or importing a whole database** stays your gesture, in the app.
+- **Exporting or deleting a whole database** is not open to an agent on the server. An agent on [your own computer](/docs/daily/mcp/) can ask for it with `db_export` and `db_drop`: the app shows you the database, its size and the server, and waits for your answer. The setting above closes these too.
+- **Importing a database** stays your gesture, in the app.
 
 ## What was checked
 

@@ -574,6 +574,15 @@ pub struct Project {
     pub boot: bool,
     pub runtimes: Option<BTreeMap<String, String>>,
     pub protected: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub naming: Option<ProjectNaming>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProjectNaming {
+    pub prefix: String,
+    pub suffix: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -647,6 +656,8 @@ pub struct Machine {
     pub cores: i64,
     pub uptime_s: i64,
     pub load: [f64; 3],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<f64>,
     pub ram_total_mb: i64,
     pub ram_used_mb: i64,
     pub swap_mb: i64,

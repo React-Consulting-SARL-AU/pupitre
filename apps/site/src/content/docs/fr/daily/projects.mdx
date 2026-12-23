@@ -21,11 +21,25 @@ Un projet est un dépôt git ou un dossier sur le serveur. L’agent en tient un
 
 Si une étape a besoin de quelque chose qui manque — un runtime non installé, une base que le projet attend — elle le dit et nomme le module qui le fournit.
 
+Si une étape échoue, rien n’est perdu. **Corriger et réessayer** rouvre le formulaire rempli et enregistre votre correction sur le même projet ; vous pouvez aussi réessayer la seule étape en échec, ouvrir le projet tel quel, le retirer en gardant le formulaire, ou créer un autre projet entre-temps. Une création continue quand vous quittez la page : **Ajouter un projet** ouvre alors un formulaire vide, avec la création en cours affichée au-dessus.
+
+## Un projet qui ne démarre rien
+
+Une bibliothèque de composants, ou un dossier dont d’autres projets se servent, n’a pas de commande à lancer. Quand l’agent ne trouve aucune commande de démarrage dans la source, le formulaire coche **Ce projet ne démarre rien** ; vous pouvez aussi la cocher vous-même. Le projet n’a alors ni port, ni adresse, ni bouton de démarrage, et n’est jamais compté comme arrêté. Son dossier, git, ses fichiers, ses terminaux et ses éditeurs marchent comme pour tout autre projet.
+
+Pour lui donner une commande plus tard, ouvrez son onglet **Configuration**, partie **Processus**, et ajoutez un processus. Retirer le dernier processus fait l’inverse. L’agent du serveur doit être à jour.
+
+## En retirer un
+
+**Retirer du registre**, sur la page du projet, arrête ses processus et supprime ses adresses ; son dossier reste sur le serveur. Ses ports sont libres dès que le retrait est terminé : le même projet peut être ajouté de nouveau sur les mêmes ports. Si un programme refuse de lâcher un port, le tableau de bord dit lequel.
+
 ## Où il vit
 
 Les projets vivent sous le dossier choisi pendant `core.system`, un dossier par projet, appartenant à `dev`.
 
 Pour les ranger par client ou par société, donnez un sous-dossier à un projet : à l’ajout, ou plus tard dans son onglet **Configuration**, partie **Général**. Avec le sous-dossier `acme`, le projet `shop` vit dans `acme/shop`, et la barre latérale et le tableau de bord regroupent les projets d’un même sous-dossier. Dans la barre latérale, cliquez sur un sous-dossier pour le replier : il affiche alors le nombre de projets qu’il contient, et une marque rouge si l’un d’eux est en échec. Le nom d’un sous-dossier ne contient pas d’espace.
+
+Faites glisser un sous-dossier ou un projet dans la barre latérale pour changer sa position ; le tableau de bord suit. Un projet reste dans son sous-dossier quand vous le faites glisser : pour le mettre dans un autre, passez par son onglet **Configuration**.
 
 Déplacer un projet emporte tout son dossier, travail non commité compris. Ce qui tournait s’arrête, puis redémarre au nouvel endroit ; ses adresses ne changent pas. Si vous avez déplacé le dossier à la main, donnez au projet le même sous-dossier dans l’app : elle le suit sans toucher aux fichiers.
 
@@ -67,5 +81,7 @@ Un processus démarré par l’app reçoit toutes ces variables à son démarrag
 ## Exposition
 
 Par défaut un projet écoute en local et l’app l’atteint par la session SSH qu’elle tient déjà. C’est un état, pas un module : ne cochez aucune exposition et rien n’est publié. Avec `exposure.cloudflare` installé, vous pouvez donner à un projet une route sur votre domaine — un tunnel pour la machine, une route par projet, DNS et certificat gérés ; `exposure.caddy` fait de même pour un domaine hors Cloudflare.
+
+Chaque sous-domaine peut porter un préfixe ou un suffixe. Celui du serveur se règle dans la configuration de son service d’exposition : avec le suffixe `dev`, `shop` répond à `shop-dev`, et un nom qui finit déjà ainsi reste tel quel. Un projet peut avoir les siens, à son ajout ou dans sa configuration ; l’écran liste les adresses que le changement renomme avant que vous enregistriez, et Pupitre déplace leurs enregistrements DNS. Changer ceux du serveur vaut pour les noms donnés ensuite et ne renomme rien.
 
 Une adresse publiée ne s’ouvre qu’avec une clé d’accès : le projet est protégé dès qu’il est déclaré, et un processus peut rester public pour recevoir des webhooks. L’app ajoute la clé de cet ordinateur à chaque adresse qu’elle ouvre. Voir l’[accès aux adresses](/fr/docs/daily/access/). Un script du serveur qui appelle son propre projet passe par `PUPITRE_LOCAL_URL` : `PUPITRE_PUBLIC_URL` lui demande une clé comme à n’importe quel client.

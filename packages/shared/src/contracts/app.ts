@@ -2,7 +2,9 @@ import { z } from "zod"
 import { PRIVILEGE_ESCALATIONS } from "../agent-protocol"
 import {
   CREDENTIAL_COMMANDS,
+  FILES_CHANNEL_COMMANDS,
   FOLLOW_CHANNEL_COMMANDS,
+  REMOVAL_CHANNEL_COMMANDS,
   RESUMABLE_COMMANDS,
   WORK_CHANNEL_ABOVE_MS,
   WORK_CHANNEL_COMMANDS,
@@ -65,6 +67,8 @@ export const APP_CONTRACT_CONSTANTS: Readonly<Record<string, JsonObject>> = {
     type: "object",
     const: {
       follow: FOLLOW_CHANNEL_COMMANDS,
+      files: FILES_CHANNEL_COMMANDS,
+      removal: REMOVAL_CHANNEL_COMMANDS,
       work: WORK_CHANNEL_COMMANDS,
       work_above_ms: WORK_CHANNEL_ABOVE_MS,
       resumable: RESUMABLE_COMMANDS,

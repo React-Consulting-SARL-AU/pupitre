@@ -172,3 +172,42 @@ fn every_project_starts_at_once_under_the_agents_own_word() {
             .all(|project| !project.state.is_running())
     );
 }
+
+/// As the app watches a restart: one look every 2 s, the connection dropped after each miss.
+#[test]
+fn a_restarted_server_still_answers_then_goes_and_is_found_again_soon_after_its_return() {
+    let folder = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+    let client = demo_client(folder.path());
+    let uptime = || {
+        block_on(client.call::<SnapshotResult>(SERVER, "snapshot", (), Call::new().polled()))
+            .ok()
+            .map(|snapshot| snapshot.machine.uptime_s)
+    };
+    let before = uptime().unwrap_or_else(|| panic!("no first snapshot"));
+
+    assert!(block_on(client.request(SERVER, "reboot", None, Call::new())).is_ok());
+
+    let asked = Instant::now();
+
+    client.close(SERVER);
+    assert_eq!(uptime(), Some(before));
+
+    let mut missed = 0;
+
+    let back = loop {
+        assert!(asked.elapsed() < Duration::from_secs(60));
+        std::thread::sleep(Duration::from_secs(2));
+
+        match uptime() {
+            None => {
+                missed += 1;
+                client.close(SERVER);
+            }
+            Some(uptime) if uptime < before => break asked.elapsed(),
+            Some(_) => {}
+        }
+    };
+
+    assert!(missed > 0);
+    assert!(back < Duration::from_secs(20), "found again after {back:?}");
+}

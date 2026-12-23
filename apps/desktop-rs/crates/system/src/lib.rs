@@ -36,4 +36,4 @@ pub use power::{
 };
 pub use shell::{MenuWords, app_links, gpui_menus, install_hooks, install_menus, key_bindings};
 pub use supervisor::{CommandSpawner, Forward, Process, Spawner, Supervisor};
-pub use tray::{NativeTray, TRAY_POINTS, Tray, TrayLine, tray_bitmap};
+pub use tray::{NativeTray, TRAY_POINTS, Tray, TrayLine, same_items, tray_bitmap};

@@ -8,6 +8,7 @@ use ui::scale::u;
 use ui::{Button, ButtonSize, Field, IconName, TextField};
 
 use crate::i18n::{fill, t};
+use crate::views::project::arrangement::folders_in_order;
 use crate::views::project::fields::bound;
 
 static DIR: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(PROJECT_DIR_PATTERN).ok());
@@ -116,8 +117,7 @@ pub fn folder_field(
     );
     let current = cleaned(field.value).to_owned();
 
-    let offered: Vec<Button> = field
-        .folders
+    let offered: Vec<Button> = folders_in_order(field.folders, cx)
         .iter()
         .filter(|folder| field.open && **folder != current)
         .map(|folder| {

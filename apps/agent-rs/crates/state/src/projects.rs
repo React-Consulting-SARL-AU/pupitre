@@ -4,7 +4,7 @@ use contract::{ErrorCode, ProcessInstall, ProjectActionResult, ProjectAttach, Pr
 use gocompat::context::Context as Channel;
 use gocompat::json::is_zero;
 use i18n::t;
-use registry::{Process, Project, RouteRequest, same_dir};
+use registry::{Naming, Process, Project, RouteRequest, same_dir};
 use serde::Serialize;
 use sys::{Context, file, user};
 use time::Duration;
@@ -54,6 +54,8 @@ pub struct UpdatePatch {
     pub runtimes: Option<BTreeMap<String, String>>,
     pub protected: Option<bool>,
     pub processes: Option<Vec<ProcessRequest>>,
+    /// Renames every address of the project under the server's domain.
+    pub naming: Option<Naming>,
 }
 
 impl Reader {
@@ -71,7 +73,7 @@ impl Reader {
     pub fn add(&self, mut project: Project, processes: &[ProcessRequest]) -> Result<Declared> {
         let ctx = self.ctx();
 
-        project.processes = resolve_processes(&self.domain(), processes)?;
+        project.processes = resolve_processes(&self.domain(), &project.affixes(&Naming::of_server(ctx)), processes)?;
 
         self.check_runtimes(&project.runtimes.clone().unwrap_or_default())?;
         self.room_for_clone(&project)?;
@@ -102,6 +104,10 @@ impl Reader {
         let owner = &self.options.tmux.user;
         let path = project.path(&self.projects_root());
 
+        if project.processes.is_empty() {
+            return Ok(file::mkdir_owned(self.ctx(), &path, owner, owner, 0o755)?);
+        }
+
         for process in processes {
             file::mkdir_owned(self.ctx(), &process.path(&path), owner, owner, 0o755)?;
         }
@@ -115,6 +121,12 @@ impl Reader {
         }
 
         let path = project.path(&self.projects_root());
+
+        if project.processes.is_empty() && self.ctx().sys().stat(&path).is_ok() {
+            return Err(protocol::Error::new(ErrorCode::BadRequest, t!("state.project.dir.file", &project.name, &path))
+                .with_fix(t!("state.project.dir.file.fix"))
+                .into());
+        }
 
         for process in &project.processes {
             let dir = process.path(&path);
@@ -197,7 +209,12 @@ impl Reader {
         }
 
         let processes = match &patch.processes {
-            Some(requests) => Some(resolve_processes(&self.domain(), requests)?),
+            Some(requests) => {
+                // Under a naming patch the registry renames them all: affixes put on here would be taken for names.
+                let naming = if patch.naming.is_some() { Naming::default() } else { self.project(name)?.affixes(&Naming::of_server(ctx)) };
+
+                Some(resolve_processes(&self.domain(), &naming, requests)?)
+            }
             None => None,
         };
 
@@ -209,6 +226,7 @@ impl Reader {
             runtimes: patch.runtimes.clone(),
             protected: patch.protected,
             processes,
+            naming: patch.naming.clone(),
         };
 
         let reg = self.declared()?;
@@ -307,16 +325,20 @@ impl Reader {
     }
 
     /// Removable is checked before anything is stopped: the refusal is the whole answer.
-    pub fn remove(&self, name: &str) -> Result<contract::Project> {
+    pub fn remove(&self, name: &str) -> Result<Declared> {
         let ctx = self.ctx();
 
         let reg = self.declared()?;
         reg.removable(name)?;
 
+        let mut warnings = Vec::new();
+
         if let Some(project) = reg.get(name) {
             for process in &project.processes {
                 self.stop(project, process)?;
             }
+
+            warnings = self.still_taken(project);
         }
 
         let mut removed = Project::default();
@@ -327,7 +349,7 @@ impl Reader {
             Ok(sync_local_names(ctx, &self.registry())?)
         })?;
 
-        Ok(removed.contract(&self.projects_root()))
+        Ok(Declared { project: removed.contract(&self.projects_root()), warnings })
     }
 
     pub fn up(&self, target: &str, process: &str) -> Result<ProjectActionResult> {
@@ -396,17 +418,17 @@ impl Reader {
     }
 
     /// A window whose command died is still a window: a stop closes it, so it does not read as a failure forever.
+    /// It answers once what the window ran is dead, not once the window is closed: a next start binds the same port.
     pub(crate) fn stop(&self, project: &Project, process: &Process) -> Result<()> {
         let ctx = self.ctx();
         let window = project.window(&process.id);
-        let detached = self.detached_of(&window);
+        let running = self.running_in(&window);
 
         if tmux::open(ctx, &self.options.tmux, &window) {
             tmux::stop(ctx, &self.options.tmux, &window)?;
         }
 
-        let detached = self.left_detached(&window, detached);
-        self.terminate(&window, &detached);
+        self.terminate(&window, running);
 
         self.note(&window, false)
     }
@@ -677,7 +699,7 @@ fn valid_repo(repo: &str) -> bool {
     !repo.is_empty() && !repo.starts_with('-') && !repo.contains(char::is_whitespace)
 }
 
-fn resolve_processes(domain: &str, requests: &[ProcessRequest]) -> Result<Vec<Process>> {
+fn resolve_processes(domain: &str, naming: &Naming, requests: &[ProcessRequest]) -> Result<Vec<Process>> {
     requests
         .iter()
         .map(|request| {
@@ -688,7 +710,7 @@ fn resolve_processes(domain: &str, requests: &[ProcessRequest]) -> Result<Vec<Pr
                 host: request.host.clone(),
                 port: request.port,
                 port_span: request.port_span,
-                routes: registry::resolve_routes(domain, &request.routes)?,
+                routes: registry::resolve_routes(domain, naming, &request.routes)?,
                 cmd: request.cmd.clone(),
                 install: request.install.clone(),
                 protected: request.protected,

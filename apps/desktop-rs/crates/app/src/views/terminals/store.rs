@@ -28,6 +28,7 @@ use terminal::{AgentState, ConsoleKind};
 
 use crate::i18n::{Strings, fill, t};
 use crate::memory::{recall, remember};
+use crate::order::{moved, neighbour};
 use crate::runtime::{Runtime, Source};
 use crate::stores::navigation::{Navigation, View};
 use crate::stores::servers::{Servers, Switched};
@@ -40,6 +41,8 @@ use crate::views::terminals::console::Consoles;
 const TERMINALS_KEY: &str = "terminals";
 const TABS_KEY: &str = "terminalTabs";
 const FRONT_KEY: &str = "terminal";
+/// The terminals left on the servers not on screen, by server.
+const AWAY_KEY: &str = "terminalsAway";
 const SERVER_GROUP: &str = "@server";
 /// "working" turns "idle" through time alone, so states are read again on a timer and shown when they move.
 const STATES_EVERY: Duration = Duration::from_millis(600);
@@ -63,11 +66,20 @@ pub struct TerminalInfo {
     pub id: String,
     pub kind: TabKind,
     pub title: String,
+    /// The title the app gave, held once the reader gave another: an emptied name returns to it.
+    pub automatic: Option<String>,
     pub project: Option<String>,
     pub dir: Option<String>,
     pub session: Option<String>,
     /// Left by the last run and attached only when revisited, so a relaunch opens no session nobody asked for.
     pub dormant: bool,
+}
+
+/// Where a terminal's name is being written: the same field is never drawn twice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenamedIn {
+    Sidebar,
+    Tabs,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,6 +151,7 @@ fn restored(entry: &Value) -> Option<TerminalInfo> {
         id: text(entry.get("id"))?,
         kind: TabKind::parse(entry.get("kind")?.as_str()?)?,
         title: text(entry.get("title"))?,
+        automatic: text(entry.get("automatic")),
         project: text(entry.get("project")),
         dir: text(entry.get("dir")),
         session: text(entry.get("session")),
@@ -151,10 +164,52 @@ fn remembered(terminal: &TerminalInfo) -> Value {
         "id": terminal.id,
         "kind": terminal.kind.as_str(),
         "title": terminal.title,
+        "automatic": terminal.automatic,
         "project": terminal.project,
         "dir": terminal.dir,
         "session": terminal.session,
     })
+}
+
+/// The tabs of one server and the one in front of each group, as `memory.json` holds them.
+#[derive(Default)]
+struct Kept {
+    list: Vec<TerminalInfo>,
+    active_tabs: BTreeMap<String, String>,
+    active_terminal: Option<String>,
+}
+
+impl Kept {
+    fn read(list: Option<&Value>, fronts: Option<&Value>, front: Option<&Value>) -> Self {
+        let list: Vec<TerminalInfo> = list
+            .and_then(Value::as_array)
+            .map(|entries| entries.iter().filter_map(restored).collect())
+            .unwrap_or_default();
+        let groups: HashMap<&str, String> = list
+            .iter()
+            .map(|terminal| (terminal.id.as_str(), group_key_of(terminal)))
+            .collect();
+        let active_tabs = fronts
+            .and_then(Value::as_object)
+            .map(|fronts| {
+                fronts
+                    .iter()
+                    .filter_map(|(key, id)| {
+                        let id = id.as_str()?;
+
+                        (groups.get(id) == Some(key)).then(|| (key.clone(), id.to_owned()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let active_terminal = text(front).filter(|front| groups.contains_key(front.as_str()));
+
+        Self {
+            list,
+            active_tabs,
+            active_terminal,
+        }
+    }
 }
 
 /// Another app version may have written the disk, so anything invalid falls back to the default.
@@ -247,6 +302,8 @@ struct Strip {
 
 /// The terminals of the server being driven: the tabs, the one in front per group, and the sessions behind them.
 pub struct Terminals {
+    /// The server these terminals are on.
+    server: Option<String>,
     list: Vec<TerminalInfo>,
     active_tabs: BTreeMap<String, String>,
     active_terminal: Option<String>,
@@ -259,7 +316,7 @@ pub struct Terminals {
     copied_reset: Option<Task<()>>,
     logins_opened: HashSet<String>,
     arrived: HashSet<String>,
-    renaming: Option<(String, Entity<InputState>)>,
+    renaming: Option<(String, RenamedIn, Entity<InputState>)>,
     rename_events: Option<Subscription>,
     login_forwards: HashMap<String, Vec<String>>,
     catalog: HashMap<String, CompletionsResult>,
@@ -274,6 +331,8 @@ pub struct Terminals {
     /// Held by tab id until the tab starts, so it runs that command and nothing else.
     reserved: HashMap<String, TerminalCommand>,
     tab_events: HashMap<String, Subscription>,
+    /// The tabs that were attached when the server restarted, to attach again once it is back.
+    paused: Vec<String>,
     _switched: Subscription,
     _chosen: Subscription,
 }
@@ -296,31 +355,15 @@ impl Terminals {
     }
 
     pub(super) fn recalled(cx: &mut Context<Self>) -> Self {
-        let list: Vec<TerminalInfo> = recall(cx, TERMINALS_KEY)
-            .as_ref()
-            .and_then(Value::as_array)
-            .map(|entries| entries.iter().filter_map(restored).collect())
-            .unwrap_or_default();
-        let groups: HashMap<&str, String> = list
-            .iter()
-            .map(|terminal| (terminal.id.as_str(), group_key_of(terminal)))
-            .collect();
-        let active_tabs = recall(cx, TABS_KEY)
-            .as_ref()
-            .and_then(Value::as_object)
-            .map(|fronts| {
-                fronts
-                    .iter()
-                    .filter_map(|(key, id)| {
-                        let id = id.as_str()?;
-
-                        (groups.get(id) == Some(key)).then(|| (key.clone(), id.to_owned()))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let active_terminal = text(recall(cx, FRONT_KEY).as_ref())
-            .filter(|front| groups.contains_key(front.as_str()));
+        let Kept {
+            list,
+            active_tabs,
+            active_terminal,
+        } = Kept::read(
+            recall(cx, TERMINALS_KEY).as_ref(),
+            recall(cx, TABS_KEY).as_ref(),
+            recall(cx, FRONT_KEY).as_ref(),
+        );
         let switched = cx.subscribe(&Servers::get(cx), |store, _, _: &Switched, cx| {
             store.reset(cx)
         });
@@ -333,6 +376,7 @@ impl Terminals {
         });
 
         Self {
+            server: Servers::get(cx).read(cx).active().map(str::to_owned),
             list,
             active_tabs,
             active_terminal,
@@ -359,6 +403,7 @@ impl Terminals {
             opening: HashMap::new(),
             reserved: HashMap::new(),
             tab_events: HashMap::new(),
+            paused: Vec::new(),
             _switched: switched,
             _chosen: chosen,
         }
@@ -730,6 +775,7 @@ impl Terminals {
                 id: id.clone(),
                 kind,
                 title,
+                automatic: None,
                 project,
                 dir,
                 session: None,
@@ -757,6 +803,7 @@ impl Terminals {
                 id: id.clone(),
                 kind: TabKind::Shell,
                 title,
+                automatic: None,
                 project: None,
                 dir: None,
                 session,
@@ -962,15 +1009,61 @@ impl Terminals {
         cx.notify();
     }
 
-    pub fn renaming(&self, id: &str) -> Option<&Entity<InputState>> {
+    fn siblings(&self, id: &str) -> Vec<String> {
+        let Some(terminal) = self.list.iter().find(|terminal| terminal.id == id) else {
+            return Vec::new();
+        };
+
+        self.group(terminal.project.as_deref(), row_of(terminal.kind))
+            .iter()
+            .map(|terminal| terminal.id.clone())
+            .collect()
+    }
+
+    /// Next to another tab of its own group; the sidebar and the tab strip read the same order.
+    pub fn move_beside(&mut self, id: &str, beside: &str, after: bool, cx: &mut Context<Self>) {
+        if !self.siblings(id).iter().any(|sibling| sibling == beside) {
+            return;
+        }
+
+        let ids: Vec<String> = self
+            .list
+            .iter()
+            .map(|terminal| terminal.id.clone())
+            .collect();
+        let order = moved(&ids, &id.to_owned(), &beside.to_owned(), after);
+
+        self.list
+            .sort_by_key(|terminal| order.iter().position(|held| *held == terminal.id));
+        self.persist(cx);
+        cx.notify();
+    }
+
+    pub fn can_step(&self, id: &str, by: isize) -> bool {
+        neighbour(&self.siblings(id), &id.to_owned(), by).is_some()
+    }
+
+    pub fn step(&mut self, id: &str, by: isize, cx: &mut Context<Self>) {
+        if let Some(beside) = neighbour(&self.siblings(id), &id.to_owned(), by).cloned() {
+            self.move_beside(id, &beside, by > 0, cx);
+        }
+    }
+
+    pub fn renaming(&self, id: &str, place: RenamedIn) -> Option<&Entity<InputState>> {
         self.renaming
             .as_ref()
-            .filter(|(renamed, _)| renamed == id)
-            .map(|(_, input)| input)
+            .filter(|(renamed, held, _)| renamed == id && *held == place)
+            .map(|(_, _, input)| input)
     }
 
     /// The tab's name turns into a field: Enter or leaving it keeps the name, Escape gives up.
-    pub fn start_rename(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn start_rename(
+        &mut self,
+        id: &str,
+        place: RenamedIn,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(title) = self
             .list
             .iter()
@@ -999,11 +1092,12 @@ impl Terminals {
                 }
             },
         ));
+        self.withdraw_focus_requests(cx);
         input.update(cx, |input, cx| {
             input.focus(window, cx);
             input.select_all(window, cx);
         });
-        self.renaming = Some((id.to_owned(), input));
+        self.renaming = Some((id.to_owned(), place, input));
         cx.notify();
     }
 
@@ -1018,16 +1112,37 @@ impl Terminals {
 
         self.cancel_rename(cx);
 
-        if clean.is_empty() {
-            return;
-        }
-
         if let Some(terminal) = self.list.iter_mut().find(|terminal| terminal.id == id) {
-            terminal.title = clean;
+            let automatic = terminal
+                .automatic
+                .take()
+                .unwrap_or_else(|| terminal.title.clone());
+
+            if clean.is_empty() || clean == automatic {
+                terminal.title = automatic;
+            } else {
+                terminal.title = clean;
+                terminal.automatic = Some(automatic);
+            }
         }
 
         self.persist(cx);
-        self.focus_tab(id, cx);
+
+        self.focus_front_beside(id, cx);
+    }
+
+    /// The keys go back to the terminal on screen, whichever tab of the group was named.
+    fn focus_front_beside(&self, id: &str, cx: &mut Context<Self>) {
+        let Some(terminal) = self.list.iter().find(|terminal| terminal.id == id) else {
+            return;
+        };
+        let hidden =
+            terminal.project.is_none() && Navigation::get(cx).read(cx).view() != View::Terminals;
+        let front = self.active_tabs.get(&group_key_of(terminal)).cloned();
+
+        if !hidden {
+            self.focus_tab(front.as_deref().unwrap_or(id), cx);
+        }
     }
 
     /// Reopens an ended or failed tab on the same session name.
@@ -1053,15 +1168,43 @@ impl Terminals {
         cx.notify();
     }
 
-    /// Another server: let go of the pipes, never end the sessions left on the machine.
+    /// The server restarts on our request: the tabs let go of it instead of ending on a lost link.
+    pub fn pause(&mut self, cx: &mut Context<Self>) {
+        let attached: Vec<String> = self.live.keys().cloned().collect();
+
+        self.detach_all(cx);
+        self.paused = attached;
+    }
+
+    /// The sessions went with the restart: each tab opens again under its own name.
+    pub fn unpause(&mut self, cx: &mut Context<Self>) {
+        for id in std::mem::take(&mut self.paused) {
+            let Some(terminal) = self.list.iter_mut().find(|terminal| terminal.id == id) else {
+                continue;
+            };
+
+            terminal.dormant = false;
+            self.start(&id, cx);
+        }
+
+        cx.notify();
+    }
+
+    /// Another server: let go of the pipes, never end the sessions left on the machine. Its tabs, their order and
+    /// their names wait in memory for the reader to come back.
     pub fn reset(&mut self, cx: &mut Context<Self>) {
         for (_, tab) in self.live.drain() {
             tab.update(cx, |tab, cx| tab.close(false, cx));
         }
 
-        self.list.clear();
-        self.active_tabs.clear();
-        self.active_terminal = None;
+        self.paused.clear();
+
+        let kept = self.trade_servers(cx);
+
+        self.list = kept.list;
+        self.active_tabs = kept.active_tabs;
+        self.active_terminal = kept.active_terminal;
+        self.cancel_rename(cx);
         self.states.clear();
         self.opening.clear();
         self.reserved.clear();
@@ -1085,25 +1228,62 @@ impl Terminals {
         cx.notify();
     }
 
-    fn persist(&self, cx: &mut App) {
+    /// Puts the tabs of the server left away and takes the new one's back.
+    fn trade_servers(&mut self, cx: &mut App) -> Kept {
+        let next = Servers::get(cx).read(cx).active().map(str::to_owned);
+        let mut away = match recall(cx, AWAY_KEY) {
+            Some(Value::Object(away)) => away,
+            _ => serde_json::Map::new(),
+        };
+
+        if let Some(left) = std::mem::replace(&mut self.server, next.clone())
+            && !self.list.is_empty()
+        {
+            let [terminals, fronts, front] = self.written();
+
+            away.insert(
+                left,
+                json!({ TERMINALS_KEY: terminals, TABS_KEY: fronts, FRONT_KEY: front }),
+            );
+        }
+
+        let back = next.and_then(|server| away.remove(&server));
+
+        remember(cx, [(AWAY_KEY, Value::Object(away))]);
+
+        back.map_or_else(Kept::default, |back| {
+            Kept::read(
+                back.get(TERMINALS_KEY),
+                back.get(TABS_KEY),
+                back.get(FRONT_KEY),
+            )
+        })
+    }
+
+    fn written(&self) -> [Value; 3] {
         let terminals: Vec<Value> = self.list.iter().map(remembered).collect();
         let fronts: serde_json::Map<String, Value> = self
             .active_tabs
             .iter()
             .map(|(key, id)| (key.clone(), Value::from(id.as_str())))
             .collect();
+        let front = self
+            .active_terminal
+            .as_deref()
+            .map_or(Value::Null, Value::from);
+
+        [Value::Array(terminals), Value::Object(fronts), front]
+    }
+
+    fn persist(&self, cx: &mut App) {
+        let [terminals, fronts, front] = self.written();
 
         remember(
             cx,
             [
-                (TERMINALS_KEY, Value::Array(terminals)),
-                (TABS_KEY, Value::Object(fronts)),
-                (
-                    FRONT_KEY,
-                    self.active_terminal
-                        .as_deref()
-                        .map_or(Value::Null, Value::from),
-                ),
+                (TERMINALS_KEY, terminals),
+                (TABS_KEY, fronts),
+                (FRONT_KEY, front),
             ],
         );
     }

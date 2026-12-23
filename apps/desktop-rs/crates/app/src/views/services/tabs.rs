@@ -64,7 +64,7 @@ pub fn tab_bar(
         let label = match tab {
             ServiceTab::Overview => words.tab_overview,
             ServiceTab::Configuration => words.config_title,
-            ServiceTab::Database => words.database_title,
+            ServiceTab::Database => words.databases_title,
             ServiceTab::Routes => words.routes_title,
             ServiceTab::Logs => words.journal_title,
         };

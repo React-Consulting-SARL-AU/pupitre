@@ -3,23 +3,26 @@
 use std::collections::BTreeMap;
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use agent_client::{AgentClient, Call, CallError};
 use contract::AgentError;
+use contract::ports::{ReservedPorts, reserved_ports};
 use contract::schema::{
-    CatalogResult, InstallCheckResult, InstallResult, PROJECT_DIR_CAPABILITY,
+    CatalogResult, DbDropParams, DbDropResult, DbDumpResult, DbListParams, DbListResult,
+    DbListResultDatabasesItem as Database, DbUrlParamsEngine as Engine, InstallCheckResult,
+    InstallResult, ModuleConfigResult, PROJECT_DIR_CAPABILITY, PROJECT_NAMING_CAPABILITY,
     PROJECT_REPO_CAPABILITY, ProjectAddParams, ProjectAddResult, ProjectDetectParams,
     ProjectListResult, ProjectRemoveResult, ProjectUpdateParams, ProjectUpdateParamsPatch,
-    ProjectUpdateResult, UninstallResult,
+    ProjectUpdateResult, SnapshotResult, StatusResult, UninstallResult,
 };
 use futures::FutureExt;
 use futures::executor::block_on;
 use gpui::AsyncApp;
 use local_mcp::{
-    ApprovalRequest, Approvals, CONFIRM_TIMEOUT, ForwardInfo, Machine, McpDeps, ModuleConfig,
-    Opening, Say, machine_mcp_name, secret_fields_of,
+    ApprovalRequest, Approvals, CONFIRM_TIMEOUT, ForwardInfo, Machine, MachineUse, McpDeps,
+    ModuleConfig, Opening, Say, machine_mcp_name, secret_fields_of,
 };
 use platform::Account;
 use serde::de::DeserializeOwned;
@@ -29,19 +32,25 @@ use crate::background::bring_back;
 use crate::fleet::SharedServers;
 use crate::i18n::{Locale, fill, spoken};
 use crate::runtime::mcp::bridge::Bridge;
+use crate::stores::restarts;
 use crate::views::catalog::manifest::CatalogView;
 use crate::views::forwards::store::{self as forwards, Forwards, PortForward};
 use crate::views::install::managed::{self, Managed};
 use crate::views::project::dns::{publish, records, release};
 use crate::views::project::ports::hostnames_of;
 use crate::views::scaffold::account_said;
+use crate::views::services::databases::figures;
 use crate::views::settings::SettingsStore;
 use crate::views::settings::ssh::names;
 
 /// A gesture of the interface: a forward, a preference, a window to ask in.
 const QUICK: Duration = Duration::from_secs(30);
+/// Past the agent's own limit for the command, the owner's sudo password included.
+const REBOOT_ANSWER: Duration = Duration::from_secs(120);
 const LISTEN_TIMEOUT: Duration = Duration::from_secs(8);
 const LISTEN_RETRY: Duration = Duration::from_millis(150);
+/// `servers` is called first and often: a machine out of reach does not hold back the others.
+const USES_WITHIN: Duration = Duration::from_secs(6);
 /// How long a request may take to reach the queue before the window is redrawn anyway.
 const QUEUED: Duration = Duration::from_secs(1);
 
@@ -72,6 +81,14 @@ fn refusal(error: CallError) -> Box<AgentError> {
     }
 }
 
+fn module_of(engine: Engine) -> &'static str {
+    match engine {
+        Engine::Mysql => "db.mysql",
+        Engine::Postgres => "db.postgres",
+        Engine::Mongodb => "db.mongodb",
+    }
+}
+
 fn gone() -> Box<AgentError> {
     Box::new(AgentError::new(
         "disconnected",
@@ -82,6 +99,17 @@ fn gone() -> Box<AgentError> {
 /// The model reads the contract's language: the app's own refusals reach it in English.
 fn english() -> &'static crate::i18n::Strings {
     Locale::En.strings()
+}
+
+fn use_of(machine: &contract::Machine) -> MachineUse {
+    MachineUse {
+        cores: machine.cores,
+        cpu_percent: machine.cpu_percent,
+        ram_used_mb: machine.ram_used_mb,
+        ram_total_mb: machine.ram_total_mb,
+        disk_free_gb: machine.disk_free_gb,
+        disk_total_gb: machine.disk_total_gb,
+    }
 }
 
 fn forward_info(forward: PortForward) -> ForwardInfo {
@@ -129,12 +157,29 @@ impl AppDeps {
         })
     }
 
+    /// An older agent would refuse the affixes, or drop them unread: it is said here instead.
+    fn reads_naming(&self, server: &str) -> Result<(), Box<AgentError>> {
+        let words = &english().project_config;
+
+        match self.client.session(server) {
+            Some(hello) if !hello.allows(PROJECT_NAMING_CAPABILITY) => Err(Box::new(
+                AgentError::new("bad_request", words.naming_agent_too_old)
+                    .with_fix(words.naming_agent_too_old_fix),
+            )),
+            _ => Ok(()),
+        }
+    }
+
     /// An older agent drops a field it does not know and answers as if all was done: it is refused here instead.
     fn understood(
         &self,
         server: &str,
         patch: &ProjectUpdateParamsPatch,
     ) -> Result<(), Box<AgentError>> {
+        if patch.naming.is_some() {
+            self.reads_naming(server)?;
+        }
+
         let words = &english().project_config;
         let asked = [
             (
@@ -159,6 +204,34 @@ impl AppDeps {
         }
 
         Ok(())
+    }
+
+    /// The owner's choice for an engine's db_query holds here too: what is closed to agents is neither listed,
+    /// exported nor deleted by one.
+    fn open_to_agents(&self, server: &str, engine: Engine) -> Result<(), Box<AgentError>> {
+        let words = &english().mcp;
+        let held: ModuleConfigResult =
+            self.ask(server, "module.config", json!({ "id": module_of(engine) }))?;
+
+        if held.values.get("ai_access") == Some(&Value::Bool(false)) {
+            return Err(Box::new(
+                AgentError::new("access_refused", words.db_closed).with_fix(words.db_closed_fix),
+            ));
+        }
+
+        let lists = self
+            .client
+            .session(server)
+            .is_none_or(|hello| hello.allows("db.list"));
+
+        if lists {
+            Ok(())
+        } else {
+            Err(Box::new(AgentError::new(
+                "bad_request",
+                english().services.databases_outdated,
+            )))
+        }
     }
 
     fn on_app<T: Send + 'static>(
@@ -224,6 +297,41 @@ impl McpDeps for AppDeps {
             .collect()
     }
 
+    fn uses(&self, machines: &[Machine]) -> BTreeMap<String, MachineUse> {
+        if self.guarded().is_err() {
+            return BTreeMap::new();
+        }
+
+        let (sender, answers) = mpsc::channel();
+        let deadline = Instant::now() + USES_WITHIN;
+
+        for machine in machines {
+            let (client, id, sender) = (self.client.clone(), machine.id.clone(), sender.clone());
+
+            std::thread::spawn(move || {
+                let read = block_on(client.call::<SnapshotResult>(
+                    &id,
+                    "snapshot",
+                    (),
+                    Call::new().polled(),
+                ));
+
+                if let Ok(snapshot) = read {
+                    let _ = sender.send((id, use_of(&snapshot.machine)));
+                }
+            });
+        }
+
+        drop(sender);
+
+        std::iter::from_fn(|| {
+            answers
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .ok()
+        })
+        .collect()
+    }
+
     fn catalog(&self, server: &str) -> Result<CatalogResult, Box<AgentError>> {
         self.ask(server, "catalog", json!({}))
     }
@@ -244,6 +352,27 @@ impl McpDeps for AppDeps {
         let catalog = self.catalog(server)?;
 
         Ok(secret_fields_of(&catalog.modules, modules))
+    }
+
+    fn configs(&self, server: &str, wanted: Option<&[String]>) -> ModuleConfig {
+        let services = self
+            .ask::<StatusResult>(server, "status", json!({}))
+            .map(|status| status.services)
+            .unwrap_or_default();
+
+        services
+            .into_iter()
+            .map(|service| service.id)
+            .filter(|id| wanted.is_none_or(|wanted| wanted.contains(id)))
+            .filter_map(|id| {
+                let mut answer = self
+                    .ask::<Value>(server, "module.config", json!({ "id": id }))
+                    .ok()?;
+                let values = serde_json::from_value(answer["values"].take()).ok()?;
+
+                Some((id, values))
+            })
+            .collect()
     }
 
     /// The values the app fills itself are weighed in, or every one of them would read as missing.
@@ -341,6 +470,10 @@ impl McpDeps for AppDeps {
     ) -> Result<ProjectAddResult, Box<AgentError>> {
         self.guarded()?;
 
+        if params.naming.is_some() {
+            self.reads_naming(server)?;
+        }
+
         let added: ProjectAddResult = self.ask(server, "project.add", json!(params))?;
 
         if !hostnames_of(&added.processes).is_empty() {
@@ -411,6 +544,50 @@ impl McpDeps for AppDeps {
         }
 
         Ok(removed)
+    }
+
+    fn ports(&self, server: &str) -> Result<ReservedPorts, Box<AgentError>> {
+        let read: StatusResult = self.ask(server, "status", json!({}))?;
+
+        Ok(reserved_ports(&read.projects, &read.services))
+    }
+
+    fn databases(&self, server: &str, engine: Engine) -> Result<DbListResult, Box<AgentError>> {
+        self.open_to_agents(server, engine)?;
+        self.ask(server, "db.list", json!(DbListParams { engine }))
+    }
+
+    fn figures(&self, engine: Engine, database: &Database) -> String {
+        figures(module_of(engine), database, spoken())
+    }
+
+    fn export_database(
+        &self,
+        server: &str,
+        params: &DbDropParams,
+    ) -> Result<DbDumpResult, Box<AgentError>> {
+        self.guarded()?;
+        self.ask(server, "db.dump", json!(params))
+    }
+
+    fn drop_database(
+        &self,
+        server: &str,
+        params: &DbDropParams,
+    ) -> Result<DbDropResult, Box<AgentError>> {
+        self.guarded()?;
+        self.ask(server, "db.drop", json!(params))
+    }
+
+    fn reboot(&self, server: &str) -> Result<(), Box<AgentError>> {
+        self.guarded()?;
+
+        let server = server.to_owned();
+
+        self.on_app(REBOOT_ANSWER, move |cx| {
+            async move { cx.update(|cx| restarts::ask(&server, cx)).await }.boxed_local()
+        })?
+        .map_err(refusal)
     }
 
     fn forwards(&self) -> Vec<ForwardInfo> {
