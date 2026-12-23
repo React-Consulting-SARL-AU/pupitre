@@ -5,7 +5,7 @@ use gpui::{
 };
 use ui::scale::u;
 use ui::{
-    ActiveTheme, Button, ButtonVariant, ConfirmButton, IconName, ServiceLogo, StatePill,
+    ActiveTheme, Button, ButtonVariant, ConfirmButton, IconName, Label, ServiceLogo, StatePill,
     Tab as TabItem, TabBar, TypeExt, with_tooltip,
 };
 
@@ -73,12 +73,17 @@ impl Render for ProjectPage {
                     .debug_selector(|| STATE_PILL.into())
                     .flex_none()
                     .whitespace_nowrap()
-                    .child(StatePill::new(
-                        "project-state",
-                        look.shape,
-                        look.tone,
-                        state_word(strings, project.state),
-                    )),
+                    .child(if project.is_bare() {
+                        Label::new(strings.state.project_bare).into_any_element()
+                    } else {
+                        StatePill::new(
+                            "project-state",
+                            look.shape,
+                            look.tone,
+                            state_word(strings, project.state),
+                        )
+                        .into_any_element()
+                    }),
             )
             .action(self.actions(&project, window, cx))
             .tabs(self.tabs(cx))
@@ -183,7 +188,7 @@ impl ProjectPage {
             Gesture::Start
         };
 
-        let primary = {
+        let primary = (!project.is_bare()).then(|| {
             let page = page.clone();
 
             Button::new(
@@ -203,7 +208,7 @@ impl ProjectPage {
             .loading(busy.is_some_and(|busy| busy.gesture == first))
             .disabled(waiting)
             .on_click(move |_, _, cx| page.update(cx, |page, cx| page.act(first, None, cx)))
-        };
+        });
 
         let stop = stoppable.then(|| {
             let page = page.clone();
@@ -220,10 +225,17 @@ impl ProjectPage {
         let pull = {
             let page = page.clone();
 
-            Button::new("project-pull", strings.project.git_pull)
-                .icon(IconName::RefreshCw)
-                .loading(self.syncing)
-                .on_click(move |_, _, cx| page.update(cx, |page, cx| page.sync(cx)))
+            Button::new(
+                "project-pull",
+                if project.is_bare() {
+                    strings.project.git_pull_bare
+                } else {
+                    strings.project.git_pull
+                },
+            )
+            .icon(IconName::RefreshCw)
+            .loading(self.syncing)
+            .on_click(move |_, _, cx| page.update(cx, |page, cx| page.sync(cx)))
         };
 
         let remove = ConfirmButton::new(
@@ -249,7 +261,7 @@ impl ProjectPage {
             .flex_wrap()
             .items_center()
             .gap_2()
-            .child(primary)
+            .children(primary)
             .children(stop)
             .child(pull)
             .child(remove)
@@ -263,7 +275,7 @@ impl ProjectPage {
             GitReading::Read { git, .. } => git.changed as usize,
             GitReading::Reading | GitReading::Failed(_) => 0,
         };
-        let shown = self.shown_tabs();
+        let shown = self.shown_tabs(cx);
         let terminals = Terminals::get(cx).read(cx);
         let shells = terminals.group(Some(&self.name), Row::Shell).len();
         let agents = terminals.group(Some(&self.name), Row::Agent).len();

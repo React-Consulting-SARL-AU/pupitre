@@ -1,13 +1,16 @@
 use std::time::Duration;
 
-use contract::commands::{FOLLOW_COMMANDS, WORK_ABOVE_MS, WORK_COMMANDS, requires_privilege};
+use contract::commands::{
+    FILES_COMMANDS, FOLLOW_COMMANDS, REMOVAL_COMMANDS, WORK_ABOVE_MS, WORK_COMMANDS,
+    requires_privilege,
+};
 use serde_json::Value;
 
 use crate::launch::Purpose;
 
 pub use contract::commands::{call_timeout, timeout_of};
 
-/// A followed journal holds its channel while it is read; a long or channel-holding command takes the work one.
+/// A followed journal holds its channel while it is read; a folder emptied takes a session of its own; a long or channel-holding command takes the work one.
 pub fn purpose_of(cmd: &str, params: Option<&Value>, polled: bool) -> Purpose {
     if requires_privilege(cmd, params) {
         return Purpose::Privileged;
@@ -21,11 +24,23 @@ pub fn purpose_of(cmd: &str, params: Option<&Value>, polled: bool) -> Purpose {
         return Purpose::Follow;
     }
 
+    if REMOVAL_COMMANDS.contains(&cmd) && recursive(params) {
+        return Purpose::Removal(0);
+    }
+
+    if FILES_COMMANDS.contains(&cmd) {
+        return Purpose::Files(0);
+    }
+
     if timeout_of(cmd) > Duration::from_millis(WORK_ABOVE_MS) || WORK_COMMANDS.contains(&cmd) {
         Purpose::Work
     } else {
         Purpose::Control
     }
+}
+
+fn recursive(params: Option<&Value>) -> bool {
+    params.is_some_and(|params| params["recursive"] == Value::Bool(true))
 }
 
 #[cfg(test)]
@@ -42,6 +57,32 @@ mod tests {
         assert_eq!(purpose_of("project.sync", None, false), Purpose::Work);
         assert_eq!(purpose_of("project.git_status", None, false), Purpose::Work);
         assert_eq!(purpose_of("project.restart", None, false), Purpose::Control);
+    }
+
+    #[test]
+    fn browsing_never_shares_a_channel_with_a_folder_being_emptied_nor_with_long_work() {
+        let folder = json!({ "path": "node_modules", "recursive": true });
+        let file = json!({ "path": "notes.md" });
+
+        assert_eq!(purpose_of("fs.list", None, false), Purpose::Files(0));
+        assert_eq!(purpose_of("fs.read", Some(&file), false), Purpose::Files(0));
+        assert_eq!(
+            purpose_of("fs.remove", Some(&file), false),
+            Purpose::Files(0)
+        );
+        assert_eq!(
+            purpose_of("fs.remove", Some(&folder), false),
+            Purpose::Removal(0)
+        );
+    }
+
+    #[test]
+    fn every_lane_is_among_all_the_channels_of_a_server() {
+        for purpose in Purpose::ALL {
+            for lane in purpose.lanes() {
+                assert!(Purpose::ALL.contains(&lane), "{lane:?}");
+            }
+        }
     }
 
     #[test]

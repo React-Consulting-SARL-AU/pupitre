@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use contract::{ErrorCode, ProcessState, ProjectProcess, ProjectState, ServiceStatus, Snapshot, Status};
+use contract::{ErrorCode, Machine, ProcessState, ProjectProcess, ProjectState, ServiceStatus, Snapshot, Status};
 use i18n::t;
 use modules::{ContextOptions, DEFAULT_INSTALL_PATH, Module, not_installed};
 use tmux::Collection;
@@ -14,11 +14,13 @@ use crate::{Reader, Result, machine};
 
 impl Reader {
     pub fn snapshot(&self) -> Snapshot {
+        // Before the reading spawns anything, or its own work would weigh in the first sample.
+        let cpu_percent = self.cpu.read(self.ctx(), &self.options.sleep);
         let table = self.processes();
         let collected = self.collect();
 
         Snapshot {
-            machine: machine(self.ctx(), &self.options.agent_version),
+            machine: Machine { cpu_percent, ..machine(self.ctx(), &self.options.agent_version) },
             services: Some(self.services(false)),
             projects: Some(self.listed(&collected, &table)),
             sessions: Some(self.sessions(&table, &collected.panes())),
@@ -189,6 +191,10 @@ pub(crate) fn aggregate(processes: &[ProjectProcess]) -> ProjectState {
 
     if count(ProcessState::Starting) > 0 {
         return ProjectState::Starting;
+    }
+
+    if processes.is_empty() {
+        return ProjectState::Stopped;
     }
 
     if ours == 0 {

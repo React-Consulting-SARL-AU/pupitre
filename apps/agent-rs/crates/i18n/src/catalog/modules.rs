@@ -506,6 +506,22 @@ pub(crate) static CATALOG: &[(&str, Message)] = &[
     ),
     ("module.exposure.cloudflare.domain.label", Message { fr: "Domaine des projets", en: "Projects domain" }),
     (
+        "module.exposure.name_prefix.help",
+        Message {
+            fr: "Placé devant le sous-domaine de chaque projet : avec « dev », le site « shop » répond à dev-shop. Un nom qui le porte déjà reste tel quel, et les adresses déjà données ne changent pas.",
+            en: "Put in front of each project's subdomain: with \"dev\", the site \"shop\" answers at dev-shop. A name that already carries it stays as it is, and addresses already given do not change.",
+        },
+    ),
+    ("module.exposure.name_prefix.label", Message { fr: "Préfixe des sous-domaines", en: "Subdomain prefix" }),
+    (
+        "module.exposure.name_suffix.help",
+        Message {
+            fr: "Placé à la fin du sous-domaine de chaque projet : avec « dev », le site « shop » répond à shop-dev. Un nom qui le porte déjà reste tel quel, et les adresses déjà données ne changent pas.",
+            en: "Put at the end of each project's subdomain: with \"dev\", the site \"shop\" answers at shop-dev. A name that already carries it stays as it is, and addresses already given do not change.",
+        },
+    ),
+    ("module.exposure.name_suffix.label", Message { fr: "Suffixe des sous-domaines", en: "Subdomain suffix" }),
+    (
         "module.exposure.cloudflare.summary",
         Message {
             fr: "Un tunnel et un sous-domaine par projet sur votre compte Cloudflare, le certificat étant géré par Cloudflare.",

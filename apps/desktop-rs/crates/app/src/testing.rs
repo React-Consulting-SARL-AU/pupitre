@@ -1,15 +1,17 @@
 //! What every screen test starts from: the app's globals and stores on the demo fleet, with no channel at all.
 
+use std::io::{BufRead, BufReader, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client::{AgentClient, ClientOptions, Launcher, Purpose, Refusal, Spawned};
 use gpui::{
-    App, AppContext, BackgroundExecutor, Focusable, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers,
-    MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
-    px, size,
+    App, AppContext, BackgroundExecutor, Bounds, Focusable, KeyDownEvent, KeyUpEvent, Keystroke,
+    Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext,
+    VisualTestContext, point, px, size,
 };
 use platform::{Origins, PlatformAddress};
+use serde_json::{Value, json};
 
 use crate::demo;
 use crate::i18n::Locale;
@@ -40,6 +42,75 @@ impl Launcher for Counting {
         self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Err(Refusal::UnknownServer)
     }
+}
+
+type Answers = Arc<dyn Fn(&str, &Value) -> Result<Value, Value> + Send + Sync>;
+
+/// An agent in this process, every connection of it answered by one function: `Ok` the result, `Err` the refusal.
+struct Answering(Answers);
+
+impl Launcher for Answering {
+    fn launch(&self, _: &str, _: Purpose) -> Result<Spawned, Refusal> {
+        let pipe = || std::io::pipe().unwrap_or_else(|error| panic!("{error}"));
+        let ((asked, stdin), (stdout, mut said)) = (pipe(), pipe());
+        let answers = self.0.clone();
+
+        std::thread::spawn(move || {
+            for line in BufReader::new(asked).lines().map_while(Result::ok) {
+                let request: Value = serde_json::from_str(&line).unwrap_or_default();
+                let Some(cmd) = request["cmd"].as_str() else {
+                    continue;
+                };
+                let id = &request["id"];
+                let reply = match answers(cmd, &request["params"]) {
+                    Ok(result) => json!({ "id": id, "ok": true, "result": result }),
+                    Err(error) => json!({ "id": id, "ok": false, "error": error }),
+                };
+
+                if writeln!(said, "{reply}").is_err() {
+                    return;
+                }
+            }
+        });
+
+        Ok(Spawned {
+            stdin: Box::new(stdin),
+            stdout: Box::new(stdout),
+            stderr: Box::new(std::io::empty()),
+            kill: Box::new(|| {}),
+            reap: Box::new(|| {}),
+        })
+    }
+}
+
+/// The run's agent client replaced by one that `answers` for every server.
+pub fn answered_by(
+    answers: impl Fn(&str, &Value) -> Result<Value, Value> + Send + Sync + 'static,
+    cx: &mut TestAppContext,
+) {
+    // The agent answers from its own threads, as ssh would.
+    cx.executor().allow_parking();
+    cx.update(|cx| {
+        cx.global_mut::<Runtime>().client = Arc::new(AgentClient::new(
+            Arc::new(Answering(Arc::new(answers))),
+            ClientOptions::default(),
+        ));
+    });
+}
+
+/// Settles until `done`: the executor alone cannot tell when a thread's answer lands.
+pub fn wait(cx: &mut TestAppContext, mut done: impl FnMut(&mut TestAppContext) -> bool) {
+    for _ in 0..500 {
+        settle(&cx.executor());
+
+        if done(cx) {
+            return;
+        }
+
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    panic!("the agent's answer never landed");
 }
 
 /// The run's agent client replaced by one that counts the channels it is asked to open.
@@ -309,4 +380,50 @@ pub fn show_recording(server: &str, cx: &mut App) {
     Snapshot::get(cx).update(cx, |snapshot, cx| {
         snapshot.show(server, recording.snapshot, cx);
     });
+}
+
+/// Where a named row is drawn; its selector carries a name only the test knows.
+pub fn row_bounds(selector: &str, cx: &mut VisualTestContext) -> Bounds<Pixels> {
+    let name: &'static str = Box::leak(selector.to_owned().into_boxed_str());
+
+    cx.debug_bounds(name)
+        .unwrap_or_else(|| panic!("{selector} is not drawn"))
+}
+
+/// A row picked up at its centre and held over `to`, the button still down.
+pub fn hold_over(selector: &str, to: Point<Pixels>, cx: &mut VisualTestContext) {
+    draw(cx);
+
+    let from = row_bounds(selector, cx).center();
+
+    cx.simulate_mouse_move(from, None, Modifiers::none());
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(
+        point(from.x + px(4.), from.y + px(4.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+    draw(cx);
+}
+
+pub fn let_go(at: Point<Pixels>, cx: &mut VisualTestContext) {
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    draw(cx);
+}
+
+/// The right-click menu of a row, then its line at `index`.
+pub fn pick_in_menu(selector: &str, index: usize, cx: &mut VisualTestContext) {
+    draw(cx);
+
+    let at = row_bounds(selector, cx).center();
+
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
+    draw(cx);
+
+    let line = row_bounds(&format!("menu-line-{index}"), cx).center();
+
+    cx.simulate_click(line, Modifiers::none());
+    draw(cx);
 }

@@ -62,6 +62,42 @@ pub fn disk(locale: Locale, gb: f64) -> String {
     )
 }
 
+/// One decimal below the ten where it still says something, and never a decimal that is zero.
+fn trimmed(locale: Locale, gb: f64) -> String {
+    let tenths = (gb * 10.).round() / 10.;
+    let whole = tenths >= 10. || tenths.fract() == 0.;
+
+    decimal(locale, tenths, if whole { 0 } else { 1 })
+}
+
+/// "12.4 / 32 GB": what is used keeps its decimal, as it is what moves.
+pub fn used_of(locale: Locale, used_gb: f64, total_gb: f64) -> String {
+    let digits = if used_gb >= 100. { 0 } else { 1 };
+
+    format!(
+        "{} / {} {}",
+        decimal(locale, used_gb, digits),
+        trimmed(locale, total_gb),
+        locale.strings().format.unit_gb
+    )
+}
+
+/// A mark of an axis in gigabytes.
+pub fn mark_gb(locale: Locale, gb: f64) -> String {
+    format!(
+        "{} {}",
+        trimmed(locale, gb),
+        locale.strings().format.unit_gb
+    )
+}
+
+pub fn percent(locale: Locale, value: f64) -> String {
+    fill(
+        locale.strings().format.percent,
+        &[("value", &format!("{value:.0}"))],
+    )
+}
+
 pub fn uptime(locale: Locale, seconds: Option<u64>) -> String {
     let units = &locale.strings().format;
 
@@ -95,12 +131,17 @@ pub fn since(locale: Locale, at: SystemTime, now: SystemTime) -> String {
 
 /// The time of day an RFC 3339 stamp names, as the reader's clock and language write it.
 pub fn clock(locale: Locale, stamp: &str) -> String {
-    let Ok(moment) = chrono::DateTime::parse_from_rfc3339(stamp) else {
-        return stamp.to_owned();
-    };
+    match chrono::DateTime::parse_from_rfc3339(stamp) {
+        Ok(moment) => time_of_day(locale, moment.with_timezone(&chrono::Local)),
+        Err(_) => stamp.to_owned(),
+    }
+}
 
-    let local = moment.with_timezone(&chrono::Local);
+pub fn clock_at(locale: Locale, at: SystemTime) -> String {
+    time_of_day(locale, at.into())
+}
 
+fn time_of_day(locale: Locale, local: chrono::DateTime<chrono::Local>) -> String {
     match locale {
         Locale::Fr => local.format("%H:%M:%S").to_string(),
         Locale::En => local.format("%-I:%M:%S %p").to_string(),
@@ -189,6 +230,17 @@ pub fn day(locale: Locale, stamp: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_figure_out_of_its_whole_keeps_only_the_decimal_that_moves() {
+        assert_eq!(used_of(Locale::En, 12.41, 31.9), "12.4 / 32 GB");
+        assert_eq!(used_of(Locale::Fr, 1.96, 7.75), "2,0 / 7,8 Go");
+        assert_eq!(used_of(Locale::En, 210.3, 512.), "210 / 512 GB");
+        assert_eq!(mark_gb(Locale::En, 8.), "8 GB");
+        assert_eq!(mark_gb(Locale::Fr, 1.5), "1,5 Go");
+        assert_eq!(percent(Locale::En, 23.4), "23%");
+        assert_eq!(percent(Locale::Fr, 23.4), "23 %");
+    }
 
     #[test]
     fn a_weight_takes_the_largest_fitting_unit_and_a_rate_reads_per_second() {

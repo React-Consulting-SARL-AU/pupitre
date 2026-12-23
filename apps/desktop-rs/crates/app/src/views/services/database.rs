@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
 use contract::schema::FsListResultEntriesItem;
-use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, div};
+use gpui::{AnyElement, App, ElementId, Entity, IntoElement, ParentElement, Styled, Window, div};
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, ConfirmButton, IconName, Inset, Label, Panel,
     Section, SkeletonRows, TypeExt, WaitingLine,
@@ -11,14 +11,15 @@ use crate::format::{since, weight};
 use crate::i18n::{fill, locale, t};
 use crate::stores::load::Load;
 use crate::views::scaffold::refused;
-use crate::views::services::store::{DatabaseOutcome, ServicesStore, database_of_dump, engine_of};
+use crate::views::services::databases::{databases, outdated};
+use crate::views::services::store::{DatabaseOutcome, ServiceDetail, ServicesStore, engine_of};
 
 fn dump_row(dump: &FsListResultEntriesItem, store: &Entity<ServicesStore>, cx: &App) -> AnyElement {
     let strings = t(cx);
     let words = &strings.services;
     let colors = cx.theme().colors;
     let locale = locale(cx);
-    let database = database_of_dump(&dump.name);
+    let database = store.read(cx).database_of_file(&dump.name, cx);
     let modified = chrono::DateTime::parse_from_rfc3339(&dump.modified_at)
         .map(|at| since(locale, SystemTime::from(at), SystemTime::now()))
         .unwrap_or_else(|_| dump.modified_at.clone());
@@ -28,8 +29,8 @@ fn dump_row(dump: &FsListResultEntriesItem, store: &Entity<ServicesStore>, cx: &
         weight(locale, dump.size_bytes),
         fill(words.dumps_feeds, &[("database", &database)])
     );
-    let (restorer, remover) = (store.clone(), store.clone());
-    let (restored, removed) = (dump.name.clone(), dump.name.clone());
+    let (restorer, remover, saver) = (store.clone(), store.clone(), store.clone());
+    let (restored, removed, saved) = (dump.name.clone(), dump.name.clone(), dump.name.clone());
 
     div()
         .flex()
@@ -64,6 +65,17 @@ fn dump_row(dump: &FsListResultEntriesItem, store: &Entity<ServicesStore>, cx: &
                 .flex_wrap()
                 .items_center()
                 .gap_2()
+                .child(
+                    Button::new(
+                        ElementId::Name(format!("dump-save-{}", dump.name).into()),
+                        words.dumps_download,
+                    )
+                    .icon(IconName::HardDriveDownload)
+                    .size(ButtonSize::Sm)
+                    .on_click(move |_, _, cx| {
+                        saver.update(cx, |store, cx| store.download_file(&saved, cx));
+                    }),
+                )
                 .child(
                     ConfirmButton::new(
                         format!("dump-restore-{}", dump.name),
@@ -152,36 +164,48 @@ fn outcome(held: &DatabaseOutcome, store: &Entity<ServicesStore>, cx: &App) -> A
 }
 
 /// Electron's `ServiceDatabase`: export and import on the engine, and the dumps its folder holds.
-pub fn database(module: &str, store: &Entity<ServicesStore>, cx: &App) -> Vec<AnyElement> {
-    if engine_of(module).is_none() {
+pub fn database(
+    detail: &ServiceDetail,
+    store: &Entity<ServicesStore>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Vec<AnyElement> {
+    if engine_of(&detail.id).is_none() {
         return Vec::new();
     }
+
+    let listed = store.read(cx).lists_databases(cx);
+    let list = listed.then(|| databases(detail, store, window, cx));
 
     let words = &t(cx).services;
     let held = store.read(cx);
     let (dumper, importer, reader) = (store.clone(), store.clone(), store.clone());
     let (opener, sender) = (store.clone(), store.clone());
 
-    let gestures = div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap_2()
-        .child(
+    let engine_wide = [
+        (!listed).then(|| {
             Button::new("database-shell", words.database_shell)
                 .icon(IconName::SquareTerminal)
                 .size(ButtonSize::Sm)
                 .hint(words.database_shell_hint)
                 .loading(held.is_busy("db.shell"))
-                .on_click(move |_, _, cx| opener.update(cx, |store, cx| store.shell(cx))),
-        )
-        .child(
+                .on_click(move |_, _, cx| opener.update(cx, |store, cx| store.shell(None, cx)))
+        }),
+        (!listed).then(|| {
             Button::new("database-dump", words.database_dump)
                 .icon(IconName::Download)
                 .size(ButtonSize::Sm)
                 .loading(held.is_busy("db.dump"))
-                .on_click(move |_, _, cx| dumper.update(cx, |store, cx| store.dump(cx))),
-        )
+                .on_click(move |_, _, cx| dumper.update(cx, |store, cx| store.dump(cx)))
+        }),
+    ];
+
+    let gestures = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_2()
+        .children(engine_wide.into_iter().flatten())
         .child(
             Button::new("database-import", words.database_import)
                 .icon(IconName::Upload)
@@ -208,7 +232,13 @@ pub fn database(module: &str, store: &Entity<ServicesStore>, cx: &App) -> Vec<An
         )
     });
 
-    let engine = Section::new(words.database_title)
+    let title = if listed {
+        words.imports_title
+    } else {
+        words.database_title
+    };
+    let engine = Section::new(title)
+        .children((!listed).then(|| outdated(cx)))
         .child(gestures)
         .children(importing)
         .children(held.database.as_ref().map(|held| outcome(held, store, cx)));
@@ -233,19 +263,19 @@ pub fn database(module: &str, store: &Entity<ServicesStore>, cx: &App) -> Vec<An
                 .into_any_element(),
         ),
     };
-    let listed = held.dumps.is_some();
+    let dumps_listed = held.dumps.is_some();
 
     let dumps = Section::new(words.dumps_title)
         .action(
             Button::new(
                 "dumps-read",
-                if listed {
+                if dumps_listed {
                     words.dumps_reread
                 } else {
                     words.dumps_read
                 },
             )
-            .icon(if listed {
+            .icon(if dumps_listed {
                 IconName::RefreshCw
             } else {
                 IconName::List
@@ -256,5 +286,7 @@ pub fn database(module: &str, store: &Entity<ServicesStore>, cx: &App) -> Vec<An
         )
         .children(listing);
 
-    vec![engine.into_any_element(), dumps.into_any_element()]
+    list.into_iter()
+        .chain([engine.into_any_element(), dumps.into_any_element()])
+        .collect()
 }

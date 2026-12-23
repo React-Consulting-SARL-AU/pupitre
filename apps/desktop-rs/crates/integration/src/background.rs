@@ -16,11 +16,13 @@ pub fn on_last_window_closed(needs: &BackgroundNeeds) -> LastWindow {
     }
 }
 
-/// The tray and the dock move together: one of them always gives the app back.
+/// The tray shows for the whole run; the dock hides with the last window, once the tray can give the app back.
 pub struct BackgroundMode<T: Tray, D: Dock> {
     pub tray: T,
     pub dock: D,
     active: bool,
+    /// The lines on screen, or why there are none.
+    painted: Option<Result<Vec<TrayLine>, String>>,
 }
 
 impl<T: Tray, D: Dock> BackgroundMode<T, D> {
@@ -29,6 +31,7 @@ impl<T: Tray, D: Dock> BackgroundMode<T, D> {
             tray,
             dock,
             active: false,
+            painted: None,
         }
     }
 
@@ -36,9 +39,25 @@ impl<T: Tray, D: Dock> BackgroundMode<T, D> {
         self.active
     }
 
-    /// Called again whenever the forwards change, to repaint the tray's lines.
+    /// Follows the figures and the forwards. A desktop with no tray is asked once, not at every reading.
+    pub fn paint(&mut self, lines: &[TrayLine]) -> Result<(), String> {
+        match &self.painted {
+            Some(Err(_)) => Ok(()),
+            Some(Ok(painted)) if painted == lines => Ok(()),
+            _ => self.show(lines),
+        }
+    }
+
+    fn show(&mut self, lines: &[TrayLine]) -> Result<(), String> {
+        let shown = self.tray.show(lines);
+
+        self.painted = Some(shown.clone().map(|()| lines.to_vec()));
+        shown
+    }
+
+    /// The last window went: only the tray gives the app back.
     pub fn enter(&mut self, lines: &[TrayLine]) -> Result<(), String> {
-        self.tray.show(lines)?;
+        self.show(lines)?;
 
         if !self.active {
             self.dock.set_visible(false);
@@ -50,7 +69,6 @@ impl<T: Tray, D: Dock> BackgroundMode<T, D> {
 
     pub fn leave(&mut self) {
         if self.active {
-            self.tray.hide();
             self.dock.set_visible(true);
             self.active = false;
         }
@@ -78,7 +96,8 @@ mod tests {
 
     #[derive(Default)]
     struct Shown {
-        tray: Vec<Option<Vec<TrayLine>>>,
+        tray: Vec<Vec<TrayLine>>,
+        refuses: bool,
         dock: Vec<bool>,
     }
 
@@ -86,12 +105,15 @@ mod tests {
 
     impl Tray for FakeTray {
         fn show(&mut self, lines: &[TrayLine]) -> Result<(), String> {
-            self.0.borrow_mut().tray.push(Some(lines.to_vec()));
-            Ok(())
-        }
+            let mut shown = self.0.borrow_mut();
 
-        fn hide(&mut self) {
-            self.0.borrow_mut().tray.push(None);
+            shown.tray.push(lines.to_vec());
+
+            if shown.refuses {
+                Err("no tray here".to_owned())
+            } else {
+                Ok(())
+            }
         }
 
         fn clicked(&mut self) -> Option<String> {
@@ -144,8 +166,44 @@ mod tests {
         mode.leave();
 
         assert_eq!(shown.borrow().dock, [false, true]);
-        assert_eq!(shown.borrow().tray.len(), 3);
-        assert_eq!(shown.borrow().tray.last(), Some(&None));
+        assert!(!mode.active());
+    }
+
+    #[test]
+    fn the_tray_shows_beside_a_window_and_repaints_only_what_changed() {
+        let shown = Rc::new(RefCell::new(Shown::default()));
+        let mut mode =
+            BackgroundMode::new(FakeTray(Rc::clone(&shown)), FakeDock(Rc::clone(&shown)));
+
+        mode.paint(&lines()).expect("paint");
+        mode.paint(&lines()).expect("same lines");
+        assert_eq!(shown.borrow().tray.len(), 1);
+
+        mode.paint(&[]).expect("other lines");
+        assert_eq!(shown.borrow().tray.len(), 2);
+        assert!(!mode.active());
+        assert!(shown.borrow().dock.is_empty(), "the dock keeps its icon");
+    }
+
+    #[test]
+    fn a_desktop_with_no_tray_is_asked_again_only_when_the_window_goes() {
+        let shown = Rc::new(RefCell::new(Shown {
+            refuses: true,
+            ..Shown::default()
+        }));
+        let mut mode =
+            BackgroundMode::new(FakeTray(Rc::clone(&shown)), FakeDock(Rc::clone(&shown)));
+
+        assert!(mode.paint(&lines()).is_err());
+        assert!(mode.paint(&[]).is_ok());
+        assert_eq!(shown.borrow().tray.len(), 1);
+
+        assert!(mode.enter(&lines()).is_err());
+        assert_eq!(shown.borrow().tray.len(), 2);
+        assert!(
+            shown.borrow().dock.is_empty(),
+            "nothing else gives the app back"
+        );
     }
 
     struct Child;

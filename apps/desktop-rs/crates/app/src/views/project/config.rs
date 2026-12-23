@@ -3,9 +3,10 @@ use std::sync::Arc;
 
 use agent_client::{AgentClient, Call, CallError};
 use contract::Project;
+use contract::naming::{Naming, WebNames};
 use contract::schema::{
-    PROJECT_DIR_CAPABILITY, PROJECT_REPO_CAPABILITY, ProjectAddResult, ProjectUpdateParams,
-    ProjectUpdateParamsPatch,
+    PORT_SPAN_CAPABILITY, PROJECT_BARE_CAPABILITY, PROJECT_DIR_CAPABILITY, PROJECT_REPO_CAPABILITY,
+    ProjectAddResult, ProjectNaming, ProjectUpdateParams, ProjectUpdateParamsPatch,
 };
 use gpui::{Context, Entity, Task};
 
@@ -16,11 +17,14 @@ use crate::views::project::dns::{publish, records, release};
 use crate::views::project::folder::{
     FolderProblem, cleaned, folder_problem, folders, group_of, leaf_of, under,
 };
-use crate::views::project::ports::{Held, RowProblem, held_by, held_subdomains, hostnames_of};
+use crate::views::project::ports::{Held, RowProblem, held_by, hostnames_of};
 use crate::views::project::processes::{
-    Edit, Exposure, ProcessDraft, ProcessProblem, SpanProblem, applied, follow_processes, new_span,
-    process_patches, process_problem, processes_from_project, processes_ready, row_problems,
-    span_problem,
+    Edit, Exposure, ProcessDraft, ProcessProblem, SetAside, SpanProblem, applied, follow_processes,
+    new_span, process_patches, process_problem, processes_from_project, processes_ready,
+    row_problems, span_problem,
+};
+use crate::views::project::web_names::{
+    Affix, ServerNames, TypedNaming, read_server_names, web_names,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +46,7 @@ pub struct ConfigDraft {
     pub runtimes: BTreeMap<String, String>,
     pub processes: Vec<ProcessDraft>,
     pub protected: bool,
+    pub naming: TypedNaming,
 }
 
 impl ConfigDraft {
@@ -54,6 +59,7 @@ impl ConfigDraft {
             runtimes: project.runtimes.clone().unwrap_or_default(),
             processes: processes_from_project(&project.processes),
             protected: project.protected != Some(false),
+            naming: TypedNaming::of(project),
         }
     }
 }
@@ -80,22 +86,43 @@ pub struct ProjectConfig {
     pub part: Part,
     held: Held,
     others: Vec<Project>,
+    /// None until the server's exposure answered.
+    pub server_names: Option<ServerNames>,
+    _reading: Option<Task<()>>,
     /// False for an agent that predates a folder in the patch.
     pub moves: bool,
     /// False for an agent that predates a repository in the patch: the field stays read only and nothing is sent.
     pub repos: bool,
+    /// False for an agent that refuses a project without a process.
+    pub bare: bool,
+    spans: bool,
+    aside: SetAside,
     pub run: Run,
     /// The server's access keys, held once the Access part opened.
     pub access: Option<Entity<Access>>,
     saving: Option<Task<()>>,
 }
 
-fn project_of(answer: ProjectAddResult) -> (Project, Vec<String>) {
+fn same_declaration(one: &Project, other: &Project) -> bool {
+    let processes =
+        |project: &Project| process_patches(&processes_from_project(&project.processes), true);
+
+    one.dir == other.dir
+        && one.repo == other.repo
+        && one.branch == other.branch
+        && one.boot == other.boot
+        && one.runtimes == other.runtimes
+        && one.protected == other.protected
+        && processes(one) == processes(other)
+}
+
+pub(crate) fn project_of(answer: ProjectAddResult) -> (Project, Vec<String>) {
     let project = Project {
         boot: answer.boot,
         branch: answer.branch,
         dir: answer.dir,
         name: answer.name,
+        naming: answer.naming,
         path: answer.path,
         processes: answer.processes,
         protected: answer.protected,
@@ -116,6 +143,7 @@ impl ProjectConfig {
         others: &[Project],
         exposure: Option<Exposure>,
         part: Part,
+        cx: &mut Context<Self>,
     ) -> Self {
         let hello = client.session(&server);
         let announced =
@@ -124,6 +152,28 @@ impl ProjectConfig {
             announced(PROJECT_REPO_CAPABILITY),
             announced(PROJECT_DIR_CAPABILITY),
         );
+
+        let named = |capability: &str| {
+            hello
+                .as_ref()
+                .is_some_and(|hello| hello.capabilities.iter().any(|held| held == capability))
+        };
+        let (bare, spans) = (
+            project.is_bare() || announced(PROJECT_BARE_CAPABILITY),
+            named(PORT_SPAN_CAPABILITY),
+        );
+        let reading = exposure.is_some().then(|| {
+            let (client, server) = (client.clone(), server.clone());
+
+            cx.spawn(async move |this, cx| {
+                let names = read_server_names(&client, &server).await;
+
+                let _ = this.update(cx, |config, cx| {
+                    config.server_names = names;
+                    cx.notify();
+                });
+            })
+        });
 
         Self {
             client,
@@ -135,14 +185,68 @@ impl ProjectConfig {
                 .filter(|other| other.name != project.name)
                 .cloned()
                 .collect(),
+            server_names: None,
+            _reading: reading,
             moves,
             repos,
+            bare,
+            spans,
+            aside: SetAside::default(),
             project,
             exposure,
             part,
             run: Run::Idle,
             access: None,
             saving: None,
+        }
+    }
+
+    /// The server moved while the tab stood open: what the draft collides with is taken again,
+    /// and a draft nobody touched follows the project.
+    pub fn follow(
+        &mut self,
+        projects: &[Project],
+        exposure: Option<Exposure>,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(self.run, Run::Saving) {
+            return;
+        }
+
+        let untouched = !self.changed();
+
+        self.held = held_by(projects, Some(&self.project.name));
+        self.others = projects
+            .iter()
+            .filter(|other| other.name != self.project.name)
+            .cloned()
+            .collect();
+        self.exposure = exposure;
+
+        if let Some(project) = projects
+            .iter()
+            .find(|project| project.name == self.project.name)
+            .filter(|project| untouched && !same_declaration(project, &self.project))
+        {
+            self.draft = ConfigDraft::from(project);
+            self.project = project.clone();
+        }
+
+        cx.notify();
+    }
+
+    pub fn discard(&mut self, cx: &mut Context<Self>) {
+        self.draft = ConfigDraft::from(&self.project);
+        self.aside = SetAside::default();
+        self.run = Run::Idle;
+        cx.notify();
+    }
+
+    /// The reader left the page: what the last save said is behind them.
+    pub fn leave(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.run, Run::Saving) {
+            self.run = Run::Idle;
+            cx.notify();
         }
     }
 
@@ -235,21 +339,94 @@ impl ProjectConfig {
 
     pub fn edit(&mut self, edit: Edit, cx: &mut Context<Self>) {
         let exposure = self.exposure.is_some();
-        let next = applied(
-            &self.draft.processes,
-            edit,
-            &self.held,
-            exposure,
-            new_span(self.spans()),
-        );
-        let followed = follow_processes(
-            &next,
-            &self.project.name,
-            exposure,
-            &held_subdomains(&self.held.hostnames),
-        );
+        let next = self
+            .aside
+            .given_back(&edit, &self.draft.processes)
+            .unwrap_or_else(|| {
+                applied(
+                    &self.draft.processes,
+                    edit,
+                    &self.held,
+                    exposure,
+                    new_span(self.spans()),
+                )
+            });
+        let followed = self.followed(&next);
 
         self.edited(|draft| draft.processes = followed, cx);
+    }
+
+    fn followed(&self, processes: &[ProcessDraft]) -> Vec<ProcessDraft> {
+        follow_processes(
+            processes,
+            &self.project.name,
+            self.exposure.is_some(),
+            &self.held(),
+        )
+    }
+
+    /// The server's own affixes, when it has some to say and its agent reads a project's.
+    pub fn server_naming(&self) -> Option<&Naming> {
+        self.exposure.as_ref()?;
+        self.server_names.as_ref()?.naming.as_ref()
+    }
+
+    pub fn set_affix(&mut self, affix: Affix, value: String, cx: &mut Context<Self>) {
+        self.draft.naming.set(affix, value);
+
+        let followed = self.followed(&self.draft.processes);
+
+        self.edited(|draft| draft.processes = followed, cx);
+    }
+
+    pub fn naming_refused(&self) -> bool {
+        self.server_naming().is_some() && self.draft.naming.refused()
+    }
+
+    /// The project's own affixes, when the save changes them.
+    fn new_naming(&self) -> Option<Naming> {
+        self.server_naming()?;
+
+        let naming = self.draft.naming.naming();
+
+        (!self.draft.naming.refused() && naming != Naming::of(self.project.naming.as_ref()))
+            .then_some(naming)
+    }
+
+    pub fn names(&self) -> WebNames {
+        let server = self.server_names.as_ref();
+        let previous = self
+            .new_naming()
+            .map(|_| web_names(server, &TypedNaming::of(&self.project)).naming);
+
+        WebNames {
+            previous,
+            ..web_names(server, &self.draft.naming)
+        }
+    }
+
+    /// Every address new affixes give another name, from and to.
+    pub fn renames(&self) -> Vec<(String, String)> {
+        self.names()
+            .renames(&self.project.processes)
+            .into_iter()
+            .filter(|(from, _)| self.keeps(from))
+            .collect()
+    }
+
+    fn keeps(&self, hostname: &str) -> bool {
+        self.draft
+            .processes
+            .iter()
+            .flat_map(|current| &current.rows)
+            .any(|row| row.publish && row.whole && row.web.trim() == hostname)
+    }
+
+    fn held(&self) -> Held {
+        Held {
+            names: self.names(),
+            ..self.held.clone()
+        }
     }
 
     /// False for an agent that has no access gate: nothing about protection is sent to it.
@@ -259,10 +436,12 @@ impl ProjectConfig {
 
     /// False for an agent that predates spans: the field stays hidden and nothing is sent.
     pub fn spans(&self) -> bool {
-        self.project
-            .processes
-            .iter()
-            .any(|process| process.port_span.is_some())
+        self.spans
+            || self
+                .project
+                .processes
+                .iter()
+                .any(|process| process.port_span.is_some())
     }
 
     /// An empty branch or repository field means "leave it", never "clear it".
@@ -272,6 +451,7 @@ impl ProjectConfig {
         let declared = &self.project;
 
         ProjectUpdateParamsPatch {
+            naming: self.new_naming().as_ref().map(ProjectNaming::from),
             dir: self.destination(),
             repo: (self.repos && !repo.is_empty() && Some(repo) != declared.repo.as_deref())
                 .then(|| repo.to_owned()),
@@ -299,6 +479,7 @@ impl ProjectConfig {
         );
 
         patch.processes.as_ref() != Some(&declared)
+            || patch.naming.is_some()
             || patch.dir.is_some()
             || patch.repo.is_some()
             || patch.branch.is_some()
@@ -319,13 +500,14 @@ impl ProjectConfig {
         row_problems(
             &self.draft.processes,
             index,
-            &self.held,
+            &self.held(),
             self.exposure.is_some(),
         )
     }
 
     pub fn refused(&self) -> bool {
         self.repo_refused()
+            || self.naming_refused()
             || self.folder_problem().is_some()
             || (0..self.draft.processes.len()).any(|index| {
                 self.process_problem(index).is_some()
@@ -335,7 +517,9 @@ impl ProjectConfig {
     }
 
     pub fn ready(&self) -> bool {
-        processes_ready(&self.draft.processes, &self.held, self.exposure.is_some())
+        (self.bare || !self.draft.processes.is_empty())
+            && processes_ready(&self.draft.processes, &self.held(), self.exposure.is_some())
+            && !self.naming_refused()
             && !self.repo_refused()
             && self.folder_problem().is_none()
             && self.changed()
@@ -487,8 +671,13 @@ mod tests {
                 dir: "acme/api".into(),
                 ..intranet()
             }],
+            server_names: None,
+            _reading: None,
             moves: true,
             repos: true,
+            bare: true,
+            spans: true,
+            aside: SetAside::default(),
             project: intranet(),
             exposure,
             part: Part::General,
@@ -622,6 +811,82 @@ mod tests {
         );
     }
 
+    fn affixed(server_suffix: &str, own_suffix: &str) -> ProjectConfig {
+        let mut config = config(true);
+
+        config.server_names = Some(ServerNames {
+            domain: "example.dev".into(),
+            naming: Some(Naming::new("", server_suffix)),
+        });
+        config.draft.naming.suffix = own_suffix.into();
+        config
+    }
+
+    #[test]
+    fn new_affixes_travel_and_name_every_address_they_change() {
+        let mut config = affixed("", "-qa");
+
+        assert_eq!(
+            config.patch().naming.and_then(|naming| naming.suffix),
+            Some("qa".to_owned())
+        );
+        assert_eq!(
+            config.renames(),
+            [(
+                "api.example.dev".to_owned(),
+                "api-qa.example.dev".to_owned()
+            )]
+        );
+        assert!(config.changed() && config.ready());
+        assert!(config.dropped().is_empty() && config.restarts().is_empty());
+
+        config.draft.processes[0].rows[0].publish = false;
+        assert!(config.renames().is_empty(), "a dropped name is not renamed");
+
+        config.draft.naming.suffix = "Q A".into();
+        assert!(config.refused() && !config.ready());
+        assert_eq!(config.patch().naming, None);
+    }
+
+    #[test]
+    fn a_name_already_affixed_is_left_alone_and_the_servers_own_rename_nothing() {
+        let mut config = affixed("", "api");
+
+        config.draft.processes[0].rows[0].web = "api.example.dev".into();
+        assert!(config.renames().is_empty());
+        assert!(config.patch().naming.is_some());
+
+        let config = affixed("qa", "");
+
+        assert!(!config.changed() && config.renames().is_empty());
+    }
+
+    #[test]
+    fn affixes_that_bring_two_addresses_together_are_refused() {
+        let mut config = affixed("", "qa");
+
+        config.draft.processes[1].rows[0].publish = true;
+        config.draft.processes[1].rows[0].web = "api-qa".into();
+
+        assert_eq!(
+            config.row_problems(1),
+            [Some(RowProblem::WebTaken)],
+            "both end up as api-qa"
+        );
+    }
+
+    #[test]
+    fn an_agent_that_does_not_read_affixes_is_sent_none() {
+        let mut config = affixed("", "qa");
+
+        if let Some(names) = &mut config.server_names {
+            names.naming = None;
+        }
+
+        assert!(!config.changed() && config.renames().is_empty());
+        assert_eq!(config.names().naming, Naming::default());
+    }
+
     #[test]
     fn a_repository_git_would_read_as_an_option_is_refused_before_saving() {
         let mut config = config(false);
@@ -634,5 +899,48 @@ mod tests {
                 "{refused}"
             );
         }
+    }
+
+    #[test]
+    fn the_last_process_leaves_only_with_an_agent_that_takes_none() {
+        let mut config = config(false);
+
+        config.draft.processes.clear();
+        assert!(config.ready());
+        assert_eq!(config.patch().processes, Some(Vec::new()));
+
+        config.bare = false;
+        assert!(!config.ready());
+    }
+
+    #[test]
+    fn a_project_without_a_process_still_knows_whether_ports_come_in_spans() {
+        let mut config = config(false);
+
+        config.project.processes.clear();
+        assert!(config.spans());
+    }
+
+    #[gpui::test]
+    fn an_untouched_draft_follows_the_server_and_a_typed_one_stays(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext;
+
+        let config = cx.new(|_| config(false));
+        let mut moved = intranet();
+        moved.processes.truncate(1);
+
+        config.update(cx, |config, cx| {
+            config.follow(&[moved.clone()], None, cx);
+            assert_eq!(config.draft.processes.len(), 1);
+            assert!(!config.changed());
+
+            config.set_boot(true, cx);
+            config.follow(&[intranet()], None, cx);
+            assert_eq!(config.draft.processes.len(), 1);
+            assert!(config.draft.boot);
+
+            config.discard(cx);
+            assert!(!config.changed());
+        });
     }
 }

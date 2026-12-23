@@ -3,18 +3,20 @@ use gpui_base::input::InputState;
 use ui::{Command, CommandPalette, IconName};
 
 use crate::i18n::t;
-use crate::looks::state_word;
+use crate::looks::project_word;
 use crate::stores::navigation::{Navigation, View};
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
+use crate::views::project::arrangement::in_order;
 use crate::views::shell::view_title;
 
 /// The views the palette offers, in Electron's `AppPalette` order.
-const VIEWS: [View; 6] = [
+const VIEWS: [View; 7] = [
     View::Dashboard,
     View::Services,
     View::Activity,
     View::Files,
+    View::Ports,
     View::Help,
     View::Settings,
 ];
@@ -59,13 +61,14 @@ fn commands(cx: &App) -> Vec<Command> {
         Command::new(Target::View(view).value(), view_title(view, strings))
             .icon(IconName::LayoutDashboard)
     });
-    let projects = snapshot.projects(active.as_deref()).iter().map(|project| {
+    let groups = in_order(snapshot.projects(active.as_deref()), cx);
+    let projects = groups.iter().flat_map(|(_, held)| held).map(|project| {
         Command::new(
             Target::Project(project.name.clone()).value(),
             project.name.clone(),
         )
         .icon(IconName::Package)
-        .shortcut(state_word(strings, project.state))
+        .shortcut(project_word(strings, project))
     });
     let others = servers
         .list()

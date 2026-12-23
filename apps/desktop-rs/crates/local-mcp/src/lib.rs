@@ -13,7 +13,7 @@ mod validate;
 
 pub use agents_state::{LOCAL_AGENTS_SUPPORTED, LocalAgentsState, MachineEntry};
 pub use app_tools::{
-    AppMcp, ApprovalRequest, ForwardInfo, Machine, McpDeps, Opening, secret_fields_of,
+    AppMcp, ApprovalRequest, ForwardInfo, Machine, MachineUse, McpDeps, Opening, secret_fields_of,
 };
 pub use approvals::{Approvals, CONFIRM_TIMEOUT, Pending};
 pub use changes::{ChangeLine, ModuleConfig, Say, detail_text};

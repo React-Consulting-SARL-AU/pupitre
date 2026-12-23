@@ -29,7 +29,10 @@ pub type Loader<'a> = Box<dyn Fn(&File) -> Result<()> + 'a>;
 pub struct Options<'a> {
     pub patterns: Vec<String>,
     pub native_gzip: bool,
+    /// A database's name, or a file's when into says which database it feeds.
     pub only: String,
+    /// Two engines may export under one name in the same minute: only the whole file name tells them apart.
+    pub into: String,
     pub force: bool,
     pub load: Loader<'a>,
 }
@@ -68,8 +71,24 @@ pub fn write(ctx: &Context, name: &str, suffix: &str, dump: impl FnOnce(Writer) 
     }
 
     let written = ctx.sys().stat_in(HOME, &rel)?;
+    let path = format!("{HOME}/{rel}");
 
-    Ok((format!("{HOME}/{rel}"), written.size_bytes))
+    set_aside(ctx, &path, name);
+
+    Ok((path, written.size_bytes))
+}
+
+/// A dump written here is no dropped one: the next configure would bring back the database it was taken from.
+fn set_aside(ctx: &Context, path: &str, database: &str) {
+    let marked = ctx.sys().mkdir_all(MARKER_DIR, 0o755).map_err(modules::Error::from).and_then(|()| {
+        file::write_atomic(ctx, &marker(path), format!("{database}\n").as_bytes(), 0o644)?;
+
+        Ok(())
+    });
+
+    if let Err(error) = marked {
+        ctx.log(&format!("{path} may be imported again by the next configuration: {error}"));
+    }
 }
 
 /// The file outlives the command that streamed into it, so its Close is still reported, as Go's is.
@@ -189,8 +208,9 @@ fn mark(ctx: &Context, dump: &File) -> Result<()> {
 fn waiting(ctx: &Context, options: &Options) -> Vec<File> {
     discover(ctx, &options.patterns)
         .into_iter()
-        .filter(|dump| options.only.is_empty() || dump.database == options.only)
+        .filter(|dump| options.only.is_empty() || options.only == if options.into.is_empty() { &dump.database } else { base(&dump.path) })
         .filter(|dump| options.force || !file::exists(ctx, &marker(&dump.path)))
+        .map(|dump| if options.into.is_empty() { dump } else { File { database: options.into.clone(), ..dump } })
         .collect()
 }
 

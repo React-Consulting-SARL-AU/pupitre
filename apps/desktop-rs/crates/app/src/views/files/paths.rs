@@ -100,9 +100,8 @@ fn folded(text: &str) -> String {
         .collect()
 }
 
-/// Numbers compare as numbers and letters without case or accent, as `localeCompare` with `numeric` does.
-pub fn natural(left: &str, right: &str) -> Ordering {
-    let (left, right) = (folded(left), folded(right));
+/// Numbers compare as numbers, as `localeCompare` with `numeric` does; both names come `folded`, without case or accent.
+fn natural(left: &str, right: &str) -> Ordering {
     let (mut left, mut right) = (left.chars().peekable(), right.chars().peekable());
 
     loop {
@@ -141,14 +140,15 @@ pub fn natural(left: &str, right: &str) -> Ordering {
 
 /// Folders first, then by name or by most recent; hidden entries only when asked.
 pub fn sorted(entries: &[Entry], sort: Sort, hidden: bool) -> Vec<&Entry> {
-    let mut kept: Vec<&Entry> = entries
+    let mut kept: Vec<(String, &Entry)> = entries
         .iter()
         .filter(|entry| hidden || !is_hidden(&entry.name))
+        .map(|entry| (folded(&entry.name), entry))
         .collect();
 
-    kept.sort_by(|left, right| {
+    kept.sort_by(|(left_name, left), (right_name, right)| {
         let folder = |entry: &Entry| entry.kind == Kind::Dir;
-        let by_name = || natural(&left.name, &right.name);
+        let by_name = || natural(left_name, right_name);
 
         folder(right).cmp(&folder(left)).then_with(|| match sort {
             Sort::Name => by_name(),
@@ -156,7 +156,7 @@ pub fn sorted(entries: &[Entry], sort: Sort, hidden: bool) -> Vec<&Entry> {
         })
     });
 
-    kept
+    kept.into_iter().map(|(_, entry)| entry).collect()
 }
 
 pub fn concealed(entries: &[Entry]) -> usize {

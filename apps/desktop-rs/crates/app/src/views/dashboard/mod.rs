@@ -1,3 +1,4 @@
+mod charts;
 mod machine;
 mod project_card;
 mod securing;
@@ -12,8 +13,8 @@ use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, Styled, Window, 
 use ui::scale::u;
 use ui::tokens::SPACE_GUTTER;
 use ui::{
-    ActiveTheme, Button, ButtonVariant, ConfirmButton, EmptyState, IconName, Panel, Section,
-    TypeExt,
+    ActiveTheme, Button, ButtonVariant, Callout, CalloutTone, ConfirmButton, EmptyState,
+    IconButton, IconName, Panel, Section, TypeExt,
 };
 
 use crate::i18n::{Locale, fill, locale, t};
@@ -21,13 +22,13 @@ use crate::stores::navigation::{Navigation, View};
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
 use crate::views::dashboard::securing::{needs_securing, securing_notice};
-use crate::views::project::folder::grouped;
+use crate::views::project::arrangement::in_order;
 use crate::views::scaffold::{Screen, refused};
 
 pub use store::DashboardStore;
 use store::{ALL, Action, REBOOT};
 
-/// "3 online of 4 projects · 1 failed", as the header says it.
+/// "3 online of 4 projects · 1 failed", as the header says it; one with nothing to start is counted apart.
 pub fn summary(projects: &[Project], locale: Locale) -> String {
     let words = &locale.strings().dashboard;
     let up = projects
@@ -38,7 +39,8 @@ pub fn summary(projects: &[Project], locale: Locale) -> String {
         .iter()
         .filter(|project| matches!(project.state, ProjectState::Failed | ProjectState::Down))
         .count();
-    let projects = locale.plural(words.project, projects.len());
+    let bare = projects.iter().filter(|project| project.is_bare()).count();
+    let projects = locale.plural(words.project, projects.len() - bare);
     let up = up.to_string();
     let broken_words = locale.plural(words.broken, broken);
     let values = [
@@ -47,14 +49,20 @@ pub fn summary(projects: &[Project], locale: Locale) -> String {
         ("broken", broken_words.as_str()),
     ];
 
-    fill(
+    let counted = fill(
         if broken > 0 {
             words.panel_summary_broken
         } else {
             words.panel_summary
         },
         &values,
-    )
+    );
+
+    if bare == 0 {
+        return counted;
+    }
+
+    format!("{counted} · {}", locale.plural(words.bare, bare))
 }
 
 fn go_to(view: View, cx: &mut App) {
@@ -72,7 +80,10 @@ fn actions(
     let projects = &snapshot.projects;
     let held = store.read(cx);
     let busy = held.busy();
-    let all_up = projects.iter().all(|project| project.state.is_running());
+    let all_up = projects
+        .iter()
+        .filter(|project| !project.is_bare())
+        .all(|project| project.state.is_running());
     let stoppable = projects.iter().any(|project| project.state.is_stoppable());
 
     let mut gestures = vec![
@@ -83,7 +94,7 @@ fn actions(
             .into_any_element(),
     ];
 
-    if !projects.is_empty() {
+    if projects.iter().any(|project| !project.is_bare()) {
         let starter = store.clone();
         let stopper = store.clone();
 
@@ -160,7 +171,7 @@ fn projects(snapshot: &SnapshotResult, store: &Entity<DashboardStore>, cx: &App)
             .into_any_element();
     }
 
-    let groups = grouped(&snapshot.projects)
+    let groups = in_order(&snapshot.projects, cx)
         .into_iter()
         .map(|(folder, held)| {
             let heading = (!folder.is_empty()).then(|| {
@@ -203,6 +214,11 @@ pub fn screen(window: &mut Window, cx: &mut App) -> AnyElement {
     let Some(snapshot) = Snapshot::get(cx).read(cx).of(active.as_deref()).cloned() else {
         return div().into_any_element();
     };
+    let history = Snapshot::get(cx)
+        .read(cx)
+        .history(active.as_deref())
+        .cloned()
+        .unwrap_or_default();
     let name = server_name.unwrap_or_else(|| snapshot.machine.hostname.clone());
     let machine = &snapshot.machine;
     let running = snapshot
@@ -244,6 +260,23 @@ pub fn screen(window: &mut Window, cx: &mut App) -> AnyElement {
         );
     }
 
+    let warnings = store.read(cx).warnings().to_vec();
+
+    if !warnings.is_empty() {
+        let dismisser = store.clone();
+
+        screen = screen.notice(
+            Callout::new(CalloutTone::Warn, warnings.join("\n")).action(
+                IconButton::new("dashboard-warnings-hide", IconName::X, strings.common.hide)
+                    .variant(ButtonVariant::Discreet)
+                    .glyph(12.)
+                    .on_click(move |_, _, cx| {
+                        dismisser.update(cx, |store, cx| store.warn(Vec::new(), cx));
+                    }),
+            ),
+        );
+    }
+
     if let Some(server) = held_server.as_ref()
         && let Some(need) = needs_securing(server, machine.sudo)
     {
@@ -254,6 +287,7 @@ pub fn screen(window: &mut Window, cx: &mut App) -> AnyElement {
         .aside(aside)
         .child(machine::machine(
             machine,
+            &history,
             projects_ram,
             snapshot.projects.len(),
             running,

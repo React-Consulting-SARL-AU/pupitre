@@ -9,13 +9,16 @@ use crate::stream::{Reader, TIMEOUT as STREAM_TIMEOUT, Writer};
 
 const DATA_DIR: &str = "/var/lib/mysql";
 
-const SYSTEM_DATABASES: [&str; 4] = ["mysql", "sys", "information_schema", "performance_schema"];
+pub(super) const SYSTEM_DATABASES: [&str; 4] = ["mysql", "sys", "information_schema", "performance_schema"];
 
 const SYSTEM_ACCOUNTS: [&str; 8] =
     ["root", "mysql.sys", "mysql.session", "mysql.infoschema", "mariadb.sys", "debian-sys-maint", "PUBLIC", ""];
 
 pub fn databases(ctx: &Context) -> Result<Vec<String>> {
-    let out = sys::exec(ctx, Command::new(&["mysql", "--protocol=socket", "-N", "-B", "-e", "SHOW DATABASES"]))?;
+    let out = sys::exec(
+        ctx,
+        Command::new(&["mysql", "--protocol=socket", "--default-character-set=utf8mb4", "-N", "-B", "-e", "SHOW DATABASES"]),
+    )?;
 
     Ok(out
         .stdout
@@ -125,7 +128,7 @@ fn digests_as_hex(ctx: &Context) -> &'static str {
     "SET SESSION print_identified_with_as_hex = ON; "
 }
 
-fn ask(ctx: &Context, statement: &str) -> Result<Vec<String>> {
+pub(super) fn ask(ctx: &Context, statement: &str) -> Result<Vec<String>> {
     let out = sys::exec(ctx, Command::new(&["mysql", "--protocol=socket", "-N", "-B", "--raw", "-e", statement]))?;
 
     Ok(out.stdout.split('\n').map(|line| line.trim_end_matches('\r')).filter(|line| !line.is_empty()).map(String::from).collect())

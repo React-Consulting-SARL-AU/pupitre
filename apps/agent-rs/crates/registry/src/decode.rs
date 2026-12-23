@@ -3,7 +3,7 @@ use std::fmt;
 
 use gocompat::json::{Map, Value};
 
-use crate::{Process, Project, Route, Row};
+use crate::{Naming, Process, Project, Route, Row};
 
 /// encoding/json's UnmarshalTypeError, worded as Go words it: a migration reports it as is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,8 +108,20 @@ fn project_in(scope: &Scope, value: &Value) -> Decoded<Project> {
         boot: boolean(&at("boot"), field(fields, "boot"))?,
         runtimes: runtimes(&at("runtimes"), field(fields, "runtimes"))?,
         protected: boolean(&at("protected"), field(fields, "protected"))?,
+        naming: naming(&at("naming"), field(fields, "naming"))?,
         local: false,
     })
+}
+
+fn naming(scope: &Scope, value: Option<&Value>) -> Decoded<Option<Naming>> {
+    let Some(fields) = object(scope, value.unwrap_or(&Value::Null), "registry.Naming")? else {
+        return Ok(None);
+    };
+
+    let at = |name: &str| scope.enter("Naming", name);
+    let held = Naming::new(&string(&at("prefix"), field(fields, "prefix"))?, &string(&at("suffix"), field(fields, "suffix"))?);
+
+    Ok(Some(held).filter(|naming| !naming.is_empty()))
 }
 
 fn process(scope: &Scope, value: &Value) -> Decoded<Process> {

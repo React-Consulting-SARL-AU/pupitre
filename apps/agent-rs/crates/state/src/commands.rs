@@ -4,7 +4,7 @@ use std::sync::Arc;
 use contract::{Diag, DoctorCheck, FileRead, Process, ProcessInstall, ProjectCheckout, ProjectInstall, Session};
 use i18n::t;
 use protocol::{Context, Fields, Server};
-use registry::{LOOPBACK, ROOT_DIR, RouteRequest};
+use registry::{LOOPBACK, Naming, ROOT_DIR, RouteRequest};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +19,8 @@ struct ListResult {
 struct RemoveResult {
     name: String,
     dir: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    warnings: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -87,6 +89,19 @@ struct ProcessParams {
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
+struct NamingParams {
+    prefix: String,
+    suffix: String,
+}
+
+impl From<NamingParams> for Naming {
+    fn from(params: NamingParams) -> Naming {
+        Naming::new(&params.prefix, &params.suffix)
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
 struct AddParams {
     name: String,
     dir: String,
@@ -95,6 +110,7 @@ struct AddParams {
     boot: bool,
     runtimes: Option<BTreeMap<String, String>>,
     protected: Option<bool>,
+    naming: Option<NamingParams>,
     processes: Vec<ProcessParams>,
 }
 
@@ -107,6 +123,7 @@ struct PatchParams {
     boot: Option<bool>,
     runtimes: Option<BTreeMap<String, String>>,
     protected: Option<bool>,
+    naming: Option<NamingParams>,
     processes: Option<Vec<ProcessParams>>,
 }
 
@@ -224,6 +241,7 @@ pub fn register_commands(server: &mut Server, reader: Arc<Reader>) {
             boot: params.boot,
             runtimes: params.runtimes,
             protected: params.protected.unwrap_or(true),
+            naming: params.naming.map(Naming::from),
             ..registry::Project::default()
         };
 
@@ -239,6 +257,7 @@ pub fn register_commands(server: &mut Server, reader: Arc<Reader>) {
             runtimes: params.patch.runtimes,
             protected: params.patch.protected,
             processes: params.patch.processes.map(processes),
+            naming: params.patch.naming.map(Naming::from),
         };
 
         reader.update(&params.name, patch)
@@ -249,7 +268,7 @@ pub fn register_commands(server: &mut Server, reader: Arc<Reader>) {
     handle(server, "project.remove", reader, |reader, _, params: Params| {
         let removed = reader.remove(&params.name)?;
 
-        Ok(RemoveResult { name: removed.name, dir: removed.dir })
+        Ok(RemoveResult { name: removed.project.name, dir: removed.project.dir, warnings: removed.warnings })
     });
 
     handle(server, "project.up", reader, |reader, _, params: Params| reader.up(&params.name, &params.process));

@@ -16,7 +16,9 @@ fn contract_def(name: &str) -> Value {
 pub fn tool_schema(tool: &str) -> Option<Value> {
     let fields = match tool {
         "servers" | "forward_list" => vec![],
-        "catalog" | "project_list" => vec![("server", server(), true)],
+        "catalog" | "project_list" | "port_list" | "server_reboot" => {
+            vec![("server", server(), true)]
+        }
         "project_detect" => vec![
             ("server", server(), true),
             ("repo", non_empty(), false),
@@ -33,7 +35,9 @@ pub fn tool_schema(tool: &str) -> Option<Value> {
             ("server", server(), true),
             ("project", contract_def("ProjectAddParams"), true),
         ],
-        "project_update" => return Some(project_update()),
+        "project_update" => return Some(on_a_server("ProjectUpdateParams")),
+        "db_list" => return Some(on_a_server("DbListParams")),
+        "db_export" | "db_drop" => return Some(on_a_server("DbDropParams")),
         "project_remove" => vec![("server", server(), true), ("name", project_name(), true)],
         "forward_open" => vec![
             ("server", server(), true),
@@ -68,9 +72,9 @@ pub fn tool_schema(tool: &str) -> Option<Value> {
     Some(strict_object(fields))
 }
 
-/// `ProjectUpdateParamsSchema.extend({ server })`: the project's own fields first, `server` last.
-fn project_update() -> Value {
-    let mut schema = contract_def("ProjectUpdateParams");
+/// The command's own schema with `.extend({ server })`: its fields first, `server` last.
+fn on_a_server(params: &str) -> Value {
+    let mut schema = contract_def(params);
 
     schema["properties"]["server"] = server();
 
@@ -174,6 +178,14 @@ mod tests {
             tool_schema("project_update").map(|s| s["required"].clone()),
             Some(json!(["name", "patch", "server"]))
         );
+        assert_eq!(
+            tool_schema("db_drop").map(|s| s["required"].clone()),
+            Some(json!(["engine", "name", "server"]))
+        );
+        assert_eq!(
+            tool_schema("db_list").map(|s| s["properties"]["engine"]["enum"].clone()),
+            Some(json!(["mysql", "postgres", "mongodb"]))
+        );
     }
 
     #[test]
@@ -184,9 +196,11 @@ mod tests {
             add["properties"]["project"]["required"],
             json!(["name", "dir", "processes"])
         );
-        assert_eq!(
-            add["properties"]["project"]["properties"]["processes"]["minItems"],
-            1
+        assert!(
+            add["properties"]["project"]["properties"]["processes"]
+                .get("minItems")
+                .is_none(),
+            "a project may start nothing"
         );
         assert!(CONTRACT["$defs"].get("ProjectAddParams").is_some());
     }

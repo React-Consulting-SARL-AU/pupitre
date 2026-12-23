@@ -5,8 +5,8 @@ use gpui::{
 };
 use ui::scale::u;
 use ui::{
-    ActiveTheme, Button, ButtonSize, IconName, Menu, MenuItem, MenuTrigger, Panel, ServiceLogo,
-    StatePill, TypeExt,
+    ActiveTheme, Button, ButtonSize, IconName, Label, Menu, MenuItem, MenuTrigger, Panel,
+    ServiceLogo, StatePill, TypeExt,
 };
 
 use crate::format::{memory, uptime};
@@ -53,7 +53,9 @@ pub fn live_addresses(project: &Project) -> Vec<LiveAddress> {
 /// What a card names under the project: the published host, or each process's port, and the branch.
 pub fn reach(project: &Project) -> String {
     let main = project.processes.first();
-    let shown = if project.processes.len() > 1 {
+    let shown = if project.is_bare() {
+        project.dir.clone()
+    } else if project.processes.len() > 1 {
         project
             .processes
             .iter()
@@ -193,12 +195,17 @@ pub fn project_card(project: &Project, store: &Entity<DashboardStore>, cx: &App)
                 .flex_none()
                 .items_end()
                 .gap_1()
-                .child(StatePill::new(
-                    ElementId::Name(format!("card-state-{}", project.name).into()),
-                    look.shape,
-                    look.tone,
-                    state_word(strings, project.state),
-                ))
+                .child(if project.is_bare() {
+                    Label::new(strings.state.project_bare).into_any_element()
+                } else {
+                    StatePill::new(
+                        ElementId::Name(format!("card-state-{}", project.name).into()),
+                        look.shape,
+                        look.tone,
+                        state_word(strings, project.state),
+                    )
+                    .into_any_element()
+                })
                 .when(!usage.is_empty(), |column| {
                     column.child(
                         div()
@@ -285,20 +292,22 @@ pub fn project_card(project: &Project, store: &Entity<DashboardStore>, cx: &App)
         .on_click(move |_, _, cx| store.update(cx, |store, cx| store.act(Action::Down, &name, cx)))
     });
 
+    let gestures = (!project.is_bare()).then(|| {
+        div()
+            .mt_3()
+            .flex()
+            .flex_wrap()
+            .gap(u(6.))
+            .child(primary)
+            .children(stop)
+            .children(open(project, cx))
+    });
+
     Panel::new()
         .min_w_0()
         .child(head)
         .children(processes)
-        .child(
-            div()
-                .mt_3()
-                .flex()
-                .flex_wrap()
-                .gap(u(6.))
-                .child(primary)
-                .children(stop)
-                .children(open(project, cx)),
-        )
+        .children(gestures)
         .into_any_element()
 }
 
@@ -325,6 +334,18 @@ mod tests {
 
         assert_eq!(addresses.len(), 1);
         assert_eq!(addresses[0].url, "https://flyleaf-api.atelier.example");
+    }
+
+    #[test]
+    fn a_project_without_a_process_is_named_by_its_folder() {
+        let bare = Project {
+            processes: Vec::new(),
+            dir: "flyleaf/ui-kit".into(),
+            ..project("flyleaf-api")
+        };
+
+        assert_eq!(reach(&bare), "flyleaf/ui-kit · main");
+        assert!(live_addresses(&bare).is_empty());
     }
 
     #[test]

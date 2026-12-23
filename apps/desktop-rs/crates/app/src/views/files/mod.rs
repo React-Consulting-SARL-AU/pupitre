@@ -9,6 +9,8 @@ pub mod paths;
 mod preview;
 mod problem;
 pub mod remote;
+pub mod removals;
+mod removals_panel;
 mod row;
 #[cfg(all(test, target_os = "macos"))]
 mod screenshots;
@@ -29,6 +31,8 @@ use crate::runtime::Runtime;
 use crate::stores::navigation::{Navigation, ProjectTab, View};
 use crate::stores::servers::Servers;
 use crate::views::files::browser::FileBrowser;
+use crate::views::files::removals::Removals;
+use crate::views::files::removals_panel::RemovalsPanel;
 use crate::views::files::store::Files;
 use crate::views::scaffold::Screen;
 use crate::views::transfers;
@@ -64,6 +68,13 @@ fn browser(server: &str, cx: &mut App) -> Entity<FileBrowser> {
         .push((server.to_owned(), browser.clone()));
 
     browser
+}
+
+/// The deletions under way on every server, for the sidebar.
+pub fn removals_panel(cx: &mut App) -> AnyElement {
+    let removals = Removals::get(|cx| Rc::new(Runtime::client(cx)), cx);
+
+    RemovalsPanel::get(removals, cx).into_any_element()
 }
 
 /// Electron's `FilesScreen`: the server's files from the agent's root, never a path this side chose.

@@ -15,6 +15,7 @@ use crate::stores::navigation::{Navigation, View};
 use crate::stores::snapshot::Snapshot;
 use crate::views::install::duration::spoken;
 use crate::views::project::fields::bound;
+use crate::views::project::processes::nothing_detected;
 use crate::views::project_add::folder_create::{folder_dialog, new_folder_button};
 use crate::views::project_add::repos::repos;
 use crate::views::project_add::store::{Detection, GITHUB_TOOL, ProjectAdd, SourceKind};
@@ -183,6 +184,12 @@ pub fn source_status(form: &ProjectAdd, cx: &Context<ProjectAdd>) -> Option<AnyE
         }
         Detection::Read { result, .. } => {
             let words = match result.processes.as_slice() {
+                _ if nothing_detected(result) => if form.takes_bare() {
+                    strings.form_source_read_nothing
+                } else {
+                    strings.form_source_read_nothing_old
+                }
+                .to_owned(),
                 [only] => match only.port_hint {
                     Some(port) => fill(
                         strings.form_source_read,

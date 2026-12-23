@@ -197,9 +197,9 @@ describe("MachineSchema, ServiceSchema, ProjectSchema, SessionSchema", () => {
     ).toBe(false)
   })
 
-  it("requires one process at the least, and takes partial only on the project", () => {
+  it("reads a project without a process, and takes partial only on the project", () => {
     expect(ProjectSchema.safeParse({ ...project, processes: [] }).success).toBe(
-      false
+      true
     )
     expect(
       ProjectSchema.safeParse({ ...project, state: "partial" }).success
@@ -245,7 +245,7 @@ describe("MachineSchema, ServiceSchema, ProjectSchema, SessionSchema", () => {
     expect(
       ProjectRegistrationSchema.safeParse({ ...registration, processes: [] })
         .success
-    ).toBe(false)
+    ).toBe(true)
     expect(
       ProjectRegistrationSchema.safeParse({
         ...registration,

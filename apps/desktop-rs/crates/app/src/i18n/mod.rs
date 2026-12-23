@@ -23,6 +23,7 @@ mod key_approvals;
 mod mcp;
 mod menu;
 mod onboarding;
+mod ports;
 mod project;
 mod project_add;
 mod project_config;
@@ -67,6 +68,7 @@ pub use key_approvals::KeyApprovals;
 pub use mcp::Mcp;
 pub use menu::Menu;
 pub use onboarding::Onboarding;
+pub use ports::Ports;
 pub use project::Project;
 pub use project_add::ProjectAdd;
 pub use project_config::ProjectConfig;
@@ -180,6 +182,7 @@ pub struct Strings {
     pub mcp: Mcp,
     pub menu: Menu,
     pub onboarding: Onboarding,
+    pub ports: Ports,
     pub project: Project,
     pub project_add: ProjectAdd,
     pub project_config: ProjectConfig,
@@ -222,6 +225,7 @@ static EN: Strings = Strings {
     mcp: mcp::EN,
     menu: menu::EN,
     onboarding: onboarding::EN,
+    ports: ports::EN,
     project: project::EN,
     project_add: project_add::EN,
     project_config: project_config::EN,
@@ -264,6 +268,7 @@ static FR: Strings = Strings {
     mcp: mcp::FR,
     menu: menu::FR,
     onboarding: onboarding::FR,
+    ports: ports::FR,
     project: project::FR,
     project_add: project_add::FR,
     project_config: project_config::FR,

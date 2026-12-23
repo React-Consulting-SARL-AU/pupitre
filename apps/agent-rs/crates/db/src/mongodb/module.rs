@@ -137,7 +137,7 @@ impl modules::Module for Module {
         create_app_user(ctx, &previous)?;
         store_password(ctx)?;
 
-        import_dumps(ctx, String::new(), false)?;
+        import_dumps(ctx, String::new(), String::new(), false)?;
 
         Ok(())
     }
@@ -363,7 +363,9 @@ fn create_app_user(ctx: &Context, previous: &str) -> Result<()> {
     })
 }
 
-fn import_dumps(ctx: &Context, only: String, force: bool) -> Result<Vec<String>> {
+fn import_dumps(ctx: &Context, only: String, into: String, force: bool) -> Result<Vec<String>> {
+    let replaces = !into.is_empty();
+
     let load = |dump: &File| -> Result<()> {
         with_credentials(ctx, |credentials| {
             let mut argv = vec!["mongorestore".to_string()];
@@ -374,6 +376,10 @@ fn import_dumps(ctx: &Context, only: String, force: bool) -> Result<Vec<String>>
                 argv.push("--gzip".into());
             }
 
+            if replaces {
+                argv.push("--drop".into());
+            }
+
             sys::exec(ctx, Command { argv, stdin_path: dump.path.clone(), ..Command::default() })?;
 
             Ok(())
@@ -381,7 +387,7 @@ fn import_dumps(ctx: &Context, only: String, force: bool) -> Result<Vec<String>>
     };
 
     let options =
-        Options { patterns: vec!["*.archive".into(), "*.archive.gz".into()], native_gzip: true, only, force, load: Box::new(load) };
+        Options { patterns: vec!["*.archive".into(), "*.archive.gz".into()], native_gzip: true, only, into, force, load: Box::new(load) };
 
     dumps::import(ctx, &options)
 }
@@ -429,10 +435,10 @@ pub fn dump(ctx: &Context, name: &str) -> Result<(String, i64)> {
     })
 }
 
-pub fn import(ctx: &Context, name: &str) -> Result<Vec<String>> {
+pub fn import(ctx: &Context, name: &str, into: &str) -> Result<Vec<String>> {
     require_installed(ctx)?;
 
-    import_dumps(ctx, name.to_string(), !name.is_empty())
+    import_dumps(ctx, name.to_string(), into.to_string(), !name.is_empty())
 }
 
 /// mongosh reads a script only from argv or a file, so the password rides the environment and a first --eval signs in with it:
@@ -461,7 +467,7 @@ pub fn query(ctx: &Context, name: &str, statement: &str) -> Result<QueryResult> 
     ))
 }
 
-fn require_installed(ctx: &Context) -> Result<()> {
+pub(super) fn require_installed(ctx: &Context) -> Result<()> {
     if !apt::installed(ctx, PKG) {
         return Err(not_installed(ID, "MongoDB").into());
     }

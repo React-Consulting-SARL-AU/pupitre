@@ -1,4 +1,7 @@
-use gpui::TestAppContext;
+use std::sync::{Arc, Mutex};
+
+use gpui::{Entity, TestAppContext};
+use serde_json::{Value, json};
 
 use super::*;
 use crate::i18n::Locale;
@@ -7,7 +10,8 @@ use crate::stores::navigation::View;
 use crate::testing::{self, shell_window};
 use crate::views::forwards::store::Forwards;
 use crate::views::services::store::{
-    Control, ServiceDetail, database_of_dump, database_shell, engine_of, exposure_of,
+    Control, Doing, ServiceDetail, database_of_dump, database_of_export, database_shell, engine_of,
+    exposure_of,
 };
 use crate::views::services::tabs::{self, ServiceTab};
 use crate::views::terminals::{Row, Terminals};
@@ -428,4 +432,233 @@ fn a_refused_export_is_said_and_a_refused_listing_offers_to_read_again(cx: &mut 
         assert!(store.database.is_none());
         assert!(matches!(store.dumps, Some(Load::Refused(_))));
     });
+}
+
+#[test]
+fn an_export_goes_back_into_the_database_it_was_taken_from() {
+    assert_eq!(database_of_export("shop_20260101-1200.sql"), Some("shop"));
+    assert_eq!(
+        database_of_export("my-shop_2_20260101-1200.archive.gz"),
+        Some("my-shop_2")
+    );
+    assert_eq!(database_of_export("dump_shop_20260101.sql"), None);
+    assert_eq!(database_of_export("shop.sql"), None);
+    assert!(exportable("my-shop_2"));
+    assert!(!exportable("-shop") && !exportable("a.b") && !exportable("") && !exportable("café"));
+}
+
+const CAPABLE: [&str; 6] = [
+    "service.status",
+    "db.list",
+    "db.drop",
+    "db.dump",
+    "db.import",
+    "db.shell",
+];
+
+/// An engine holding billing and shop, that remembers what it was asked.
+#[derive(Default)]
+struct Engine {
+    capabilities: Vec<&'static str>,
+    state: &'static str,
+    refuses_deletion: bool,
+    gone: bool,
+    asked: Vec<(String, Value)>,
+}
+
+impl Engine {
+    fn answer(&mut self, cmd: &str, params: &Value) -> Result<Value, Value> {
+        if cmd.starts_with("db.") {
+            self.asked.push((cmd.to_owned(), params.clone()));
+        }
+
+        Ok(match cmd {
+            "hello" => json!({
+                "agent_version": "9.9.9", "protocol": 3, "license": "valid",
+                "capabilities": self.capabilities,
+            }),
+            "service.status" => json!({
+                "id": "db.postgres", "name": "PostgreSQL", "state": self.state,
+                "configured": true, "credentials": {},
+            }),
+            "db.list" if self.gone => json!({ "databases": [{ "name": "billing" }] }),
+            "db.list" => json!({ "databases": [{ "name": "billing" }, { "name": "shop" }] }),
+            "db.drop" if self.refuses_deletion => {
+                return Err(json!({ "code": "bad_request", "message": "still used" }));
+            }
+            "db.drop" => {
+                self.gone = true;
+                json!({ "dropped": params["name"] })
+            }
+            "db.dump" => json!({
+                "path": "/home/dev/dumps/shop_20260101-1200.dump", "size_bytes": 42,
+            }),
+            "db.import" => {
+                self.gone = false;
+                json!({ "imported": ["shop"] })
+            }
+            _ => return Err(json!({ "code": "unknown_command", "message": cmd })),
+        })
+    }
+}
+
+/// The service's page on that engine, its Database tab open.
+fn page_on(engine: Engine, cx: &mut TestAppContext) -> (Entity<ServicesStore>, Arc<Mutex<Engine>>) {
+    let engine = Arc::new(Mutex::new(engine));
+    let answering = engine.clone();
+
+    cx.update(|cx| {
+        testing::app(Locale::En, cx);
+        testing::show_recording("demo-atelier", cx);
+    });
+    testing::answered_by(
+        move |cmd, params| {
+            answering
+                .lock()
+                .unwrap_or_else(|error| panic!("{error}"))
+                .answer(cmd, params)
+        },
+        cx,
+    );
+
+    let store = cx.update(ServicesStore::get);
+
+    store.update(cx, |store, cx| store.show("db.postgres", cx));
+    testing::wait(cx, |cx| {
+        store.read_with(cx, |store, _| store.detail().ready().is_some())
+    });
+    store.update(cx, |store, cx| store.set_tab(ServiceTab::Database, cx));
+
+    (store, engine)
+}
+
+fn names(store: &Entity<ServicesStore>, cx: &mut TestAppContext) -> Vec<String> {
+    store.read_with(cx, |store, cx| {
+        if store.is_listing(cx) {
+            return Vec::new();
+        }
+
+        store
+            .databases()
+            .and_then(Load::ready)
+            .into_iter()
+            .flatten()
+            .map(|database| database.name.clone())
+            .collect()
+    })
+}
+
+fn asked(engine: &Arc<Mutex<Engine>>) -> Vec<(String, Value)> {
+    engine
+        .lock()
+        .unwrap_or_else(|error| panic!("{error}"))
+        .asked
+        .clone()
+}
+
+#[gpui::test]
+fn the_list_is_read_when_the_tab_opens_and_again_after_each_gesture(cx: &mut TestAppContext) {
+    let (store, engine) = page_on(
+        Engine {
+            capabilities: CAPABLE.to_vec(),
+            state: "running",
+            ..Engine::default()
+        },
+        cx,
+    );
+
+    testing::wait(cx, |cx| names(&store, cx) == ["billing", "shop"]);
+
+    store.update(cx, |store, cx| {
+        store.export_database("shop", cx);
+        store.export_database("billing", cx);
+        assert_eq!(store.doing("shop", cx), Some(Doing::Exporting));
+        assert_eq!(store.doing("billing", cx), Some(Doing::Exporting));
+        assert_eq!(store.doing("intranet", cx), None);
+    });
+    testing::wait(cx, |cx| {
+        store.read_with(cx, |store, _| {
+            store.exported("shop").is_some() && store.exported("billing").is_some()
+        })
+    });
+
+    store.update(cx, |store, cx| store.drop_database("shop", cx));
+    testing::wait(cx, |cx| names(&store, cx) == ["billing"]);
+
+    store.update(cx, |store, cx| {
+        store.import(Some("shop_20260101-1200.dump"), cx)
+    });
+    testing::wait(cx, |cx| names(&store, cx) == ["billing", "shop"]);
+
+    assert!(store.read_with(cx, |store, _| store.problem().is_none()));
+    assert!(asked(&engine).contains(&(
+        "db.import".to_owned(),
+        json!({ "engine": "postgres", "name": "shop_20260101-1200.dump", "into": "shop" })
+    )));
+}
+
+#[gpui::test]
+fn a_refused_deletion_is_said_and_the_database_stays(cx: &mut TestAppContext) {
+    let (store, _) = page_on(
+        Engine {
+            capabilities: CAPABLE.to_vec(),
+            state: "running",
+            refuses_deletion: true,
+            ..Engine::default()
+        },
+        cx,
+    );
+
+    testing::wait(cx, |cx| !names(&store, cx).is_empty());
+    store.update(cx, |store, cx| store.drop_database("shop", cx));
+    testing::wait(cx, |cx| {
+        store.read_with(cx, |store, _| store.problem().is_some())
+    });
+    testing::wait(cx, |cx| names(&store, cx) == ["billing", "shop"]);
+}
+
+#[gpui::test]
+fn an_agent_without_the_list_keeps_the_gestures_it_had(cx: &mut TestAppContext) {
+    let (store, engine) = page_on(
+        Engine {
+            capabilities: vec!["service.status", "db.dump", "db.import", "db.shell"],
+            state: "running",
+            ..Engine::default()
+        },
+        cx,
+    );
+
+    assert!(!store.read_with(cx, |store, cx| store.lists_databases(cx)));
+
+    store.update(cx, |store, cx| {
+        store.import(Some("shop_20260101-1200.dump"), cx)
+    });
+    testing::wait(cx, |cx| {
+        store.read_with(cx, |store, _| store.database.is_some())
+    });
+
+    assert_eq!(
+        asked(&engine),
+        [(
+            "db.import".to_owned(),
+            json!({ "engine": "postgres", "name": "shop_20260101-1200" })
+        )]
+    );
+}
+
+#[gpui::test]
+fn a_stopped_engine_is_not_asked_for_its_databases(cx: &mut TestAppContext) {
+    let (store, engine) = page_on(
+        Engine {
+            capabilities: CAPABLE.to_vec(),
+            state: "stopped",
+            ..Engine::default()
+        },
+        cx,
+    );
+
+    testing::settle(&cx.executor());
+
+    assert!(store.read_with(cx, |store, _| store.databases().is_none()));
+    assert!(asked(&engine).is_empty());
 }

@@ -15,7 +15,7 @@
 > {"id":7,"cmd":"db.query","params":{"engine":"redis","name":"2","query":"SADD tags a\nLPUSH tags b"}}
 > {"id":8,"cmd":"db.query","params":{"engine":"redis","name":"shop","query":"DBSIZE"}}
 > {"id":9,"cmd":"db.dump","params":{"engine":"redis"}}
-< {"id":1,"ok":true,"result":{"agent_version":"0.0.0-test","protocol":3,"license":"dev","capabilities":["catalog","db.dump","db.import","db.query","db.shell","db.url","hello","install","install.check","module.config","ping","report","uninstall","upgrade"]}}
+< {"id":1,"ok":true,"result":{"agent_version":"0.0.0-test","protocol":3,"license":"dev","capabilities":["catalog","db.drop","db.dump","db.import","db.list","db.query","db.shell","db.url","hello","install","install.check","module.config","ping","report","uninstall","upgrade"]}}
 < {"id":2,"ok":true,"result":{"output":"count\n-------\n3\n(1 row)\n","truncated":false,"failed":false}}
 < {"id":3,"ok":true,"result":{"output":"ERROR:  relation \"ordres\" does not exist","truncated":false,"failed":true}}
 < {"id":4,"ok":false,"error":{"code":"access_refused","message":"MySQL 8 or MariaDB refuses AI agents' queries","fix":"The server's owner turns on \"AI agents' access\" in the settings of MySQL 8 or MariaDB, in the Pupitre app."}}

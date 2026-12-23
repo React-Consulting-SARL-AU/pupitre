@@ -1,13 +1,16 @@
 use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use contract::Event;
 use contract::schema::{
     FsListResult, FsListResultEntriesItem as Entry, FsReadResult, FsReadResultMediaType as Media,
-    FsRemoveResult, FsStatResult, FsStatResultKind as Kind, FsWriteResult,
+    FsStatResult, FsStatResultKind as Kind, FsWriteResult,
 };
-use gpui::{App, AppContext, Context, Entity, Global, Image, ImageFormat, Task};
+use gpui::{
+    App, AppContext, Context, Entity, Global, Image, ImageFormat, SharedString, Subscription, Task,
+};
 use serde_json::{Value, json};
 
 use crate::memory::{recall, remember};
@@ -15,6 +18,7 @@ use crate::views::files::bytes::{Receipt, base64_of, checked_bytes, text_of};
 use crate::views::files::paths::{Sort, parent_of, under, within};
 use crate::views::files::problem::Problem;
 use crate::views::files::remote::{Shared, call, stat, work_root};
+use crate::views::files::removals::{Gone, Removals};
 
 pub const MEMORY_KEY: &str = "files";
 
@@ -26,7 +30,7 @@ pub enum Listing {
     },
     Read {
         path: String,
-        entries: Vec<Entry>,
+        entries: Rc<Vec<Entry>>,
         truncated: bool,
     },
     Failed {
@@ -55,7 +59,7 @@ pub enum Preview {
     Text {
         path: String,
         stat: FsStatResult,
-        text: String,
+        text: SharedString,
         sha256: String,
     },
     Image {
@@ -158,6 +162,8 @@ pub struct Files {
     behind: Vec<String>,
     ahead: Vec<String>,
     parked: HashMap<(String, String), Parked>,
+    pub removals: Entity<Removals>,
+    _removed: Subscription,
 }
 
 struct Held(Entity<Files>);
@@ -165,7 +171,9 @@ struct Held(Entity<Files>);
 impl Global for Held {}
 
 impl Files {
-    pub fn new(remote: Shared, cx: &App) -> Self {
+    pub fn new(remote: Shared, cx: &mut Context<Self>) -> Self {
+        let removals = Removals::get(|_| remote.clone(), cx);
+        let removed = cx.subscribe(&removals, |this, _, gone: &Gone, cx| this.gone(gone, cx));
         let kept = recall(cx, MEMORY_KEY);
         let sort = kept
             .as_ref()
@@ -195,6 +203,8 @@ impl Files {
             behind: Vec::new(),
             ahead: Vec::new(),
             parked: HashMap::new(),
+            removals,
+            _removed: removed,
         }
     }
 
@@ -420,7 +430,7 @@ impl Files {
                 this.listing = match answer {
                     Ok(read) => Listing::Read {
                         path,
-                        entries: read.entries,
+                        entries: Rc::new(read.entries),
                         truncated: read.truncated,
                     },
                     Err(error) => Listing::Failed {
@@ -536,9 +546,17 @@ impl Files {
             let chunks =
                 std::mem::take(&mut *chunks.lock().unwrap_or_else(PoisonError::into_inner));
 
+            let preview = {
+                let path = path.clone();
+
+                cx.background_executor()
+                    .spawn(async move { arrived(path, stat, answer, &chunks) })
+                    .await
+            };
+
             let _ = this.update(cx, |this, cx| {
                 if this.shown(&path) {
-                    this.preview = arrived(path, stat, answer, &chunks);
+                    this.preview = preview;
                     cx.notify();
                 }
             });
@@ -565,7 +583,7 @@ impl Files {
             return;
         };
 
-        let draft = (&text != read).then_some(text);
+        let draft = (read.as_ref() != text).then_some(text);
 
         if draft != self.draft {
             self.draft = draft;
@@ -653,7 +671,7 @@ impl Files {
 
         *sha256 = written.sha256;
         stat.size_bytes = u64::from(written.size_bytes);
-        *text = sent;
+        *text = sent.into();
         self.write = Write::Written {
             at: SystemTime::now(),
         };
@@ -736,44 +754,38 @@ impl Files {
         })
     }
 
+    /// Handed to `Removals`, which outlives this folder, this page and this server.
     pub fn remove(&mut self, path: String, recursive: bool, cx: &mut Context<Self>) {
         let Some(server) = self.server.clone() else {
             return;
         };
-        let remote = self.remote.clone();
-        let params = if recursive {
-            json!({ "path": path, "recursive": true })
-        } else {
-            json!({ "path": path })
-        };
 
         self.problem = None;
+        self.removals.update(cx, |removals, cx| {
+            removals.remove(&server, &path, recursive, cx);
+        });
         cx.notify();
+    }
 
-        cx.spawn(async move |this, cx| {
-            let answer: Result<FsRemoveResult, _> =
-                call(&remote, &server, "fs.remove", params).await;
+    fn gone(&mut self, gone: &Gone, cx: &mut Context<Self>) {
+        if self.server.as_ref() != Some(&gone.server) {
+            return;
+        }
 
-            let _ = this.update(cx, |this, cx| {
-                match answer {
-                    Err(error) => this.problem = Some(error.into()),
-                    Ok(_) => {
-                        let shown = this.preview.path().is_some_and(|shown| {
-                            shown == path || shown.starts_with(&format!("{path}/"))
-                        });
+        let below =
+            |path: Option<&str>| path.is_some_and(|path| within(&gone.path, path).is_some());
 
-                        if shown {
-                            this.close(cx);
-                        }
+        if below(self.preview.path()) {
+            self.close(cx);
+        }
 
-                        this.refresh(cx).detach();
-                    }
-                }
+        let parent = parent_of(&gone.path);
 
-                cx.notify();
-            });
-        })
-        .detach();
+        if below(self.listing.path()) {
+            self.browse(parent, cx);
+        } else if self.listing.path() == Some(parent.as_str()) {
+            self.refresh(cx).detach();
+        }
     }
 
     pub fn make_folder(&mut self, name: &str, cx: &mut Context<Self>) -> Task<Option<Problem>> {
@@ -889,7 +901,7 @@ fn arrived(
             return Preview::Text {
                 path,
                 stat,
-                text: text_of(&bytes),
+                text: text_of(&bytes).into(),
                 sha256: read.sha256,
             };
         }

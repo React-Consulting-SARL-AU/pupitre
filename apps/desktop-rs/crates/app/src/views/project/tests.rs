@@ -278,3 +278,23 @@ fn the_demo_account_already_holds_the_recorded_names(cx: &mut TestAppContext) {
         Ok(1)
     );
 }
+
+#[gpui::test]
+fn a_folder_without_a_repository_still_opens_in_an_editor(cx: &mut TestAppContext) {
+    let page = opened("vite-starter", cx);
+    let mut git = demo::recording("demo-atelier")
+        .and_then(|recording| recording.git.get("intranet").cloned())
+        .unwrap_or_else(|| panic!("no git for intranet"));
+
+    git.repo = false;
+    git.root = String::new();
+
+    cx.update(|cx| {
+        let page = page.read(cx);
+
+        assert_eq!(
+            Some(page.folder(&git, cx)),
+            page.project(cx).map(|project| project.path)
+        );
+    });
+}

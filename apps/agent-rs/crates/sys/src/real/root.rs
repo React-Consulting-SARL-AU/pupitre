@@ -697,18 +697,24 @@ impl Root {
     }
 
     pub fn remove_all(&self, name: &str) -> Result<()> {
+        self.remove_all_counted(name).map(|_| ())
+    }
+
+    /// remove_all, telling how many entries it took away.
+    pub fn remove_all_counted(&self, name: &str) -> Result<i64> {
+        let mut removed = 0;
         let name = name.trim_end_matches('/');
         if name == "." || name.ends_with("/.") {
             return Err(Error::io("RemoveAll", name, errno(libc::EINVAL)));
         }
 
-        let source = match self.walk(name, 0, None, |parent, base, _| remove_all_from(parent, base).map_err(Fault::Os)) {
-            Ok(()) => return Ok(()),
+        let source = match self.walk(name, 0, None, |parent, base, _| remove_all_from(parent, base, &mut removed).map_err(Fault::Os)) {
+            Ok(()) => return Ok(removed),
             Err(Walk::Os(source) | Walk::Path { source, .. }) => source,
         };
 
         if is_not_exist(&source) {
-            return Ok(());
+            return Ok(removed);
         }
 
         Err(Error::io("RemoveAll", name, source))
@@ -776,9 +782,12 @@ fn remove_at(parent: RawFd, name: &str) -> io::Result<()> {
 }
 
 /// removeAllFrom, returning the underlying error RemoveAll keeps.
-fn remove_all_from(parent: RawFd, base: &str) -> io::Result<()> {
+fn remove_all_from(parent: RawFd, base: &str, removed: &mut i64) -> io::Result<()> {
     let unlink = match unlink_at(parent, base, 0) {
-        Ok(()) => return Ok(()),
+        Ok(()) => {
+            *removed += 1;
+            return Ok(());
+        }
         Err(error) if is_not_exist(&error) => return Ok(()),
         Err(error) => error,
     };
@@ -818,7 +827,7 @@ fn remove_all_from(parent: RawFd, base: &str) -> io::Result<()> {
             let mut failed = 0;
 
             for (name, _) in &names {
-                if let Err(error) = remove_all_from(listing.fd(), name) {
+                if let Err(error) = remove_all_from(listing.fd(), name, removed) {
                     failed += 1;
                     recursed.get_or_insert(error);
                 }
@@ -837,7 +846,10 @@ fn remove_all_from(parent: RawFd, base: &str) -> io::Result<()> {
     }
 
     match unlink_at(parent, base, libc::AT_REMOVEDIR) {
-        Ok(()) => Ok(()),
+        Ok(()) => {
+            *removed += 1;
+            Ok(())
+        }
         Err(error) if is_not_exist(&error) => Ok(()),
         Err(error) => Err(recursed.unwrap_or(error)),
     }

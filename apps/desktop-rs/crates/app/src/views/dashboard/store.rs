@@ -5,12 +5,13 @@ use serde_json::Value;
 
 use crate::runtime::Runtime;
 use crate::stores::pending::{Gestures, Pending};
+use crate::stores::restarts;
+pub use crate::stores::restarts::REBOOT;
 use crate::stores::servers::{Servers, Switched};
 use crate::stores::snapshot::Snapshot;
 
 /// The agent's own word for every declared project at once.
 pub const ALL: &str = "all";
-pub const REBOOT: &str = "reboot";
 pub const CLEAN: &str = "sessions.clean";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +35,8 @@ impl Action {
 pub struct DashboardStore {
     pending: Pending,
     problem: Option<CallError>,
+    /// What a removal left behind, once the project's own page is gone.
+    warnings: Vec<String>,
 }
 
 struct Held(Entity<DashboardStore>);
@@ -57,6 +60,7 @@ impl DashboardStore {
         let store = cx.new(|cx| {
             cx.subscribe(&servers, |store: &mut Self, _, _: &Switched, cx| {
                 store.problem = None;
+                store.warnings.clear();
                 cx.notify();
             })
             .detach();
@@ -64,6 +68,7 @@ impl DashboardStore {
             Self {
                 pending: Pending::default(),
                 problem: None,
+                warnings: Vec::new(),
             }
         });
 
@@ -86,6 +91,15 @@ impl DashboardStore {
 
     pub fn dismiss(&mut self, cx: &mut Context<Self>) {
         self.problem = None;
+        cx.notify();
+    }
+
+    pub fn warnings(&self) -> &[String] {
+        &self.warnings
+    }
+
+    pub fn warn(&mut self, warnings: Vec<String>, cx: &mut Context<Self>) {
+        self.warnings = warnings;
         cx.notify();
     }
 
@@ -115,9 +129,17 @@ impl DashboardStore {
         self.run(CLEAN, cx);
     }
 
-    /// The channel drops before the reboot answers, so a dropped channel is the success.
+    /// Once accepted, the restart belongs to the whole app; only a refusal stays here.
     pub fn reboot(&mut self, cx: &mut Context<Self>) {
-        self.run(REBOOT, cx);
+        let Some(server) = active(cx) else {
+            return;
+        };
+        let asked = restarts::ask(&server, cx);
+
+        self.problem = None;
+        self.gesture(REBOOT, cx, asked, |store, answer, _| {
+            store.problem = answer.err();
+        });
     }
 
     fn run(&mut self, command: &'static str, cx: &mut Context<Self>) {
@@ -132,8 +154,8 @@ impl DashboardStore {
         };
 
         self.problem = None;
-        self.gesture(command, cx, work, move |store, answer, cx| {
-            store.problem = answer.err().filter(|error| !dropped(command, error));
+        self.gesture(command, cx, work, |store, answer, cx| {
+            store.problem = answer.err();
             Snapshot::get(cx).update(cx, |snapshot, cx| snapshot.reread(cx));
         });
     }
@@ -141,8 +163,4 @@ impl DashboardStore {
 
 fn active(cx: &App) -> Option<String> {
     Servers::get(cx).read(cx).active().map(str::to_owned)
-}
-
-fn dropped(command: &str, error: &CallError) -> bool {
-    command == REBOOT && matches!(error, CallError::Refused(_))
 }

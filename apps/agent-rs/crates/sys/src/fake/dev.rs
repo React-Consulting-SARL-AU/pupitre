@@ -244,6 +244,23 @@ impl FakeState {
         Ok((name, None))
     }
 
+    /// The closed terminal hangs up on the pane's tree; what ignores it goes on, orphaned to init.
+    fn hang_up(&mut self, pid: i64) {
+        let children: Vec<i64> = self.procs.values().filter(|proc| proc.ppid == pid).map(|proc| proc.pid).collect();
+
+        if !self.stubborn.contains(&pid) {
+            self.procs.remove(&pid);
+        }
+
+        for child in children {
+            self.hang_up(child);
+        }
+
+        if let Some(proc) = self.procs.get_mut(&pid) {
+            proc.ppid = 1;
+        }
+    }
+
     fn close_window(&mut self, name: &str) {
         self.dead.remove(name);
         self.split.remove(name);
@@ -251,7 +268,9 @@ impl FakeState {
         self.uptimes.remove(&self.windows.get(name).copied().unwrap_or(0));
 
         let ports = self.ports(name);
-        self.windows.remove(name);
+        if let Some(pane) = self.windows.remove(name) {
+            self.hang_up(pane);
+        }
 
         // A session left without a window ends, as tmux ends it.
         let emptied: Vec<String> = self.views.iter().filter(|(_, view)| view.window == name).map(|(session, _)| session.clone()).collect();

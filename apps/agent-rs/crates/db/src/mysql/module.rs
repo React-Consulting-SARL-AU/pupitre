@@ -94,7 +94,7 @@ impl modules::Module for Module {
         create_accounts(ctx, passwords_changed(ctx))?;
         store_passwords(ctx)?;
 
-        import_dumps(ctx, String::new(), false)?;
+        import_dumps(ctx, String::new(), String::new(), false)?;
 
         Ok(())
     }
@@ -286,7 +286,7 @@ fn create_accounts(ctx: &Context, rotated: bool) -> Result<()> {
     })
 }
 
-fn import_dumps(ctx: &Context, only: String, force: bool) -> Result<Vec<String>> {
+fn import_dumps(ctx: &Context, only: String, into: String, force: bool) -> Result<Vec<String>> {
     let load = |dump: &File| -> Result<()> {
         create_database(ctx, &dump.database)?;
 
@@ -296,7 +296,8 @@ fn import_dumps(ctx: &Context, only: String, force: bool) -> Result<Vec<String>>
         Ok(())
     };
 
-    let options = Options { patterns: vec!["*.sql".into(), "*.sql.gz".into()], native_gzip: false, only, force, load: Box::new(load) };
+    let options =
+        Options { patterns: vec!["*.sql".into(), "*.sql.gz".into()], native_gzip: false, only, into, force, load: Box::new(load) };
 
     dumps::import(ctx, &options)
 }
@@ -340,10 +341,10 @@ pub fn dump(ctx: &Context, name: &str) -> Result<(String, i64)> {
     })
 }
 
-pub fn import(ctx: &Context, name: &str) -> Result<Vec<String>> {
+pub fn import(ctx: &Context, name: &str, into: &str) -> Result<Vec<String>> {
     require_installed(ctx)?;
 
-    import_dumps(ctx, name.to_string(), !name.is_empty())
+    import_dumps(ctx, name.to_string(), into.to_string(), !name.is_empty())
 }
 
 /// The app account on the loopback: root answers only on its socket, to root.
@@ -369,7 +370,7 @@ pub fn query(ctx: &Context, name: &str, statement: &str) -> Result<QueryResult> 
     ))
 }
 
-fn require_installed(ctx: &Context) -> Result<()> {
+pub(super) fn require_installed(ctx: &Context) -> Result<()> {
     if installed_package(ctx).is_none() {
         return Err(not_installed(ID, "MySQL").into());
     }
@@ -427,7 +428,7 @@ pub(super) fn installed_package(ctx: &Context) -> Option<&'static str> {
 }
 
 /// The requested engine drives the installation; the one already there decides the configuration.
-fn engine_of(ctx: &Context) -> &'static str {
+pub(super) fn engine_of(ctx: &Context) -> &'static str {
     match installed_package(ctx) {
         Some(MARIADB_PACKAGE) => MARIADB_ENGINE,
         Some(_) => MYSQL_ENGINE,

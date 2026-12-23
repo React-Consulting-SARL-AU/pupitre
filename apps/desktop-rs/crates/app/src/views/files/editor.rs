@@ -61,6 +61,8 @@ pub(super) struct Search {
 /// Electron's CodeMirror editor on gpui-base's editing engine: line numbers, history, wrapping, colours, find and replace.
 pub struct FileEditor {
     pub path: String,
+    /// The file's text the buffer is known to hold; none once the reader types.
+    given: Option<SharedString>,
     files: Entity<Files>,
     state: Entity<EditorState>,
     pub(super) search: Option<Search>,
@@ -91,6 +93,7 @@ impl FileEditor {
         let changed = [
             cx.subscribe(&state, |this, state, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
+                    this.given = None;
                     let text = state.read(cx).value().to_string();
 
                     this.files.update(cx, |files, cx| files.edit(text, cx));
@@ -102,6 +105,7 @@ impl FileEditor {
 
         Self {
             path,
+            given: None,
             files,
             state,
             search: None,
@@ -110,14 +114,20 @@ impl FileEditor {
     }
 
     /// Only a fresh read replaces the buffer; after a save the buffer already is the file.
-    pub fn take(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn take(&mut self, text: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        if self.given.as_ref() == Some(text) {
+            return;
+        }
+
         let current = self.state.read(cx).value();
 
-        if current.as_ref() != text {
+        if current.as_ref() != text.as_ref() {
             self.state
-                .update(cx, |state, cx| state.set_value(text.to_owned(), window, cx));
+                .update(cx, |state, cx| state.set_value(text.clone(), window, cx));
             self.look(cx);
         }
+
+        self.given = Some(text.clone());
     }
 
     pub(super) fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {

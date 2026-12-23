@@ -13,6 +13,7 @@ import {
   ProcessStateSchema,
   ProjectDirSchema,
   ProjectNameSchema,
+  ProjectNamingSchema,
   ProjectRegistrationSchema,
   ProjectRuntimesSchema,
   ProjectSchema,
@@ -103,10 +104,11 @@ const ProjectPatchSchema = z.strictObject({
   // Replaces the whole map: a missing tool goes back to the machine's default.
   runtimes: ProjectRuntimesSchema.optional(),
   protected: z.boolean().optional(),
-  // Replaces the whole list: a missing process goes, one whose command changed restarts.
+  // Renames every address of the project under the server's domain; sent only to an agent announcing PROJECT_NAMING_CAPABILITY.
+  naming: ProjectNamingSchema.optional(),
+  // Replaces the whole list: a missing process goes, one whose command changed restarts. Emptied only for an agent announcing PROJECT_BARE_CAPABILITY.
   processes: z
     .array(ProcessPatchSchema)
-    .min(1)
     .refine(uniqueProcessIds, "two processes of a project cannot share an id")
     .optional(),
 })
@@ -167,6 +169,8 @@ export type ProjectDetectResult = z.infer<typeof ProjectDetectResultSchema>
 export const ProjectRemoveResultSchema = z.object({
   name: ProjectNameSchema,
   dir: z.string(),
+  // The ports of the project that still answer once it is stopped, each with the program behind it.
+  warnings: z.array(z.string()).optional(),
 })
 
 export type ProjectRemoveResult = z.infer<typeof ProjectRemoveResultSchema>

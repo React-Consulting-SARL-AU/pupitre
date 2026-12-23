@@ -2,8 +2,8 @@ use gpui::{AnyElement, App, Window};
 
 use crate::stores::navigation::View;
 use crate::views::{
-    access, activity, backups, dashboard, files, help, project, project_add, services, settings,
-    terminals,
+    access, activity, backups, dashboard, files, help, ports, project, project_add, services,
+    settings, terminals,
 };
 
 /// Every view of the navigation, each drawn by its own folder: a screen agent only ever edits its folder.
@@ -17,6 +17,7 @@ pub fn screen(view: View, window: &mut Window, cx: &mut App) -> AnyElement {
         View::Files => files::screen(window, cx),
         View::Backups => backups::screen(window, cx),
         View::Access => access::screen(window, cx),
+        View::Ports => ports::screen(window, cx),
         View::Terminals => terminals::screen(window, cx),
         View::Settings => settings::screen(window, cx),
         View::Help => help::screen(window, cx),

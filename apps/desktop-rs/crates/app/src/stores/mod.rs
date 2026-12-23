@@ -7,8 +7,10 @@ pub mod appearance;
 pub mod channels;
 pub mod gate;
 pub mod load;
+pub mod machine_history;
 pub mod navigation;
 pub mod pending;
+pub mod restarts;
 pub mod servers;
 pub mod snapshot;
 
@@ -36,6 +38,7 @@ pub fn init(boot: Boot, cx: &mut App) {
     Channels::init(boot.channels, cx);
     Snapshot::init(cx);
     gate::init(cx);
+    restarts::init(cx);
 
     let servers = Servers::get(cx);
 

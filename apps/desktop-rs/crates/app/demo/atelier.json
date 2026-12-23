@@ -8,6 +8,7 @@
       "cores": 8,
       "uptime_s": 1209600,
       "load": [0.42, 0.37, 0.31],
+      "cpu_percent": 18.5,
       "ram_total_mb": 16384,
       "ram_used_mb": 6120,
       "swap_mb": 0,

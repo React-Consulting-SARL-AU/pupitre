@@ -46,8 +46,8 @@ fn transcripts() {
 #[test]
 fn the_manifests_match_the_catalog() {
     let fields = BTreeMap::from([
-        (cloudflare::ID, vec!["domain", "account_tag", "tunnel_id", "tunnel_secret"]),
-        (caddy::ID, vec!["domain", "email", "http_port", "https_port"]),
+        (cloudflare::ID, vec!["domain", "name_prefix", "name_suffix", "account_tag", "tunnel_id", "tunnel_secret"]),
+        (caddy::ID, vec!["domain", "name_prefix", "name_suffix", "email", "http_port", "https_port"]),
     ]);
 
     for module in registry().all() {

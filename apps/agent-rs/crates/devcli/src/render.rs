@@ -123,14 +123,20 @@ impl Printer {
         print_failure(&mut *self.err.lock().unwrap_or_else(|poisoned| poisoned.into_inner()), error)
     }
 
-    pub fn project_action(&self, name: &str, result: &ProjectActionResult) {
+    pub fn project_action(&self, name: &str, result: &ProjectActionResult, bare: &[String]) {
         if result.projects.is_empty() {
+            if bare.iter().any(|project| project == name) {
+                self.line(&sprintf!("%-24s %s", name, t!("devcli.status.bare")));
+
+                return;
+            }
+
             self.line(&sprintf!("%-24s %-9s", name, text(&result.state)));
 
             return;
         }
 
-        for project in &result.projects {
+        for project in result.projects.iter().filter(|project| !bare.contains(&project.name)) {
             self.line(&sprintf!("%-24s %-9s", project.name.as_str(), text(&project.state)));
         }
     }
@@ -149,6 +155,12 @@ impl Printer {
 
         for project in projects {
             let processes = project.processes.as_deref().unwrap_or_default();
+
+            if processes.is_empty() {
+                self.line(&sprintf!("%-24s %-21s %s", project.name.as_str(), t!("devcli.status.bare"), project.branch.as_str()));
+
+                continue;
+            }
 
             if let [only] = processes {
                 self.line(&sprintf!(

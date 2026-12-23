@@ -391,8 +391,15 @@ pub fn resource_warnings(
     warnings
 }
 
+/// Optional, yet read with the domain they complete: folded away, nobody would find them.
+const BESIDE_THE_DOMAIN: [&str; 2] = ["name_prefix", "name_suffix"];
+
 /// Decided by the manifest, not the value, so a field never moves once answered.
 pub fn asked(field: &FieldSpec) -> bool {
+    if BESIDE_THE_DOMAIN.contains(&field.key.as_str()) {
+        return true;
+    }
+
     match field.kind() {
         Kind::Secret => true,
         Kind::List => field.secret_items() || field.min.unwrap_or(0) > 0,

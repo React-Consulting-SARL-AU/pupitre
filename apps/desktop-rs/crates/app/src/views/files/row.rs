@@ -10,7 +10,7 @@ use terminal::run::TabKind;
 use ui::scale::u;
 use ui::{
     ActiveTheme, ButtonVariant, ConfirmDialog, ContextMenu, Icon, IconButton, IconName, Menu,
-    MenuItem, MenuTrigger, TextField, TypeExt, with_tooltip,
+    MenuItem, MenuTrigger, StatusDot, StatusShape, TextField, Tone, TypeExt, with_tooltip,
 };
 
 use crate::format::{since, weight};
@@ -24,7 +24,10 @@ pub struct Row<'a> {
     pub full: String,
     pub selected: bool,
     pub naming: Option<&'a (Entity<InputState>, Option<SharedString>)>,
-    pub removing: bool,
+    /// Its deletion waits for the owner's confirmation.
+    pub asked: bool,
+    /// Its deletion runs on the server.
+    pub going: bool,
     pub first: bool,
     pub dated: bool,
 }
@@ -231,6 +234,18 @@ fn remove_confirm(browser: &Entity<FileBrowser>, row: &Row, cx: &App) -> AnyElem
     .into_any_element()
 }
 
+fn removing(said: &'static str, cx: &App) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(u(6.))
+        .text_caption()
+        .text_color(cx.theme().colors.ink_3)
+        .child(StatusDot::new(StatusShape::Breathing, Tone::Neutral).size(8.))
+        .child(said)
+}
+
 /// One entry: its kind, name, weight and age; a press opens it, the menu acts on it.
 pub fn row(
     row: Row,
@@ -245,6 +260,7 @@ pub fn row(
     let special = entry.kind == Kind::Special;
     let id = SharedString::from(format!("files-entry-{}", row.full));
     let label = match entry.kind {
+        _ if row.going => words.row_removing.to_owned(),
         Kind::Special => fill(words.menu_label, &[("name", &entry.name)]),
         Kind::Dir => fill(words.row_enter, &[("name", &entry.name)]),
         _ => fill(words.row_show, &[("name", &entry.name)]),
@@ -278,9 +294,12 @@ pub fn row(
         .items_center()
         .gap(u(10.))
         .px_3()
-        .cursor_pointer()
-        .hover(|style| style.bg(colors.raised))
-        .when(!special, |button| button.on_click(opener))
+        .when(!row.going, |button| {
+            button
+                .cursor_pointer()
+                .hover(|style| style.bg(colors.raised))
+        })
+        .when(!special && !row.going, |button| button.on_click(opener))
         .child(Icon::new(icon(entry.kind), colors.ink_3))
         .child(
             div()
@@ -289,25 +308,30 @@ pub fn row(
                 .truncate()
                 .font_data()
                 .text_small()
-                .text_color(colors.ink)
+                .text_color(if row.going { colors.ink_4 } else { colors.ink })
                 .child(entry.name.clone()),
         )
-        .child(
-            div()
-                .min_w(u(64.))
-                .flex_none()
-                .whitespace_nowrap()
-                .text_right()
-                .font_data()
-                .text_caption()
-                .text_color(colors.ink_3)
-                .child(if folder {
-                    String::new()
-                } else {
-                    weight(locale(cx), entry.size_bytes)
-                }),
-        )
-        .when(row.dated, |button| {
+        .when(row.going, |button| {
+            button.child(removing(words.row_removing, cx))
+        })
+        .when(!row.going, |button| {
+            button.child(
+                div()
+                    .min_w(u(64.))
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .text_right()
+                    .font_data()
+                    .text_caption()
+                    .text_color(colors.ink_3)
+                    .child(if folder {
+                        String::new()
+                    } else {
+                        weight(locale(cx), entry.size_bytes)
+                    }),
+            )
+        })
+        .when(row.dated && !row.going, |button| {
             button.child(
                 div()
                     .min_w(u(80.))
@@ -321,6 +345,18 @@ pub fn row(
             )
         });
     let button = with_tooltip(button, &id.into(), label.into(), window, cx);
+
+    if row.going {
+        return div()
+            .flex()
+            .w_full()
+            .when(!row.first, |line| {
+                line.border_t_1().border_color(colors.line)
+            })
+            .debug_selector(|| format!("files-going-{}", entry.name))
+            .child(button)
+            .into_any_element();
+    }
 
     let pick = |browser: Entity<FileBrowser>, entry: Entry, full: String| {
         move |action: &SharedString, window: &mut gpui::Window, cx: &mut App| {
@@ -377,7 +413,7 @@ pub fn row(
                 .child(line)
                 .child(menu),
         )
-        .when(row.removing, |line| {
+        .when(row.asked, |line| {
             line.child(remove_confirm(browser, &row, cx))
         })
         .into_any_element()

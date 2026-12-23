@@ -662,6 +662,18 @@ const TABLES: &[(&str, &str, &str, &str)] = &[
         "list",
         "/$defs/Channels/const/follow",
     ),
+    (
+        "app",
+        "FILES_COMMANDS",
+        "list",
+        "/$defs/Channels/const/files",
+    ),
+    (
+        "app",
+        "REMOVAL_COMMANDS",
+        "list",
+        "/$defs/Channels/const/removal",
+    ),
     ("app", "WORK_COMMANDS", "list", "/$defs/Channels/const/work"),
     (
         "app",
@@ -836,6 +848,30 @@ const TABLES: &[(&str, &str, &str, &str)] = &[
         "PROJECT_DIR_MAX",
         "u64",
         "/$defs/ProjectRules/const/dir_max",
+    ),
+    (
+        "schema",
+        "PROJECT_BARE_CAPABILITY",
+        "str",
+        "/$defs/ProjectRules/const/bare_capability",
+    ),
+    (
+        "schema",
+        "PROJECT_NAMING_CAPABILITY",
+        "str",
+        "/$defs/ProjectRules/const/naming_capability",
+    ),
+    (
+        "schema",
+        "NAME_AFFIX_PATTERN",
+        "str",
+        "/$defs/ProjectRules/const/affix_pattern",
+    ),
+    (
+        "schema",
+        "NAME_AFFIX_MAX",
+        "u64",
+        "/$defs/ProjectRules/const/affix_max",
     ),
     (
         "schema",

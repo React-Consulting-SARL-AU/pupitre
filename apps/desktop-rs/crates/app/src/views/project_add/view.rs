@@ -1,3 +1,4 @@
+use agent_client::CallError;
 use contract::ProjectState;
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, Render, Styled, Window, div,
@@ -19,15 +20,15 @@ use crate::views::access::store::open_address;
 use crate::views::install::duration::spoken;
 use crate::views::project::fields::bound;
 use crate::views::project::folder::{FolderField, folder_field};
+use crate::views::project::naming_fields::{NamingFields, naming_section};
 use crate::views::project::process_card::{ProcessList, process_list};
+use crate::views::project_add::attempts::Attempts;
 use crate::views::project_add::source::{entered, source_fields, source_status};
 use crate::views::project_add::store::{
     Detection, Phase, PhaseId, PhaseStatus, ProjectAdd, Run, SourceKind, Step, name_refused,
 };
+use crate::views::project_add::waiting::waiting;
 use crate::views::scaffold::{Screen, refused, said};
-
-// A refusal in these phases is still fixable from the form; past them the project runs on the server.
-const EDITABLE: [PhaseId; 2] = [PhaseId::Add, PhaseId::Sources];
 
 fn phase_title(id: PhaseId, strings: &Strings) -> &'static str {
     let words = &strings.project_add;
@@ -68,39 +69,9 @@ impl Render for ProjectAdd {
         let strings = t(cx);
         let editing = self.known.ready().is_some() && matches!(self.run, Run::Idle);
 
-        let action = match &self.run {
-            Run::Done { name, .. } => {
-                let (entity, name) = (cx.entity(), name.clone());
+        let action = self.header_actions(cx);
 
-                Button::new("project-add-open", strings.project_add.panel_open)
-                    .icon(IconName::ArrowRight)
-                    .variant(ButtonVariant::Inverse)
-                    .on_click(move |_, _, cx| {
-                        let name = name.clone();
-
-                        entity.update(cx, |form, cx| form.reset(cx));
-                        Navigation::get(cx)
-                            .update(cx, |navigation, cx| navigation.select(&name, cx));
-                    })
-            }
-            Run::Idle | Run::Running | Run::Failed { .. } => {
-                let entity = cx.entity();
-
-                Button::new("project-add-cancel", strings.project_add.panel_cancel)
-                    .icon(IconName::X)
-                    .variant(ButtonVariant::Discreet)
-                    .flush(Flush::End)
-                    .disabled(matches!(self.run, Run::Running))
-                    .on_click(move |_, _, cx| {
-                        entity.update(cx, |form, cx| form.reset(cx));
-                        Navigation::get(cx).update(cx, |navigation, cx| {
-                            navigation.go_to(View::Dashboard, cx);
-                        });
-                    })
-            }
-        };
-
-        let mut body: Vec<AnyElement> = Vec::new();
+        let mut body: Vec<AnyElement> = self.others(cx).into_iter().collect();
 
         match &self.known {
             Load::Loading => body.push(
@@ -136,34 +107,8 @@ impl Render for ProjectAdd {
             body.push(self.steps(cx));
         }
 
-        if let Run::Failed { phase, error } = &self.run {
-            let (message, fix) = said(strings, error);
-            let (edit, retry) = (cx.entity(), cx.entity());
-            let mut actions = div().flex().gap_2();
-
-            if EDITABLE.contains(phase) {
-                actions = actions.child(
-                    Button::new("project-add-edit", strings.project_add.panel_edit)
-                        .icon(IconName::PencilLine)
-                        .variant(ButtonVariant::Discreet)
-                        .on_click(move |_, _, cx| edit.update(cx, |form, cx| form.park(cx))),
-                );
-            }
-
-            body.push(
-                Callout::new(CalloutTone::Danger, message)
-                    .fix(fix)
-                    .action(
-                        actions.child(
-                            Button::new("project-add-retry", strings.common.retry)
-                                .icon(IconName::RefreshCw)
-                                .on_click(move |_, _, cx| {
-                                    retry.update(cx, |form, cx| form.retry(cx))
-                                }),
-                        ),
-                    )
-                    .into_any_element(),
-            );
+        if let Run::Failed { error, .. } = &self.run {
+            body.push(self.failure(error, cx));
         }
 
         if let Run::Done { name, state, url } = &self.run {
@@ -186,7 +131,144 @@ impl Render for ProjectAdd {
     }
 }
 
+fn open_project(name: &str, cx: &mut gpui::App) {
+    Navigation::get(cx).update(cx, |navigation, cx| navigation.select(name, cx));
+}
+
+/// More actions than fit beside a message: they take a row of their own under it.
+fn stacked(callout: Callout, actions: impl IntoIterator<Item = Button>) -> AnyElement {
+    Panel::new()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .child(callout.bare())
+                .child(div().flex().flex_wrap().gap_2().children(actions)),
+        )
+        .into_any_element()
+}
+
 impl ProjectAdd {
+    fn header_actions(&self, cx: &mut Context<Self>) -> AnyElement {
+        let words = &t(cx).project_add;
+        let another = Button::new("project-add-another", words.panel_another)
+            .icon(IconName::Plus)
+            .variant(ButtonVariant::Discreet)
+            .on_click(|_, _, cx| {
+                if let Some(attempts) = Attempts::get(cx) {
+                    attempts.update(cx, |attempts, cx| attempts.another(cx));
+                }
+            });
+
+        match &self.run {
+            Run::Done { name, .. } => {
+                let name = name.clone();
+
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(another)
+                    .child(
+                        Button::new("project-add-open", words.panel_open)
+                            .icon(IconName::ArrowRight)
+                            .variant(ButtonVariant::Inverse)
+                            .on_click(move |_, _, cx| open_project(&name, cx)),
+                    )
+                    .into_any_element()
+            }
+            Run::Running | Run::Failed { .. } => another.flush(Flush::End).into_any_element(),
+            Run::Idle => {
+                let (clear, cancel) = (cx.entity(), cx.entity());
+
+                div()
+                    .flex()
+                    .gap_2()
+                    .children(self.touched().then(|| {
+                        Button::new("project-add-clear", words.panel_clear)
+                            .icon(IconName::RotateCcw)
+                            .variant(ButtonVariant::Discreet)
+                            .on_click(move |_, _, cx| clear.update(cx, |form, cx| form.reset(cx)))
+                    }))
+                    .child(
+                        Button::new("project-add-cancel", words.panel_cancel)
+                            .icon(IconName::X)
+                            .variant(ButtonVariant::Discreet)
+                            .flush(Flush::End)
+                            .on_click(move |_, _, cx| {
+                                cancel.update(cx, |form, cx| form.reset(cx));
+                                Navigation::get(cx).update(cx, |navigation, cx| {
+                                    navigation.go_to(View::Dashboard, cx);
+                                });
+                            }),
+                    )
+                    .into_any_element()
+            }
+        }
+    }
+
+    fn others(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let attempts = Attempts::get(cx)?;
+        let others = attempts.read(cx).others(&self.server, cx);
+
+        (!others.is_empty()).then(|| waiting(&attempts, &others, cx))
+    }
+
+    /// Leaves the project this creation declared as it is, or takes it off and keeps what was typed.
+    fn registered_actions(&self, cx: &mut Context<Self>) -> Vec<Button> {
+        let words = &t(cx).project_add;
+        let Some(own) = &self.registered else {
+            return Vec::new();
+        };
+        let (withdraw, name) = (cx.entity(), own.name.clone());
+
+        vec![
+            Button::new("project-add-registered", words.panel_open)
+                .icon(IconName::ArrowRight)
+                .on_click(move |_, _, cx| open_project(&name, cx)),
+            Button::new("project-add-withdraw", words.panel_withdraw)
+                .icon(IconName::Trash2)
+                .variant(ButtonVariant::Discreet)
+                .loading(self.withdrawing())
+                .on_click(move |_, _, cx| withdraw.update(cx, |form, cx| form.withdraw(cx))),
+        ]
+    }
+
+    fn failure(&self, error: &CallError, cx: &mut Context<Self>) -> AnyElement {
+        let strings = t(cx);
+        let words = &strings.project_add;
+        let (message, fix) = said(strings, error);
+        let (edit, retry) = (cx.entity(), cx.entity());
+        let busy = self.withdrawing();
+
+        stacked(
+            Callout::new(CalloutTone::Danger, message).fix(fix),
+            [
+                Button::new("project-add-edit", words.panel_edit)
+                    .icon(IconName::PencilLine)
+                    .variant(ButtonVariant::Inverse)
+                    .disabled(busy)
+                    .on_click(move |_, _, cx| edit.update(cx, |form, cx| form.park(cx))),
+                Button::new("project-add-retry", words.panel_retry)
+                    .icon(IconName::RefreshCw)
+                    .disabled(busy)
+                    .on_click(move |_, _, cx| retry.update(cx, |form, cx| form.retry(cx))),
+            ]
+            .into_iter()
+            .chain(self.registered_actions(cx)),
+        )
+    }
+
+    fn registered_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let own = self.registered.as_ref()?;
+        let message = fill(t(cx).project_add.registered, &[("name", &own.name)]);
+
+        Some(stacked(
+            Callout::new(CalloutTone::Info, message),
+            self.registered_actions(cx),
+        ))
+    }
+
     fn declared_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let strings = t(cx);
         let declared = self.declared()?;
@@ -350,6 +432,24 @@ impl ProjectAdd {
         let processes = self.draft.processes.clone();
         let exposure = self.exposure.clone();
         let placeholder = self.draft.name.clone();
+        let names = self.names();
+        let naming = self.server_naming().map(|server| {
+            let entity = cx.entity();
+
+            naming_section(
+                NamingFields {
+                    scope: "project-add-naming",
+                    value: &self.draft.naming,
+                    server,
+                    renames: &[],
+                },
+                window,
+                cx,
+                move |affix, value, cx| {
+                    entity.update(cx, |form, cx| form.set_affix(affix, value, cx))
+                },
+            )
+        });
         let list = process_list(
             &cx.entity(),
             ProcessList {
@@ -363,8 +463,10 @@ impl ProjectAdd {
                     .spans()
                     .then(|| (0..count).map(|index| self.span_problem(index)).collect()),
                 exposure: exposure.as_ref(),
+                names: &names,
                 placeholder: &placeholder,
                 folded: false,
+                bare: self.takes_bare(),
             },
             window,
             cx,
@@ -410,12 +512,13 @@ impl ProjectAdd {
             ),
         );
 
-        vec![
-            summary.into_any_element(),
-            project.into_any_element(),
-            list,
-            start.into_any_element(),
-        ]
+        self.registered_notice(cx)
+            .into_iter()
+            .chain([summary.into_any_element(), project.into_any_element()])
+            .chain(naming.filter(|_| count > 0))
+            .chain([list])
+            .chain((count > 0).then(|| start.into_any_element()))
+            .collect()
     }
 
     fn footer(&self, cx: &mut Context<Self>) -> ActionBar {
@@ -425,11 +528,18 @@ impl ProjectAdd {
             let entity = cx.entity();
 
             return ActionBar::new().child(
-                Button::new("project-add-submit", words.form_submit)
-                    .icon(IconName::FolderPlus)
-                    .variant(ButtonVariant::Inverse)
-                    .disabled(!self.ready())
-                    .on_click(move |_, _, cx| entity.update(cx, |form, cx| form.launch(cx))),
+                Button::new(
+                    "project-add-submit",
+                    if self.registered.is_some() {
+                        words.form_submit_again
+                    } else {
+                        words.form_submit
+                    },
+                )
+                .icon(IconName::FolderPlus)
+                .variant(ButtonVariant::Inverse)
+                .disabled(!self.ready() || self.withdrawing())
+                .on_click(move |_, _, cx| entity.update(cx, |form, cx| form.launch(cx))),
             );
         }
 
@@ -464,7 +574,7 @@ impl ProjectAdd {
     /// Enter in a field sends the step: the reading of the source, or the addition itself.
     pub(super) fn submit(&mut self, cx: &mut Context<Self>) {
         match self.step {
-            Step::Config if self.ready() => self.launch(cx),
+            Step::Config if self.ready() && !self.withdrawing() => self.launch(cx),
             Step::Source
                 if !self.draft.source.trim().is_empty()
                     && self.declared().is_none()
@@ -547,6 +657,7 @@ impl ProjectAdd {
     ) -> AnyElement {
         let strings = t(cx);
         let colors = cx.theme().colors;
+        let bare = self.draft.processes.is_empty();
         // Follow the machine: a server still binding its port at start is online on the next read.
         let state = Snapshot::get(cx)
             .read(cx)
@@ -578,7 +689,7 @@ impl ProjectAdd {
                             .items_start()
                             .gap_3()
                             .min_w_0()
-                            .child(
+                            .children((!bare).then(|| {
                                 div().pt_1().child(
                                     StatusDot::new(
                                         shape,
@@ -589,8 +700,8 @@ impl ProjectAdd {
                                         },
                                     )
                                     .size(12.),
-                                ),
-                            )
+                                )
+                            }))
                             .child(
                                 div()
                                     .min_w_0()
@@ -600,9 +711,16 @@ impl ProjectAdd {
                                             .gap_1()
                                             .text_color(colors.ink)
                                             .child(div().font_data().child(name.to_owned()))
-                                            .child(state_word(strings, state)),
+                                            .children((!bare).then(|| state_word(strings, state))),
                                     )
-                                    .child(
+                                    .children(bare.then(|| {
+                                        div()
+                                            .mt_1()
+                                            .text_small()
+                                            .text_color(colors.ink_3)
+                                            .child(strings.project_add.outcome_bare)
+                                    }))
+                                    .children((!bare).then(|| {
                                         div()
                                             .mt_1()
                                             .font_data()
@@ -616,8 +734,8 @@ impl ProjectAdd {
                                                         .to_owned()
                                                 },
                                                 str::to_owned,
-                                            )),
-                                    ),
+                                            ))
+                                    })),
                             ),
                     )
                     .children(address),

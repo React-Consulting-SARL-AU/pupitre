@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use gpui::{AnyWindowHandle, AppContext, Entity, HeadlessAppContext, Render, px, size};
 use serde_json::json;
@@ -13,7 +14,9 @@ use ui::{Appearance, Theme};
 use crate::demo;
 use crate::i18n::Locale;
 use crate::memory::remember;
+use crate::stores::machine_history::MachineHistory;
 use crate::stores::navigation::{Navigation, ProjectTab, View};
+use crate::stores::restarts;
 use crate::stores::snapshot::Snapshot;
 use crate::testing;
 use crate::views::Gallery;
@@ -164,6 +167,119 @@ fn screenshots_dashboard() {
     let window = shell_on(&mut cx, Locale::En, View::Dashboard);
 
     both_themes(&mut cx, window, "dashboard");
+}
+
+const BEATS: u64 = 300;
+
+/// A quarter of an hour of the atelier as the beat reads it, switched away for two minutes, the processor `busy` at its end.
+fn quarter_hour(machine: &contract::Machine, busy: bool) -> MachineHistory {
+    let now = SystemTime::now();
+    let mut history = MachineHistory::default();
+
+    for beat in (0..BEATS).filter(|beat| !(90..130).contains(beat)) {
+        let along = beat as f64;
+        let wave = (along / 16.).sin() * 0.6 + (along / 5.).sin() * 0.2 + (along * 1.9).sin() * 0.1;
+        let late = busy && beat > BEATS - 40;
+        let mut machine = machine.clone();
+
+        machine.cpu_percent = Some(if late {
+            95. + wave * 3.
+        } else {
+            24. + wave * 20.
+        });
+        machine.ram_used_mb =
+            (machine.ram_total_mb as f64 * if late { 0.955 } else { 0.42 + wave * 0.05 }) as u64;
+        history.push(now - Duration::from_secs((BEATS - 1 - beat) * 3), &machine);
+    }
+
+    history
+}
+
+fn show_quarter_hour(cx: &mut HeadlessAppContext, busy: bool) {
+    let mut snapshot = demo::recording("demo-atelier")
+        .unwrap_or_else(|| panic!("no recording"))
+        .snapshot;
+    let history = quarter_hour(&snapshot.machine, busy);
+
+    if let Some(last) = history.last() {
+        snapshot.machine.cpu_percent = last.cpu_percent;
+        snapshot.machine.ram_used_mb = last.ram_used_mb;
+    }
+
+    cx.update(|cx| {
+        Snapshot::get(cx).update(cx, |held, cx| {
+            held.show("demo-atelier", snapshot, cx);
+            held.remember("demo-atelier", history, cx);
+        });
+    });
+}
+
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_dashboard_charts() {
+    for width in testing::WIDTHS {
+        for (busy, state) in [(false, "calm"), (true, "busy")] {
+            let mut cx = headless();
+            let window = shell_sized(&mut cx, Locale::Fr, View::Dashboard, width);
+
+            show_quarter_hour(&mut cx, busy);
+            both_themes(&mut cx, window, &format!("dashboard-{state}-{width}"));
+
+            if width == testing::WIDTHS[2] {
+                cx.update_window(window, |_, window, cx| {
+                    let over = gpui::MouseMoveEvent {
+                        position: gpui::point(px(900.), px(480.)),
+                        pressed_button: None,
+                        modifiers: gpui::Modifiers::none(),
+                    };
+
+                    window.dispatch_event(gpui::PlatformInput::MouseMove(over), cx);
+                })
+                .unwrap_or_else(|error| panic!("{error}"));
+                both_themes(&mut cx, window, &format!("dashboard-{state}-hover"));
+            }
+        }
+    }
+
+    let mut cx = headless();
+    let window = shell_on(&mut cx, Locale::En, View::Dashboard);
+
+    cx.update(|cx| {
+        let mut snapshot = demo::recording("demo-atelier")
+            .unwrap_or_else(|| panic!("no recording"))
+            .snapshot;
+
+        snapshot.machine.cpu_percent = None;
+        Snapshot::get(cx).update(cx, |held, cx| held.show("demo-atelier", snapshot, cx));
+    });
+    both_themes(&mut cx, window, "dashboard-older-agent");
+}
+
+/// The screen a restarting server gives way to, then the same once it takes too long.
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_restarting() {
+    for (locale, width, name) in [
+        (Locale::En, 1280., "restarting"),
+        (Locale::Fr, NARROW, "restarting-narrow-fr"),
+    ] {
+        let mut cx = headless();
+        let window = shell_sized(&mut cx, locale, View::Services, width);
+
+        cx.update(|cx| restarts::begin("demo-atelier", Some(500_000), cx));
+        cx.background_executor()
+            .advance_clock(Duration::from_secs(2));
+        testing::settle(cx.background_executor());
+        both_themes(&mut cx, window, name);
+
+        for _ in 0..130 {
+            cx.background_executor()
+                .advance_clock(Duration::from_secs(2));
+            testing::settle(cx.background_executor());
+        }
+
+        both_themes(&mut cx, window, &format!("{name}-late"));
+    }
 }
 
 /// One folder open, one folded over a failed project, one folded around the project on screen.
@@ -359,7 +475,7 @@ fn gallery(cx: &mut HeadlessAppContext, width: f32, height: f32) -> AnyWindowHan
 #[ignore = "draws with Metal; run with --ignored"]
 fn screenshots_gallery() {
     let mut cx = headless();
-    let window = gallery(&mut cx, 1280., 13000.);
+    let window = gallery(&mut cx, 1280., 14000.);
 
     both_themes(&mut cx, window, "gallery");
 }

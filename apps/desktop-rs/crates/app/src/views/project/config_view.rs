@@ -9,13 +9,14 @@ use ui::{
     TypeExt,
 };
 
-use crate::i18n::{fill, t};
+use crate::i18n::{fill, locale, t};
 use crate::looks::state_word;
 use crate::stores::snapshot::Snapshot;
 use crate::views::access::keys::keys;
 use crate::views::project::config::{Part, ProjectConfig, Run};
 use crate::views::project::fields::bound;
 use crate::views::project::folder::{FolderField, folder_field};
+use crate::views::project::naming_fields::{NamingFields, naming_section};
 use crate::views::project::process_card::{ProcessForm, ProcessList, process_list};
 use crate::views::project::processes::{Access, Edit};
 use crate::views::project::store::ProjectPage;
@@ -89,7 +90,11 @@ pub fn config_panel(
     let runtimes = pinnable(services);
     let parts: Vec<Part> = [Part::General, Part::Runtimes, Part::Processes, Part::Access]
         .into_iter()
-        .filter(|part| *part != Part::Runtimes || !runtimes.is_empty())
+        .filter(|part| match part {
+            Part::Runtimes => !runtimes.is_empty(),
+            Part::Access => !held.draft.processes.is_empty(),
+            Part::General | Part::Processes => true,
+        })
         .collect();
     let part = if parts.contains(&held.part) {
         held.part
@@ -100,8 +105,10 @@ pub fn config_panel(
     let count = held.draft.processes.len();
     let saving = matches!(held.run, Run::Saving);
     let ready = held.ready();
+    let changed = held.changed();
     let restarts = held.restarts();
     let dropped = held.dropped();
+    let renames = held.renames().len();
     let destination = held
         .destination()
         .filter(|_| held.folder_problem().is_none());
@@ -159,6 +166,7 @@ pub fn config_panel(
                 &[("processes", &restarts.join(", "))],
             )
         }),
+        (renames > 0).then(|| locale(cx).plural(strings.project_config.renamed, renames)),
         (!dropped.is_empty()).then(|| {
             fill(
                 strings.project_config.dropped,
@@ -169,6 +177,15 @@ pub fn config_panel(
     .into_iter()
     .flatten()
     .collect();
+
+    let discard = (changed && !saving).then(|| {
+        let entity = config.clone();
+
+        Button::new("config-discard", strings.project_config.discard)
+            .icon(IconName::RotateCcw)
+            .variant(ButtonVariant::Discreet)
+            .on_click(move |_, _, cx| entity.update(cx, |config, cx| config.discard(cx)))
+    });
 
     let save = {
         let entity = config.clone();
@@ -222,6 +239,7 @@ pub fn config_panel(
                 ActionBar::new()
                     .column(false)
                     .note(div().flex().flex_col().gap_1().children(consequences))
+                    .children(discard)
                     .child(save),
             ),
         )
@@ -240,6 +258,7 @@ fn general(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut App) ->
         held.repo_refused(),
     );
 
+    let starts = !held.draft.processes.is_empty();
     let boot = {
         let entity = config.clone();
 
@@ -320,7 +339,7 @@ fn general(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut App) ->
                     .flex()
                     .flex_col()
                     .gap_6()
-                    .child(boot)
+                    .children(starts.then_some(boot))
                     .children(folder)
                     .children(source)
                     .child(
@@ -403,6 +422,7 @@ fn processes_part(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut 
     let processes = held.draft.processes.clone();
     let exposure = held.exposure.clone();
     let placeholder = held.project.name.clone();
+    let bare = held.bare;
     let problems = (0..count)
         .map(|index| held.process_problem(index))
         .collect();
@@ -411,7 +431,30 @@ fn processes_part(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut 
         .spans()
         .then(|| (0..count).map(|index| held.span_problem(index)).collect());
 
-    process_list(
+    let names = held.names();
+    let naming = held.server_naming().cloned();
+    let typed = held.draft.naming.clone();
+    let renames = held.renames();
+
+    let naming = naming.map(|server| {
+        let entity = config.clone();
+
+        naming_section(
+            NamingFields {
+                scope: "config-naming",
+                value: &typed,
+                server: &server,
+                renames: &renames,
+            },
+            window,
+            cx,
+            move |affix, value, cx| {
+                entity.update(cx, |config, cx| config.set_affix(affix, value, cx))
+            },
+        )
+    });
+
+    let list = process_list(
         config,
         ProcessList {
             scope: "config",
@@ -420,12 +463,22 @@ fn processes_part(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut 
             row_problems,
             span_problems,
             exposure: exposure.as_ref(),
+            names: &names,
             placeholder: &placeholder,
             folded: true,
+            bare,
         },
         window,
         cx,
-    )
+    );
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(u(32.))
+        .children(naming)
+        .child(list)
+        .into_any_element()
 }
 
 fn access(config: &Entity<ProjectConfig>, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -599,7 +652,11 @@ fn outcome(config: &Entity<ProjectConfig>, cx: &App) -> Vec<AnyElement> {
                 Callout::new(
                     CalloutTone::Ok,
                     fill(
-                        strings.project_config.saved,
+                        if project.is_bare() {
+                            strings.project_config.saved_bare
+                        } else {
+                            strings.project_config.saved
+                        },
                         &[
                             ("name", &project.name),
                             ("state", state_word(strings, project.state)),

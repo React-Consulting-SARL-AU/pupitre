@@ -11,13 +11,21 @@ Une fois un serveur prêt, l’app s’ouvre sur son tableau de bord. Une page, 
 
 ## Une commande, une page
 
-Tout ce que porte le tableau de bord vient d’un seul `snapshot` que l’agent répond : la machine, les services, les projets, les sessions. Une commande, quel que soit le nombre de projets, rafraîchie toutes les quelques secondes. Rien n’est mis en cache et rien n’est deviné — un chiffre que vous lisez est un chiffre que le serveur a envoyé.
+Tout ce que porte le tableau de bord vient d’un seul `snapshot` que l’agent répond : la machine, les services, les projets, les sessions. Une commande, quel que soit le nombre de projets, rafraîchie toutes les quelques secondes. Rien n’est deviné — un chiffre que vous lisez est un chiffre que le serveur a envoyé.
 
 ## Les quatre chiffres
 
-La mémoire, la charge, le disque, et ce que pèsent les projets ensemble. La charge est le load average Unix divisé par le nombre de cœurs, parce que c’est ce que la machine rapporte réellement ; il n’y a pas de pourcentage de processeur dans le protocole, et l’app n’en invente pas. Chaque chiffre prend une forme d’alerte quand il passe la limite qui compte : moins d’un gigaoctet de mémoire libre, plus de un de charge par cœur, plus de quatre-vingt-dix pour cent du disque occupé.
+La mémoire, le processeur, le disque, et ce que pèsent les projets ensemble. Le processeur est la part de son temps passée à travailler, tous cœurs confondus, de 0 à 100 %. Chaque chiffre prend une forme d’alerte quand il passe la limite qui compte : moins d’un gigaoctet de mémoire libre, un processeur au-dessus de 90 % pendant une minute entière, plus de quatre-vingt-dix pour cent du disque occupé.
 
-Dessous, en texte simple : la distribution, sa version, l’architecture, et la version de l’agent que la machine fait tourner.
+Un serveur dont l’agent est trop ancien pour envoyer le pourcentage montre sa charge à la place : combien de tâches tournent ou attendent le processeur, avec une alerte au-dessus d’une par cœur. Mettre l’agent à jour apporte le pourcentage.
+
+## La mémoire et le processeur dans le temps
+
+Deux graphiques suivent les chiffres : la mémoire de zéro à ce que possède la machine, le processeur de 0 à 100 %, sur les quinze dernières minutes au plus. Pointez une courbe pour lire sa valeur et son heure. Un trou veut dire que l’app ne lisait pas : un autre serveur était à l’écran, la machine redémarrait, ou la connexion était coupée. L’app garde ces minutes tant qu’elle tourne et ne les écrit nulle part.
+
+L’icône Pupitre de la barre des menus, ou de la zone de notification, reste là tant que l’app tourne. Son menu donne le processeur, la mémoire et le stockage du serveur affiché, sans ouvrir la fenêtre.
+
+Au-dessus des chiffres, en texte simple : la distribution, sa version, l’architecture, et la version de l’agent que la machine fait tourner.
 
 ## Services et projets
 
@@ -31,6 +39,10 @@ Une session `tmux` survit à ce qui l’a lancée. Un agent IA laissé en marche
 
 L’écran d’activité descend d’un cran : la liste complète des processus, telle que `ps` la rapporte, sur un rythme plus lent que le tableau de bord parce qu’elle coûte davantage. Vous voyez ce qui pèse, et vous pouvez arrêter un processus par son nom et son pid. Les mêmes sessions en arrière-plan sont listées en dessous.
 
+## Organiser la barre latérale
+
+Faites glisser les pages du serveur — Tableau de bord, Services, Fichiers et les autres — pour les mettre dans l’ordre voulu, ou déposez-les sur **Plus** pour les replier. Un clic droit sur une page propose les mêmes déplacements, et **Rétablir l’ordre par défaut**. Si vous sortez toutes les pages de **Plus**, la section disparaît ; elle revient quand vous faites glisser une page, et **Mettre dans Plus**, dans le menu du clic droit, la remplit à nouveau. L’ordre est le même pour tous vos serveurs, sur cet ordinateur.
+
 ## Redémarrer la machine
 
-En bas du tableau de bord, à l’écart du reste, un bouton redémarre le serveur. C’est le seul geste de la page qui interrompt tout le monde et ne s’annule pas : il est posé seul et demande confirmation. La machine revient une minute plus tard environ : `systemd` relance l’agent, les bases et tout ce qu’un module a installé en unité. Un projet qui tourne dans une session `tmux` ne repart pas tout seul — on le relance d’ici.
+En bas du tableau de bord, à l’écart du reste, un bouton redémarre le serveur. C’est le seul geste de la page qui interrompt tout le monde et ne s’annule pas : il est posé seul et demande confirmation. Un écran annonce le redémarrage sur toutes les pages du serveur et se ferme tout seul à son retour ; vous pouvez travailler sur un autre serveur en attendant. La machine revient une minute plus tard environ : `systemd` relance l’agent, les bases et tout ce qu’un module a installé en unité. Un projet qui tourne dans une session `tmux` ne repart pas tout seul — on le relance d’ici.

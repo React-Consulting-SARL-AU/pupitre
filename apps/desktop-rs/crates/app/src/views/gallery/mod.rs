@@ -1,7 +1,9 @@
 mod basics;
+mod charts;
 mod data;
 mod flows;
 mod forms;
+mod lists;
 mod overlays;
 mod parity;
 
@@ -31,6 +33,7 @@ pub struct Gallery {
     details: bool,
     unit: SharedString,
     mode: SharedString,
+    rows: Vec<SharedString>,
 }
 
 impl Gallery {
@@ -48,6 +51,7 @@ impl Gallery {
             details: true,
             unit: "gb".into(),
             mode: "gate".into(),
+            rows: lists::ROWS.map(SharedString::from).to_vec(),
         }
     }
 }
@@ -116,9 +120,11 @@ impl Render for Gallery {
             self.floating(cx),
             self.palette(window, cx),
             self.readings(cx),
+            charts::charts(cx),
             self.readers(cx),
             self.flows(cx),
             self.scrolling(cx),
+            self.lists(cx),
         ];
 
         div()

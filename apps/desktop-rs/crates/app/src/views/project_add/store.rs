@@ -2,11 +2,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use agent_client::{AgentClient, Call, CallError};
+use contract::naming::{Naming, WebNames};
 use contract::schema::{
     CompletionsResult, DbUrlResult, FsListParams, FsListResult, FsMkdirParams, FsMkdirResult,
-    FsStatResultKind, ProjectAddParams, ProjectAddResult, ProjectDetectParams,
+    FsStatResultKind, PORT_SPAN_CAPABILITY, PROJECT_BARE_CAPABILITY, PROJECT_DIR_CAPABILITY,
+    PROJECT_REPO_CAPABILITY, ProjectAddParams, ProjectAddResult, ProjectDetectParams,
     ProjectDetectParams0, ProjectDetectParams1, ProjectDetectResult, ProjectInstallResult,
-    ProjectPullResult,
+    ProjectNaming, ProjectPullResult, ProjectRemoveResult, ProjectUpdateParams,
+    ProjectUpdateParamsPatch,
 };
 use contract::{
     ActionResult, AgentError, Project, ProjectLogsParams, ProjectLogsResult, ProjectName,
@@ -15,25 +18,31 @@ use contract::{
 use futures::StreamExt;
 use futures::channel::mpsc;
 use futures::future::select;
-use gpui::{App, AppContext, Context, Entity, Global, Task};
+use gpui::{App, Context, Entity, Task};
 use platform::GithubRepo;
 
 use crate::i18n::{fill, t};
 use crate::looks::state_word;
-use crate::runtime::Runtime;
 use crate::stores::load::Load;
-use crate::stores::servers::{Servers, Switched};
+use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
-use crate::views::project::dns::{publish, records};
+use crate::views::dashboard::DashboardStore;
+use crate::views::project::config::project_of;
+use crate::views::project::dns::{publish, records, release};
 use crate::views::project::folder::{FolderProblem, cleaned, folder_problem, folders, under};
-use crate::views::project::ports::{FIRST_PORT, Held, RowProblem, held_by, held_subdomains};
+use crate::views::project::forget;
+use crate::views::project::ports::{FIRST_PORT, Held, RowProblem, held_by, hostnames_of};
 use crate::views::project::process_card::ProcessForm;
 use crate::views::project::processes::{
-    Edit, Exposure, ProcessDraft, ProcessProblem, SpanProblem, applied, exposure_of, first_process,
-    follow_processes, new_span, on_free_ports, process_problem, process_requests,
-    processes_from_detection, processes_from_project, processes_ready, published_subdomains,
-    row_problems, span_problem,
+    Edit, Exposure, ProcessDraft, ProcessProblem, SetAside, SpanProblem, applied, exposure_of,
+    first_process, follow_processes, new_span, nothing_detected, on_free_ports, process_patches,
+    process_problem, process_requests, processes_from_detection, processes_from_project,
+    processes_ready, published_names, row_problems, span_problem,
 };
+use crate::views::project::web_names::{
+    Affix, ServerNames, TypedNaming, read_server_names, web_names,
+};
+use crate::views::project_add::attempts::Attempts;
 use crate::views::project_add::github::{self, Kept, Repos, digest, source, token};
 
 const LOG_KEPT: usize = 500;
@@ -170,9 +179,11 @@ pub struct Phase {
     pub warnings: Vec<String>,
 }
 
-fn pending() -> Vec<Phase> {
+/// A project that starts nothing has no dependency to install, no start to wait for and no journal.
+fn pending(bare: bool) -> Vec<Phase> {
     PHASES
         .into_iter()
+        .filter(|id| !bare || matches!(id, PhaseId::Add | PhaseId::Sources))
         .map(|id| Phase {
             id,
             status: PhaseStatus::Pending,
@@ -197,6 +208,7 @@ pub struct Draft {
     pub dir: String,
     /// The first one is the main one.
     pub processes: Vec<ProcessDraft>,
+    pub naming: TypedNaming,
     pub start_now: bool,
     pub boot: bool,
 }
@@ -212,6 +224,23 @@ pub struct Known {
     pub projects: Vec<Project>,
     /// The agent announced port spans in its hello; an older one is sent none.
     pub spans: bool,
+    /// The agent takes a project without a process; an older one refuses the empty list.
+    pub bare: bool,
+    /// The agent moves the folder, and changes the repository, of a project it already holds.
+    pub moves: bool,
+    pub repos: bool,
+}
+
+/// What puts the project in the registry: once a first run declared it, the next one corrects it there.
+#[derive(Debug, PartialEq)]
+pub enum Declaration {
+    Add(ProjectAddParams),
+    Update(Box<ProjectUpdateParams>),
+    /// The agent cannot turn the declared project into this one: a new name, or a change it does not take.
+    Replace {
+        name: String,
+        params: ProjectAddParams,
+    },
 }
 
 pub enum Detection {
@@ -250,7 +279,7 @@ pub enum Run {
     },
 }
 
-/// The add-a-project form and its run, one per window: a detour to the settings keeps the draft.
+/// One creation: its form, then its run. A detour to the settings keeps the draft; another project is another entity.
 pub struct ProjectAdd {
     client: Arc<AgentClient>,
     pub server: String,
@@ -259,6 +288,11 @@ pub struct ProjectAdd {
     edited: Edited,
     /// The processes came from a project the agent already knows.
     pub detected: bool,
+    /// The project as this creation put it on the server, once its first step went through.
+    pub registered: Option<Project>,
+    aside: SetAside,
+    /// The reader came back to this form: what it declared may be gone, or fixed, since.
+    returning: bool,
     pub detection: Detection,
     pub step: Step,
     pub repos: Repos,
@@ -273,20 +307,21 @@ pub struct ProjectAdd {
     /// The projects root the agent named, read once per server.
     projects_folder: Option<String>,
     pub exposure: Option<Exposure>,
+    /// None until the server's exposure answered.
+    pub server_names: Option<ServerNames>,
     pub phases: Vec<Phase>,
     pub logs: Vec<String>,
     pub run: Run,
     pub settle: Duration,
     work: Option<Task<()>>,
+    withdrawing: Option<Task<()>>,
     reading: Option<Task<()>>,
+    browsing: Option<Task<()>>,
+    detecting: Option<Task<()>>,
     listing: Option<Task<()>>,
     making: Option<Task<()>>,
     following: Option<Task<()>>,
 }
-
-struct Shown(Entity<ProjectAdd>);
-
-impl Global for Shown {}
 
 fn empty_draft() -> Draft {
     Draft {
@@ -298,21 +333,80 @@ fn empty_draft() -> Draft {
         folder: String::new(),
         dir: String::new(),
         processes: vec![first_process(FIRST_PORT, true)],
+        naming: TypedNaming::default(),
         start_now: true,
         boot: false,
     }
 }
 
+fn gone(error: &CallError) -> bool {
+    matches!(error, CallError::Agent(said) if said.code == "project_not_found")
+}
+
+/// A declaration the agent refused, and whether the project it was to replace is already off the server.
+struct Undeclared {
+    error: CallError,
+    removed: bool,
+}
+
+async fn declare(
+    client: &AgentClient,
+    server: &str,
+    declaration: Declaration,
+) -> Result<ProjectAddResult, Undeclared> {
+    let (params, removed) = match declaration {
+        Declaration::Add(params) => (params, false),
+        Declaration::Update(params) => {
+            return client
+                .call::<ProjectAddResult>(server, "project.update", *params, Call::new())
+                .await
+                .map_err(|error| Undeclared {
+                    error,
+                    removed: false,
+                });
+        }
+        Declaration::Replace { name, params } => {
+            let answer = client
+                .call::<ProjectRemoveResult>(
+                    server,
+                    "project.remove",
+                    ProjectName { name },
+                    Call::new(),
+                )
+                .await;
+
+            if let Some(error) = answer.err().filter(|error| !gone(error)) {
+                return Err(Undeclared {
+                    error,
+                    removed: false,
+                });
+            }
+
+            (params, true)
+        }
+    };
+
+    client
+        .call::<ProjectAddResult>(server, "project.add", params, Call::new())
+        .await
+        .map_err(|error| Undeclared { error, removed })
+}
+
 impl ProcessForm for ProjectAdd {
     fn edit(&mut self, edit: Edit, cx: &mut Context<Self>) {
         let touched = edit.touches_processes();
-        let next = applied(
-            &self.draft.processes,
-            edit,
-            &self.held(),
-            self.exposure.is_some(),
-            new_span(self.spans()),
-        );
+        let next = self
+            .aside
+            .given_back(&edit, &self.draft.processes)
+            .unwrap_or_else(|| {
+                applied(
+                    &self.draft.processes,
+                    edit,
+                    &self.held(),
+                    self.exposure.is_some(),
+                    new_span(self.spans()),
+                )
+            });
 
         self.refresh(
             Draft {
@@ -329,33 +423,9 @@ impl ProcessForm for ProjectAdd {
 }
 
 impl ProjectAdd {
-    /// The form of the server on screen, read again each time the screen opens on another one.
+    /// The creation on screen, on the active server.
     pub fn get(cx: &mut App) -> Option<Entity<Self>> {
-        let server = Servers::get(cx).read(cx).active()?.to_owned();
-
-        if let Some(shown) = cx.try_global::<Shown>() {
-            let form = shown.0.clone();
-
-            if form.read(cx).server == server {
-                return Some(form);
-            }
-        }
-
-        let client = Runtime::client(cx);
-        let form = cx.new(|cx| {
-            let servers = Servers::get(cx);
-
-            cx.subscribe(&servers, |form: &mut Self, _, _: &Switched, cx| {
-                form.reset(cx)
-            })
-            .detach();
-
-            Self::new(client, server, cx)
-        });
-
-        cx.set_global(Shown(form.clone()));
-
-        Some(form)
+        Some(Attempts::get(cx)?.read(cx).current())
     }
 
     pub fn new(client: Arc<AgentClient>, server: String, cx: &mut Context<Self>) -> Self {
@@ -366,6 +436,9 @@ impl ProjectAdd {
             draft: empty_draft(),
             edited: Edited::default(),
             detected: false,
+            registered: None,
+            aside: SetAside::default(),
+            returning: false,
             detection: Detection::Idle,
             step: Step::Source,
             repos: Repos::Idle,
@@ -377,12 +450,16 @@ impl ProjectAdd {
             folder_naming: None,
             projects_folder: None,
             exposure: None,
-            phases: pending(),
+            server_names: None,
+            phases: pending(false),
             logs: Vec::new(),
             run: Run::Idle,
             settle: SETTLE_POLL,
             work: None,
+            withdrawing: None,
             reading: None,
+            browsing: None,
+            detecting: None,
             listing: None,
             making: None,
             following: None,
@@ -393,6 +470,7 @@ impl ProjectAdd {
         form
     }
 
+    /// What the server holds now. The previous reading stays on screen until the new one lands.
     pub fn prepare(&mut self, cx: &mut Context<Self>) {
         let host = Servers::get(cx)
             .read(cx)
@@ -408,25 +486,58 @@ impl ProjectAdd {
         let server = self.server.clone();
 
         self.exposure = exposure_of(&services, &host);
-        self.known = Load::Loading;
+
+        if self.known.ready().is_none() {
+            self.known = Load::Loading;
+        }
+
         cx.notify();
+
+        let exposed = self.exposure.is_some();
 
         self.reading = Some(cx.spawn(async move |this, cx| {
             let answer = client
                 .call::<ProjectsList>(&server, "project.list", serde_json::json!({}), Call::new())
                 .await;
-            let spans = client.session(&server).is_some_and(|hello| {
+            let hello = client.session(&server);
+            let named = |capability: &str| {
                 hello
-                    .capabilities
-                    .iter()
-                    .any(|held| held == contract::schema::PORT_SPAN_CAPABILITY)
-            });
+                    .as_ref()
+                    .is_some_and(|hello| hello.capabilities.iter().any(|held| held == capability))
+            };
+            let allows =
+                |capability: &str| hello.as_ref().is_some_and(|hello| hello.allows(capability));
+            let (spans, bare) = (named(PORT_SPAN_CAPABILITY), allows(PROJECT_BARE_CAPABILITY));
+            let (moves, repos) = (
+                allows(PROJECT_DIR_CAPABILITY),
+                allows(PROJECT_REPO_CAPABILITY),
+            );
+
+            let names = if exposed && answer.is_ok() {
+                read_server_names(&client, &server).await
+            } else {
+                None
+            };
 
             let _ = this.update(cx, |form, cx| {
+                let renamed =
+                    form.exposure.is_none() || (names.is_some() && names != form.server_names);
+
+                if renamed {
+                    form.server_names = names;
+                }
+
                 form.known = Load::from_answer(answer.map(|list| Known {
                     projects: list.projects,
                     spans,
+                    bare,
+                    moves,
+                    repos,
                 }));
+
+                if std::mem::take(&mut form.returning) && form.outdated() {
+                    return form.reset(cx);
+                }
 
                 if !form.edited.processes && form.known.ready().is_some() {
                     let processes =
@@ -440,6 +551,8 @@ impl ProjectAdd {
                         form.edited,
                         cx,
                     );
+                } else if renamed {
+                    form.refresh(form.draft.clone(), form.edited, cx);
                 }
 
                 cx.notify();
@@ -447,12 +560,79 @@ impl ProjectAdd {
         }));
     }
 
-    // Includes the declared project the draft may name again.
+    /// The screen opens again on this form.
+    pub fn come_back(&mut self, cx: &mut Context<Self>) {
+        self.returning = true;
+        self.prepare(cx);
+    }
+
+    /// The project this creation declared was removed since, or the failed run was fixed elsewhere: nothing left to finish.
+    fn outdated(&self) -> bool {
+        let (Some(own), Some(known)) = (&self.registered, self.known.ready()) else {
+            return false;
+        };
+
+        if matches!(self.run, Run::Running | Run::Done { .. }) || self.withdrawing.is_some() {
+            return false;
+        }
+
+        known
+            .projects
+            .iter()
+            .find(|project| project.name == own.name)
+            .is_none_or(|project| {
+                matches!(self.run, Run::Failed { .. }) && project.state == ProjectState::Online
+            })
+    }
+
+    // Includes a project declared elsewhere the draft may name again, never the one this creation declared.
     fn held(&self) -> Held {
-        self.known
+        let own = self
+            .registered
+            .as_ref()
+            .map(|project| project.name.as_str());
+        let held = self
+            .known
             .ready()
-            .map(|known| held_by(&known.projects, None))
-            .unwrap_or_default()
+            .map(|known| held_by(&known.projects, own))
+            .unwrap_or_default();
+
+        Held {
+            names: self.names(),
+            ..held
+        }
+    }
+
+    /// The server's own affixes, when it has some to say and its agent reads a project's.
+    pub fn server_naming(&self) -> Option<&Naming> {
+        self.exposure.as_ref()?;
+        self.server_names.as_ref()?.naming.as_ref()
+    }
+
+    pub fn names(&self) -> WebNames {
+        web_names(self.server_names.as_ref(), &self.draft.naming)
+    }
+
+    pub fn set_affix(&mut self, affix: Affix, value: String, cx: &mut Context<Self>) {
+        self.draft.naming.set(affix, value);
+
+        self.refresh(self.draft.clone(), self.edited, cx);
+    }
+
+    pub fn naming_refused(&self) -> bool {
+        self.server_naming().is_some() && self.draft.naming.refused()
+    }
+
+    pub fn takes_bare(&self) -> bool {
+        self.known.ready().is_some_and(|known| known.bare)
+    }
+
+    /// Nothing worth coming back to: a fresh form.
+    pub fn touched(&self) -> bool {
+        self.registered.is_some()
+            || self.edited.name
+            || self.edited.processes
+            || !self.draft.source.trim().is_empty()
     }
 
     pub fn spans(&self) -> bool {
@@ -468,6 +648,11 @@ impl ProjectAdd {
             .ready()?
             .projects
             .iter()
+            .filter(|project| {
+                self.registered
+                    .as_ref()
+                    .is_none_or(|own| own.name != project.name)
+            })
             .find(|project| project.dir == dir || project.name == name)
             .cloned()
     }
@@ -484,12 +669,7 @@ impl ProjectAdd {
             SourceKind::Github | SourceKind::Git if name.is_empty() => String::new(),
             SourceKind::Github | SourceKind::Git => under(cleaned(&next.folder), &name),
         };
-        let processes = follow_processes(
-            &next.processes,
-            &name,
-            exposure,
-            &held_subdomains(&self.held().hostnames),
-        );
+        let processes = follow_processes(&next.processes, &name, exposure, &self.held());
         let wanted = Draft {
             name,
             dir,
@@ -523,14 +703,10 @@ impl ProjectAdd {
             return;
         }
 
-        let port = self
-            .draft
-            .processes
-            .first()
-            .and_then(|process| process.rows.first())
-            .map_or(FIRST_PORT, |row| row.port);
+        // From the first port again: one freed since the last reading is offered again.
+        let first = [first_process(FIRST_PORT, self.exposure.is_some())];
         let draft = Draft {
-            processes: vec![first_process(port, self.exposure.is_some())],
+            processes: on_free_ports(&first, &self.held(), new_span(self.spans())),
             ..self.draft.clone()
         };
 
@@ -822,7 +998,7 @@ impl ProjectAdd {
         });
         cx.notify();
 
-        self.reading = Some(cx.spawn(async move |this, cx| {
+        self.browsing = Some(cx.spawn(async move |this, cx| {
             let folder = match known {
                 Some(folder) => Ok(folder),
                 None => client
@@ -929,7 +1105,7 @@ impl ProjectAdd {
         };
         cx.notify();
 
-        self.reading = Some(cx.spawn(async move |this, cx| {
+        self.detecting = Some(cx.spawn(async move |this, cx| {
             let answer = client
                 .call::<ProjectDetectResult>(&server, "project.detect", params, Call::new())
                 .await;
@@ -966,10 +1142,19 @@ impl ProjectAdd {
             new_span(self.spans()),
         );
 
+        let nothing = self.takes_bare() && nothing_detected(&result);
+
         self.detection = Detection::Read { source, result };
         self.step = Step::Config;
 
         if !self.edited.processes {
+            let processes = if nothing {
+                self.aside.keep(&processes);
+
+                Vec::new()
+            } else {
+                processes
+            };
             let draft = Draft {
                 processes,
                 ..self.draft.clone()
@@ -984,8 +1169,20 @@ impl ProjectAdd {
     #[cfg(test)]
     pub fn show_known(&mut self, projects: Vec<Project>, spans: bool, cx: &mut Context<Self>) {
         self.reading = None;
-        self.known = Load::Ready(Known { projects, spans });
+        self.known = Load::Ready(Known {
+            projects,
+            spans,
+            bare: true,
+            moves: true,
+            repos: true,
+        });
         cx.notify();
+    }
+
+    #[cfg(test)]
+    pub fn show_server_names(&mut self, names: ServerNames, cx: &mut Context<Self>) {
+        self.server_names = Some(names);
+        self.refresh(self.draft.clone(), self.edited, cx);
     }
 
     #[cfg(test)]
@@ -1040,7 +1237,9 @@ impl ProjectAdd {
             && !name_refused(&self.draft.name)
             && !self.draft.dir.is_empty()
             && self.folder_problem().is_none()
+            && !self.naming_refused()
             && (self.draft.kind == SourceKind::Dir || !self.draft.source.trim().is_empty())
+            && (self.takes_bare() || !self.draft.processes.is_empty())
             && processes_ready(&self.draft.processes, &self.held(), self.exposure.is_some())
     }
 
@@ -1050,15 +1249,62 @@ impl ProjectAdd {
         let git = self.draft.kind != SourceKind::Dir;
 
         ProjectAddParams {
-            boot: self.draft.boot.then_some(true),
+            boot: (self.draft.boot && !self.draft.processes.is_empty()).then_some(true),
             branch: (git && !branch.is_empty()).then(|| branch.to_owned()),
             dir: self.draft.dir.clone(),
             name: self.draft.name.clone(),
+            naming: self.server_naming().and_then(|_| self.draft.naming.sent()),
             processes: process_requests(&self.draft.processes, self.exposure.is_some()),
             protected: None,
             repo: git.then(|| self.draft.source.trim().to_owned()),
             runtimes: None,
         }
+    }
+
+    pub fn declaration(&self) -> Declaration {
+        let params = self.params();
+        let Some(own) = &self.registered else {
+            return Declaration::Add(params);
+        };
+        let (moves, repos) = self
+            .known
+            .ready()
+            .map_or((false, false), |known| (known.moves, known.repos));
+        let moved = params.dir != own.dir;
+        let pointed = params.repo != own.repo;
+        let branched = params.branch.is_some() && params.branch != own.branch;
+
+        let beyond = params.name != own.name
+            || (moved && !moves)
+            || (pointed && (!repos || params.repo.is_none()));
+
+        if beyond {
+            return Declaration::Replace {
+                name: own.name.clone(),
+                params,
+            };
+        }
+
+        Declaration::Update(Box::new(ProjectUpdateParams {
+            name: params.name,
+            patch: ProjectUpdateParamsPatch {
+                boot: Some(params.boot == Some(true)),
+                branch: params.branch.filter(|_| branched),
+                dir: moved.then_some(params.dir),
+                naming: self
+                    .server_naming()
+                    .map(|_| self.draft.naming.naming())
+                    .filter(|naming| *naming != Naming::of(own.naming.as_ref()))
+                    .map(|naming| ProjectNaming::from(&naming)),
+                processes: Some(process_patches(
+                    &self.draft.processes,
+                    self.exposure.is_some(),
+                )),
+                protected: None,
+                repo: params.repo.filter(|_| pointed),
+                runtimes: None,
+            },
+        }))
     }
 
     fn mark(
@@ -1078,9 +1324,23 @@ impl ProjectAdd {
         }
     }
 
-    fn fail(&mut self, phase: PhaseId, error: CallError) {
+    fn fail(&mut self, phase: PhaseId, error: CallError, cx: &mut Context<Self>) {
         self.mark(phase, PhaseStatus::Fail, None, Vec::new());
         self.run = Run::Failed { phase, error };
+        self.prepare(cx);
+        Snapshot::get(cx).update(cx, |snapshot, cx| snapshot.reread(cx));
+    }
+
+    fn finish(
+        &mut self,
+        name: String,
+        state: ProjectState,
+        url: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.run = Run::Done { name, state, url };
+        Snapshot::get(cx).update(cx, |snapshot, cx| snapshot.reread(cx));
+        cx.notify();
     }
 
     fn append(&mut self, lines: Vec<String>) {
@@ -1166,7 +1426,7 @@ impl ProjectAdd {
 
     pub fn launch(&mut self, cx: &mut Context<Self>) {
         self.logs.clear();
-        self.phases = pending();
+        self.phases = pending(self.draft.processes.is_empty());
         self.sequence(PhaseId::Add, cx);
     }
 
@@ -1179,14 +1439,95 @@ impl ProjectAdd {
         self.sequence(from, cx);
     }
 
-    /// Unlike reset, keeps the draft: a reader who leaves for the settings finds the form again.
+    /// Back to the form with what was typed. A project already declared stays there, and the next run corrects it.
     pub fn park(&mut self, cx: &mut Context<Self>) {
         self.work = None;
         self.following = None;
         self.logs.clear();
-        self.phases = pending();
+        self.phases = pending(self.draft.processes.is_empty());
         self.run = Run::Idle;
+        self.step = Step::Config;
         cx.notify();
+    }
+
+    /// The outcome is read: its journal holds a channel for as long as it is followed.
+    pub fn quiet(&mut self) {
+        self.following = None;
+    }
+
+    pub fn withdrawing(&self) -> bool {
+        self.withdrawing.is_some()
+    }
+
+    /// Takes the project this creation declared off the server, and keeps the form as it was typed.
+    pub fn withdraw(&mut self, cx: &mut Context<Self>) {
+        let Some(own) = self.registered.clone().filter(|_| !self.withdrawing()) else {
+            return;
+        };
+        let client = self.client.clone();
+        let server = self.server.clone();
+        let records = records(cx);
+
+        cx.notify();
+
+        self.withdrawing = Some(cx.spawn(async move |this, cx| {
+            let answer = client
+                .call::<ProjectRemoveResult>(
+                    &server,
+                    "project.remove",
+                    ProjectName {
+                        name: own.name.clone(),
+                    },
+                    Call::new(),
+                )
+                .await;
+            let (warnings, refused) = match answer {
+                Ok(removed) => (removed.warnings.unwrap_or_default(), None),
+                Err(error) => (Vec::new(), Some(error).filter(|error| !gone(error))),
+            };
+
+            if refused.is_none() {
+                release(
+                    client,
+                    server.clone(),
+                    records,
+                    hostnames_of(&own.processes),
+                    cx,
+                )
+                .await;
+            }
+
+            let _ = this.update(cx, |form, cx| {
+                form.withdrawing = None;
+
+                if let Some(error) = refused {
+                    let phase = match form.run {
+                        Run::Failed { phase, .. } => phase,
+                        Run::Idle | Run::Running | Run::Done { .. } => PhaseId::Add,
+                    };
+
+                    form.run = Run::Failed { phase, error };
+                    cx.notify();
+
+                    return;
+                }
+
+                if let Load::Ready(known) = &mut form.known {
+                    known.projects.retain(|project| project.name != own.name);
+                }
+
+                form.registered = None;
+                form.park(cx);
+                form.prepare(cx);
+                forget(&server, &own.name, cx);
+
+                if !warnings.is_empty() {
+                    DashboardStore::get(cx).update(cx, |store, cx| store.warn(warnings, cx));
+                }
+
+                Snapshot::get(cx).update(cx, |snapshot, cx| snapshot.reread(cx));
+            });
+        }));
     }
 
     pub fn reset(&mut self, cx: &mut Context<Self>) {
@@ -1199,19 +1540,18 @@ impl ProjectAdd {
         self.repos_open = false;
         self.repos_changing = false;
         self.projects_folder = None;
-        self.server = Servers::get(cx)
-            .read(cx)
-            .active()
-            .unwrap_or_default()
-            .to_owned();
         self.draft = empty_draft();
         self.edited = Edited::default();
         self.detected = false;
+        self.registered = None;
+        self.aside = SetAside::default();
+        self.withdrawing = None;
+        self.detecting = None;
         self.detection = Detection::Idle;
         self.step = Step::Source;
         self.folders = None;
         self.logs.clear();
-        self.phases = pending();
+        self.phases = pending(false);
         self.run = Run::Idle;
         self.prepare(cx);
         self.load_repos(false, cx);
@@ -1219,8 +1559,13 @@ impl ProjectAdd {
 
     fn sequence(&mut self, from: PhaseId, cx: &mut Context<Self>) {
         let start = PHASES.iter().position(|id| *id == from).unwrap_or_default();
+        let shown = self
+            .phases
+            .iter()
+            .position(|phase| phase.id == from)
+            .unwrap_or_default();
 
-        for phase in self.phases.iter_mut().skip(start) {
+        for phase in self.phases.iter_mut().skip(shown) {
             *phase = Phase {
                 id: phase.id,
                 status: PhaseStatus::Pending,
@@ -1235,8 +1580,14 @@ impl ProjectAdd {
         let client = self.client.clone();
         let server = self.server.clone();
         let name = self.draft.name.clone();
-        let params = self.params();
-        let published = published_subdomains(&self.draft.processes, self.exposure.is_some());
+        let declaration = self.declaration();
+        let before = self.registered.clone();
+        let bare = self.draft.processes.is_empty();
+        let published = published_names(
+            &self.draft.processes,
+            self.exposure.is_some(),
+            &self.names(),
+        );
         let dir_kind = self.draft.kind == SourceKind::Dir;
         let source = self.draft.source.trim().to_owned();
         let start_now = self.draft.start_now;
@@ -1247,7 +1598,7 @@ impl ProjectAdd {
             .map(|process| process.id.clone())
             .collect();
         let settle = self.settle;
-        let records = records(cx);
+        let (released, records) = (records(cx), records(cx));
         let strings = t(cx);
         let at = |phase: PhaseId| {
             start
@@ -1285,7 +1636,7 @@ impl ProjectAdd {
             };
             let fail = |phase: PhaseId, error: CallError, cx: &mut gpui::AsyncApp| {
                 let _ = this.update(cx, |form, cx| {
-                    form.fail(phase, error);
+                    form.fail(phase, error, cx);
                     cx.notify();
                 });
             };
@@ -1319,31 +1670,44 @@ impl ProjectAdd {
             if do_add {
                 step(PhaseId::Add, cx);
 
-                match client
-                    .call::<ProjectAddResult>(&server, "project.add", params, Call::new())
-                    .await
-                {
+                match declare(&client, &server, declaration).await {
                     Ok(added) => {
-                        let detail = format!(
-                            "{} · {}",
-                            added.dir,
-                            added
-                                .processes
-                                .iter()
-                                .map(|process| format!("{}:{}", process.id, process.port))
-                                .collect::<Vec<_>>()
-                                .join(" · ")
-                        );
+                        let detail = std::iter::once(added.dir.clone())
+                            .chain(
+                                added
+                                    .processes
+                                    .iter()
+                                    .map(|process| format!("{}:{}", process.id, process.port)),
+                            )
+                            .collect::<Vec<_>>()
+                            .join(" · ");
+                        let (project, warnings) = project_of(added);
+                        let kept = hostnames_of(&project.processes);
+                        let dropped: Vec<String> = before
+                            .iter()
+                            .flat_map(|before| hostnames_of(&before.processes))
+                            .filter(|hostname| !kept.contains(hostname))
+                            .collect();
 
-                        mark(
-                            PhaseId::Add,
-                            PhaseStatus::Ok,
-                            Some(detail),
-                            added.warnings.unwrap_or_default(),
-                            cx,
-                        );
+                        let _ = this.update(cx, |form, cx| {
+                            form.registered = Some(project);
+                            Snapshot::get(cx).update(cx, |snapshot, cx| snapshot.reread(cx));
+                        });
+                        release(client.clone(), server.clone(), released, dropped, cx).await;
+
+                        mark(PhaseId::Add, PhaseStatus::Ok, Some(detail), warnings, cx);
                     }
-                    Err(error) => {
+                    Err(Undeclared { error, removed }) => {
+                        if removed {
+                            let dropped = before
+                                .iter()
+                                .flat_map(|before| hostnames_of(&before.processes))
+                                .collect();
+
+                            let _ = this.update(cx, |form, _| form.registered = None);
+                            release(client.clone(), server.clone(), released, dropped, cx).await;
+                        }
+
                         let free = match &error {
                             CallError::Agent(said) => said
                                 .remedy
@@ -1357,7 +1721,7 @@ impl ProjectAdd {
                                 form.take_port(free, cx);
                             }
 
-                            form.fail(PhaseId::Add, error);
+                            form.fail(PhaseId::Add, error, cx);
                             cx.notify();
                         });
 
@@ -1367,7 +1731,7 @@ impl ProjectAdd {
             }
 
             // Done only once the app wrote the records: the agent's route alone answers nothing on the web.
-            if do_publish {
+            if do_publish && !bare {
                 if published.is_empty() {
                     mark(
                         PhaseId::Publish,
@@ -1423,6 +1787,14 @@ impl ProjectAdd {
                 }
             }
 
+            if bare {
+                let _ = this.update(cx, |form, cx| {
+                    form.finish(name.clone(), ProjectState::Stopped, None, cx);
+                });
+
+                return;
+            }
+
             if do_install {
                 step(PhaseId::Install, cx);
 
@@ -1476,10 +1848,16 @@ impl ProjectAdd {
             } else {
                 step(PhaseId::Up, cx);
 
+                // A first try may have left a window that hangs: an "up" would take it for a start already made.
+                let start = if before.is_some() {
+                    "project.restart"
+                } else {
+                    "project.up"
+                };
                 let started = client
                     .call::<ActionResult>(
                         &server,
-                        "project.up",
+                        start,
                         ProjectTarget {
                             name: name.clone(),
                             process: None,
@@ -1574,14 +1952,8 @@ impl ProjectAdd {
                     );
 
                     let _ = this.update(cx, |form, cx| {
-                        form.run = Run::Done {
-                            name: name.clone(),
-                            state,
-                            url: Some(address.url),
-                        };
+                        form.finish(name.clone(), state, Some(address.url), cx);
                         form.follow(cx);
-                        Snapshot::get(cx).update(cx, |snapshot, cx| snapshot.reread(cx));
-                        cx.notify();
                     });
                 }
                 Err(error) => fail(PhaseId::Logs, error, cx),

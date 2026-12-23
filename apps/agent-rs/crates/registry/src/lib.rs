@@ -10,6 +10,7 @@ mod conf;
 mod decode;
 mod environment;
 mod file;
+mod naming;
 mod scan;
 mod validate;
 
@@ -17,6 +18,7 @@ pub use conf::{Row, group, parse_conf};
 pub use decode::Mismatch;
 pub use environment::{ENVIRONMENT_FILE, Environment, EnvironmentDocument, EnvironmentPlace, list, machine_environment};
 pub use file::{File, Patch, not_found, parse_local};
+pub use naming::Naming;
 pub use scan::syntax_error;
 pub use validate::{RouteRequest, resolve_routes, same_dir};
 
@@ -112,6 +114,9 @@ pub struct Project {
     /// By mise tool; an absent tool runs at the machine's default version. None is written as null, as Go writes a nil map.
     pub runtimes: Option<BTreeMap<String, String>>,
     pub protected: bool,
+    /// None follows the exposure module's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub naming: Option<Naming>,
     #[serde(skip)]
     pub local: bool,
 }
@@ -233,6 +238,11 @@ impl Project {
         process.protected.unwrap_or(self.protected)
     }
 
+    /// What its names carry: its own affixes, each empty one following the server's.
+    pub fn affixes(&self, server: &Naming) -> Naming {
+        self.naming.as_ref().map_or_else(|| server.clone(), |own| own.or(server))
+    }
+
     pub fn window(&self, process: &str) -> String {
         window(&self.name, process)
     }
@@ -290,6 +300,10 @@ impl Project {
             boot: self.boot,
             runtimes: Some(self.runtimes.clone().unwrap_or_default()),
             protected: self.protected,
+            naming: self
+                .naming
+                .as_ref()
+                .map(|naming| contract::ProjectNaming { prefix: naming.prefix.clone(), suffix: naming.suffix.clone() }),
             ..contract::Project::default()
         }
     }

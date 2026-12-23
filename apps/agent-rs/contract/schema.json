@@ -417,6 +417,7 @@
         "fs.rename",
         "fs.remove",
         "secrets.sync",
+        "db.list",
         "db.shell",
         "db.url",
         "db.query",
@@ -486,7 +487,6 @@
           "pattern": "^\\/"
         },
         "processes": {
-          "minItems": 1,
           "type": "array",
           "items": {
             "type": "object",
@@ -662,6 +662,40 @@
         },
         "protected": {
           "type": "boolean"
+        },
+        "naming": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "default": "",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "maxLength": 30,
+                  "pattern": "^-?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?-?$"
+                }
+              ]
+            },
+            "suffix": {
+              "default": "",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "maxLength": 30,
+                  "pattern": "^-?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?-?$"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": [
@@ -1365,6 +1399,11 @@
               "items": false,
               "minItems": 3,
               "maxItems": 3
+            },
+            "cpu_percent": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
             },
             "ram_total_mb": {
               "type": "integer",
@@ -2277,7 +2316,6 @@
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
         },
         "processes": {
-          "minItems": 1,
           "type": "array",
           "items": {
             "type": "object",
@@ -2406,6 +2444,40 @@
         "protected": {
           "default": true,
           "type": "boolean"
+        },
+        "naming": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "default": "",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "maxLength": 30,
+                  "pattern": "^-?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?-?$"
+                }
+              ]
+            },
+            "suffix": {
+              "default": "",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "maxLength": 30,
+                  "pattern": "^-?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?-?$"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": [
@@ -2438,7 +2510,6 @@
           "pattern": "^\\/"
         },
         "processes": {
-          "minItems": 1,
           "type": "array",
           "items": {
             "type": "object",
@@ -2614,6 +2685,40 @@
         },
         "protected": {
           "type": "boolean"
+        },
+        "naming": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "default": "",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "maxLength": 30,
+                  "pattern": "^-?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?-?$"
+                }
+              ]
+            },
+            "suffix": {
+              "default": "",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "maxLength": 30,
+                  "pattern": "^-?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?-?$"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
         },
         "warnings": {
           "type": "array",
@@ -2803,8 +2908,41 @@
             "protected": {
               "type": "boolean"
             },
+            "naming": {
+              "type": "object",
+              "properties": {
+                "prefix": {
+                  "default": "",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": ""
+                    },
+                    {
+                      "type": "string",
+                      "maxLength": 30,
+                      "pattern": "^-?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?-?$"
+                    }
+                  ]
+                },
+                "suffix": {
+                  "default": "",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": ""
+                    },
+                    {
+                      "type": "string",
+                      "maxLength": 30,
+                      "pattern": "^-?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?-?$"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
             "processes": {
-              "minItems": 1,
               "type": "array",
               "items": {
                 "type": "object",
@@ -2946,7 +3084,6 @@
           "pattern": "^\\/"
         },
         "processes": {
-          "minItems": 1,
           "type": "array",
           "items": {
             "type": "object",
@@ -3123,6 +3260,40 @@
         "protected": {
           "type": "boolean"
         },
+        "naming": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "default": "",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "maxLength": 30,
+                  "pattern": "^-?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?-?$"
+                }
+              ]
+            },
+            "suffix": {
+              "default": "",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "maxLength": 30,
+                  "pattern": "^-?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?-?$"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
         "warnings": {
           "type": "array",
           "items": {
@@ -3162,6 +3333,12 @@
         },
         "dir": {
           "type": "string"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -4636,6 +4813,88 @@
         "template"
       ]
     },
+    "DbListParams": {
+      "type": "object",
+      "properties": {
+        "engine": {
+          "type": "string",
+          "enum": [
+            "mysql",
+            "postgres",
+            "mongodb"
+          ]
+        }
+      },
+      "required": [
+        "engine"
+      ],
+      "additionalProperties": false
+    },
+    "DbListResult": {
+      "type": "object",
+      "properties": {
+        "databases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "tables": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        }
+      },
+      "required": [
+        "databases"
+      ]
+    },
+    "DbDropParams": {
+      "type": "object",
+      "properties": {
+        "engine": {
+          "type": "string",
+          "enum": [
+            "mysql",
+            "postgres",
+            "mongodb"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "engine",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "DbDropResult": {
+      "type": "object",
+      "properties": {
+        "dropped": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "dropped"
+      ]
+    },
     "DbDumpParams": {
       "type": "object",
       "properties": {
@@ -4686,6 +4945,10 @@
           ]
         },
         "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "into": {
           "type": "string",
           "minLength": 1
         }
@@ -8112,6 +8375,10 @@
         "port_span_capability": "port_span",
         "repo_capability": "project_repo",
         "dir_capability": "project_dir",
+        "bare_capability": "project_bare",
+        "naming_capability": "project_naming",
+        "affix_pattern": "^-?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?-?$",
+        "affix_max": 30,
         "dir_pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$",
         "dir_max": 200
       }

@@ -1,15 +1,18 @@
+mod databases;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client::{Call, CallError};
 use contract::ServiceState;
 use contract::schema::{
     AgentPairParams, AgentPairParamsKind, AgentPairResult, DbDumpParams, DbDumpResult,
-    DbImportResult, DbShellResult, DbUrlParamsEngine, DbUrlResult, FsListResult,
-    FsListResultEntriesItem, FsRemoveParams, FsRemoveResult, FsStatResultKind, ModuleConfigParams,
-    ServiceRestartResult, ServiceStopResultLogin, TunnelStatusResult, UninstallParams,
-    UninstallResult,
+    DbImportParams, DbImportResult, DbListResultDatabasesItem, DbShellResult, DbUrlParamsEngine,
+    DbUrlResult, FsListResult, FsListResultEntriesItem, FsRemoveParams, FsRemoveResult,
+    FsStatResultKind, ModuleConfigParams, ServiceRestartResult, ServiceStopResultLogin,
+    TunnelStatusResult, UninstallParams, UninstallResult,
 };
 use gpui::{
     App, AppContext, ClipboardItem, Context, Entity, Global, PathPromptOptions, Subscription,
@@ -38,6 +41,10 @@ use crate::views::terminals::Terminals;
 use crate::views::transfers;
 use crate::views::transfers::queue::Transfers;
 use data::transfers::Status;
+
+#[cfg(test)]
+pub use databases::database_of_export;
+pub use databases::{Doing, exportable};
 
 /// A service's page as the screen holds it: credential labels only, their values never leave the answer.
 #[derive(Clone, Debug, PartialEq)]
@@ -124,6 +131,15 @@ pub struct ServicesStore {
     configuring: Option<(Entity<ModuleDraft>, Entity<ModuleConfig>)>,
     /// What the last export or import of a database engine came to.
     pub database: Option<DatabaseOutcome>,
+    /// `None` until the tab opens on an engine that runs and an agent that lists them.
+    databases: Option<Load<Vec<DbListResultDatabasesItem>>>,
+    /// Something changed while the list was being read: it is read once more.
+    databases_moved: bool,
+    exported: BTreeMap<String, String>,
+    /// The database whose deletion waits for the reader's word.
+    deleting: Option<DbListResultDatabasesItem>,
+    /// The agent runs one database gesture at a time and calls a second one busy: they wait here instead.
+    turns: Arc<futures::lock::Mutex<()>>,
     /// `None` until asked: listing the folder is the reader's gesture.
     pub dumps: Option<Load<Vec<FsListResultEntriesItem>>>,
     /// Dumps sent from this computer, imported once their upload lands.
@@ -244,6 +260,11 @@ impl ServicesStore {
                 tunnel_problem: None,
                 configuring: None,
                 database: None,
+                databases: None,
+                databases_moved: false,
+                exported: BTreeMap::new(),
+                deleting: None,
+                turns: Arc::default(),
                 dumps: None,
                 imports: Vec::new(),
                 uploads: None,
@@ -312,6 +333,9 @@ impl ServicesStore {
         self.detail = Load::Loading;
         self.tunnel = None;
         self.configuring = None;
+        self.databases = None;
+        self.exported.clear();
+        self.deleting = None;
         self.dumps = None;
         self.imports.clear();
     }
@@ -446,6 +470,7 @@ impl ServicesStore {
 
     pub fn set_tab(&mut self, tab: ServiceTab, cx: &mut Context<Self>) {
         self.tab = tab;
+        self.follow_databases(cx);
         cx.notify();
     }
 
@@ -494,6 +519,7 @@ impl ServicesStore {
 
                 store.detail = Load::from_answer(answer.map(ServiceDetail::from));
                 store.configure(cx);
+                store.follow_databases(cx);
             },
         );
 
@@ -605,7 +631,10 @@ impl ServicesStore {
         self.problem = None;
         self.gesture(control.command(), cx, work, |store, answer, cx| {
             match answer {
-                Ok(answer) => store.detail = Load::Ready(answer.into()),
+                Ok(answer) => {
+                    store.detail = Load::Ready(answer.into());
+                    store.follow_databases(cx);
+                }
                 Err(error) => store.problem = Some(error),
             }
 
@@ -629,7 +658,10 @@ impl ServicesStore {
             return;
         };
         let client = Runtime::client(cx);
+        let turns = self.turns.clone();
         let work = async move {
+            let _turn = turns.lock().await;
+
             client
                 .call::<DbDumpResult>(&server, "db.dump", params, Call::new())
                 .await
@@ -654,8 +686,16 @@ impl ServicesStore {
 
     /// The dropped dumps of the engine, or the one a file feeds.
     pub fn import(&mut self, file: Option<&str>, cx: &mut Context<Self>) {
-        let Some((server, params)) = self.engine_call(file.map(database_of_dump), cx) else {
+        let Some((server, DbDumpParams { engine, .. })) = self.engine_call(None, cx) else {
             return;
+        };
+        let params = match file {
+            Some(file) => databases::import_of(&server, engine, file, cx),
+            None => DbImportParams {
+                engine,
+                name: None,
+                into: None,
+            },
         };
 
         self.run_import("db.import".to_owned(), server, params, cx);
@@ -665,11 +705,14 @@ impl ServicesStore {
         &mut self,
         key: String,
         server: String,
-        params: DbDumpParams,
+        params: DbImportParams,
         cx: &mut Context<Self>,
     ) {
         let client = Runtime::client(cx);
+        let turns = self.turns.clone();
         let work = async move {
+            let _turn = turns.lock().await;
+
             client
                 .call::<DbImportResult>(&server, "db.import", params, Call::new())
                 .await
@@ -677,11 +720,12 @@ impl ServicesStore {
 
         self.database = None;
         self.problem = None;
-        self.gesture(key, cx, work, |store, answer, _| match answer {
+        self.gesture(key, cx, work, |store, answer, cx| match answer {
             Ok(imported) => {
                 store.database = Some(DatabaseOutcome::Import {
                     imported: imported.imported,
-                })
+                });
+                store.follow_databases(cx);
             }
             Err(error) => store.problem = Some(error),
         });
@@ -742,47 +786,53 @@ impl ServicesStore {
 
     /// Electron's `db.shell`: the engine's own client in a server terminal; the command never leaves this store
     /// but for the tab that runs it.
-    pub fn shell(&mut self, cx: &mut Context<Self>) {
-        let Some((server, params)) = self.engine_call(None, cx) else {
+    pub fn shell(&mut self, database: Option<&str>, cx: &mut Context<Self>) {
+        let Some((server, params)) = self.engine_call(database.map(str::to_owned), cx) else {
             return;
         };
-        let title = match &self.detail {
+        let module = self.open.clone().unwrap_or_default();
+        let engine = match &self.detail {
             Load::Ready(detail) => detail.name.clone(),
-            _ => self.open.clone().unwrap_or_default(),
+            _ => module.clone(),
+        };
+        let (key, title) = match database {
+            Some(database) => (
+                databases::working_key("db.shell", &server, &module, database),
+                format!("{engine} · {database}"),
+            ),
+            None => ("db.shell".to_owned(), engine),
         };
 
         self.shells += 1;
 
         let session = format!("db-{}-{}", params.engine.as_str(), self.shells);
         let client = Runtime::client(cx);
+        let turns = self.turns.clone();
         let work = async move {
+            let _turn = turns.lock().await;
+
             client
                 .call::<DbShellResult>(&server, "db.shell", params, Call::new())
                 .await
         };
 
         self.problem = None;
-        self.gesture(
-            "db.shell",
-            cx,
-            work,
-            move |store, answer, cx| match answer {
-                Ok(shell) => match database_shell(&session, &shell.command) {
-                    Some(command) => {
-                        Terminals::get(cx).update(cx, |terminals, cx| {
-                            terminals.open_reserved(title, command, cx);
-                        });
-                    }
-                    None => {
-                        store.problem = Some(CallError::Shape {
-                            cmd: "db.shell".to_owned(),
-                            detail: "the command is not a single line".to_owned(),
-                        });
-                    }
-                },
-                Err(error) => store.problem = Some(error),
+        self.gesture(key, cx, work, move |store, answer, cx| match answer {
+            Ok(shell) => match database_shell(&session, &shell.command) {
+                Some(command) => {
+                    Terminals::get(cx).update(cx, |terminals, cx| {
+                        terminals.open_reserved(title, command, cx);
+                    });
+                }
+                None => {
+                    store.problem = Some(CallError::Shape {
+                        cmd: "db.shell".to_owned(),
+                        detail: "the command is not a single line".to_owned(),
+                    });
+                }
             },
-        );
+            Err(error) => store.problem = Some(error),
+        });
     }
 
     /// The last export, saved on this computer where the reader says.
@@ -912,10 +962,7 @@ impl ServicesStore {
 
         for waiting in landed {
             if let Some(engine) = engine_of(&waiting.module) {
-                let params = DbDumpParams {
-                    engine,
-                    name: Some(database_of_dump(&waiting.name)),
-                };
+                let params = databases::import_of(&waiting.server, engine, &waiting.name, cx);
 
                 self.run_import(
                     format!("db.import:{}", waiting.transfer),

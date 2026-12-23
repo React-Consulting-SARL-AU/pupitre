@@ -1,19 +1,23 @@
 use gpui::{
-    AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, MouseButton,
+    AnyElement, App, Axis, Div, ElementId, Entity, InteractiveElement, IntoElement, MouseButton,
     ParentElement, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
+use gpui_base::input::InputState;
 use terminal::run::TabKind;
 use terminal::shortcuts::chord_label;
 use ui::scale::u;
 use ui::{
-    ActiveTheme, ButtonVariant, ConfirmDialog, IconButton, IconName, Menu, MenuItem, MenuTrigger,
-    TextField, TypeExt, with_tooltip_focus,
+    ActiveTheme, ButtonVariant, ConfirmDialog, ContextMenu, Dragged, IconButton, IconName, Menu,
+    MenuItem, MenuTrigger, Reorderable, TextField, TypeExt, scroll_while_dragging, step_chord,
+    with_tooltip_focus,
 };
 
 use crate::i18n::{fill, t};
 use crate::views::terminals::dot::{agent_dot, kind_icon};
 use crate::views::terminals::pane::pane;
-use crate::views::terminals::store::{Row, TerminalInfo, Terminals, kind_word};
+use crate::views::terminals::store::{
+    RenamedIn, Row, TerminalInfo, Terminals, group_key, kind_word, row_of,
+};
 
 /// The modifier the Electron app shows in its shortcut hints.
 pub fn chord() -> &'static str {
@@ -28,6 +32,97 @@ pub fn module_of(kind: TabKind) -> Option<String> {
     }
 }
 
+/// A terminal's name being written, in its tab or its sidebar row; Escape gives up.
+pub fn name_field(input: &Entity<InputState>, store: &Entity<Terminals>) -> Div {
+    let canceller = store.clone();
+
+    div()
+        .on_key_down(move |event, _, cx| {
+            if event.keystroke.key == "escape" {
+                canceller.update(cx, |store, cx| store.cancel_rename(cx));
+                cx.stop_propagation();
+            }
+        })
+        .child(TextField::line(input))
+}
+
+const MOVE_LEFT: &str = "left";
+const MOVE_RIGHT: &str = "right";
+const RENAME: &str = "rename";
+
+/// The chip as the reader orders it: dragged along the strip, stepped with Shift and the arrows, or from its menu.
+fn tab_slot(
+    info: &TerminalInfo,
+    active: bool,
+    store: &Entity<Terminals>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let chip = tab_chip(info, active, store, window, cx);
+    let words = &t(cx).terminals;
+    let held = store.read(cx);
+    let renamed = held.renaming(&info.id, RenamedIn::Tabs).is_some();
+    let step_item = |gesture, word, icon, by| {
+        MenuItem::new(gesture, word)
+            .icon(icon)
+            .detail(step_chord(by, Axis::Horizontal))
+            .disabled(!held.can_step(&info.id, by))
+    };
+    let id = info.id.clone();
+    let (picker, stepper, dropper) = (store.clone(), store.clone(), store.clone());
+    let (picked, stepped, beside) = (id.clone(), id.clone(), id.clone());
+    let selector = format!("terminal-tab-slot-{id}");
+    let menu = ContextMenu::new(format!("terminal-tab-menu-{id}"), chip)
+        .item(step_item(
+            MOVE_LEFT,
+            words.menu_move_left,
+            IconName::ArrowLeft,
+            -1,
+        ))
+        .item(step_item(
+            MOVE_RIGHT,
+            words.menu_move_right,
+            IconName::ArrowRight,
+            1,
+        ))
+        .item(
+            MenuItem::new(RENAME, words.menu_rename)
+                .icon(IconName::Pencil)
+                .detail("F2")
+                .parted(true),
+        )
+        .on_pick(move |gesture, window, cx| {
+            picker.update(cx, |store, cx| match gesture.as_ref() {
+                MOVE_LEFT => store.step(&picked, -1, cx),
+                MOVE_RIGHT => store.step(&picked, 1, cx),
+                _ => store.start_rename(&picked, RenamedIn::Tabs, window, cx),
+            });
+        });
+
+    Reorderable::new(
+        selector.clone(),
+        Dragged::new(
+            format!(
+                "terminals:{}",
+                group_key(info.project.as_deref(), row_of(info.kind))
+            ),
+            id,
+            info.title.clone(),
+        )
+        .icon(IconName::SquareTerminal),
+        div().debug_selector(move || selector).child(menu),
+    )
+    .horizontal()
+    .fixed(renamed)
+    .on_step(move |by, _, cx| stepper.update(cx, |store, cx| store.step(&stepped, by, cx)))
+    .on_drop(move |dragged, place, _, cx| {
+        dropper.update(cx, |store, cx| {
+            store.move_beside(&dragged.key, &beside, place.is_after(), cx);
+        });
+    })
+    .into_any_element()
+}
+
 fn tab_chip(
     info: &TerminalInfo,
     active: bool,
@@ -38,19 +133,8 @@ fn tab_chip(
     let colors = cx.theme().colors;
     let words = &t(cx).terminals;
 
-    if let Some(input) = store.read(cx).renaming(&info.id).cloned() {
-        let canceller = store.clone();
-
-        return div()
-            .w(u(144.))
-            .on_key_down(move |event, _, cx| {
-                if event.keystroke.key == "escape" {
-                    canceller.update(cx, |store, cx| store.cancel_rename(cx));
-                    cx.stop_propagation();
-                }
-            })
-            .child(TextField::line(&input))
-            .into_any_element();
+    if let Some(input) = store.read(cx).renaming(&info.id, RenamedIn::Tabs).cloned() {
+        return name_field(&input, store).w(u(144.)).into_any_element();
     }
 
     let state = store.read(cx).state(&info.id);
@@ -84,15 +168,19 @@ fn tab_chip(
         .on_key_down(move |event, window, cx| {
             let key = event.keystroke.key.as_str();
 
+            if event.keystroke.modifiers.shift {
+                return;
+            }
+
             keys.update(cx, |store, cx| match key {
-                "f2" | "enter" => store.start_rename(&key_id, window, cx),
+                "f2" | "enter" => store.start_rename(&key_id, RenamedIn::Tabs, window, cx),
                 _ => store.step_chip(&key_id, key, window, cx),
             });
         })
         .on_click(move |event, window, cx| {
             activator.update(cx, |store, cx| {
                 if event.click_count() >= 2 {
-                    store.start_rename(&id, window, cx);
+                    store.start_rename(&id, RenamedIn::Tabs, window, cx);
                 } else {
                     store.activate(&id, cx);
                 }
@@ -342,7 +430,7 @@ pub fn tabs(
     let chips: Vec<AnyElement> = group
         .iter()
         .map(|terminal| {
-            tab_chip(
+            tab_slot(
                 terminal,
                 Some(&terminal.id) == active.as_ref(),
                 store,
@@ -375,7 +463,7 @@ pub fn tabs(
                 .bg(colors.surface)
                 .px_2()
                 .py_1p5()
-                .child(
+                .child(scroll_while_dragging(
                     div()
                         .id("terminal-tabs")
                         .flex()
@@ -385,7 +473,9 @@ pub fn tabs(
                         .overflow_x_scroll()
                         .track_scroll(&scroll)
                         .children(chips),
-                )
+                    &scroll,
+                    Axis::Horizontal,
+                ))
                 .child(new)
                 .children(strip_actions),
         )

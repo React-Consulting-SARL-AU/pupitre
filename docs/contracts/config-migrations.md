@@ -160,7 +160,7 @@ All in `apps/desktop-rs/crates/data/src/migrations.rs`, for the files of the app
 Two of these exist only since 3.0.0, and no 2.x app ever wrote them:
 
 - **Preferences revision 5, `zoom-default`**: the View menu's zoom arrived with the Rust app; a `preferences.json` without a numeric `zoom` receives `1`.
-- **`memory.json`**: what the window remembers between runs, which the Electron app kept in its `localStorage` — the navigation, the onboarding's progress, the folded sidebar, the theme, the language. Its keys keep the names they had there (`pupitre.navigation.v1` …): each screen owns its own.
+- **`memory.json`**: what the window remembers between runs, which the Electron app kept in its `localStorage` — the navigation, the onboarding's progress, the folded sidebar and the order given to it, the theme, the language. Its keys keep the names they had there (`pupitre.navigation.v1` …): each screen owns its own.
 
 `connections` revision 1, `account-id-name`: Cloudflare named its account `accountId` and `accountName` before there was a second connection; every connection names it `id` and `name`. Both keys are renamed when present, without overwriting an `id` or a `name` already there; a record without an account is not touched. The code now reads only `id` and `name`.
 

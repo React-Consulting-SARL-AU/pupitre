@@ -45,6 +45,7 @@ pub enum IconName {
     Download,
     Ellipsis,
     Eraser,
+    EthernetPort,
     ExternalLink,
     Eye,
     EyeOff,
@@ -132,7 +133,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    pub const ALL: [IconName; 124] = [
+    pub const ALL: [IconName; 125] = [
         Self::Activity,
         Self::Archive,
         Self::ArchiveRestore,
@@ -173,6 +174,7 @@ impl IconName {
         Self::Download,
         Self::Ellipsis,
         Self::Eraser,
+        Self::EthernetPort,
         Self::ExternalLink,
         Self::Eye,
         Self::EyeOff,
@@ -301,6 +303,7 @@ impl IconName {
             Self::Download => "icons/download.svg",
             Self::Ellipsis => "icons/ellipsis.svg",
             Self::Eraser => "icons/eraser.svg",
+            Self::EthernetPort => "icons/ethernet-port.svg",
             Self::ExternalLink => "icons/external-link.svg",
             Self::Eye => "icons/eye.svg",
             Self::EyeOff => "icons/eye-off.svg",

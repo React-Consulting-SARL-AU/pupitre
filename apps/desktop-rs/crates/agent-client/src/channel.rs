@@ -205,6 +205,10 @@ impl Channel {
         }
     }
 
+    pub(crate) fn ahead(&self) -> usize {
+        self.waiting.load(Ordering::SeqCst)
+    }
+
     pub(crate) fn greeting(&self) -> Option<HelloResult> {
         let session = locked(&self.state).session.clone()?;
 
@@ -292,8 +296,8 @@ impl Channel {
     }
 
     /// Kept open so a later gesture reuses the session, root without asking sudo again, but never forever.
-    fn rest_later(self: &Arc<Self>) {
-        if self.purpose != Purpose::Privileged && !(self.options.rests)() {
+    pub(crate) fn rest_later(self: &Arc<Self>) {
+        if !self.purpose.passing() && !(self.options.rests)() {
             return;
         }
 

@@ -1,19 +1,22 @@
 use std::collections::BTreeMap;
 
 use contract::AgentError;
+use contract::naming::{Naming, WebNames};
+use contract::ports::ReservedPorts;
 use contract::schema::{
-    CatalogResult, InstallCheckResult, InstallResult, Manifest, Project, ProjectAddParams,
-    ProjectAddResult, ProjectDetectParams, ProjectDetectParams0, ProjectDetectParams1,
-    ProjectListResult, ProjectRemoveResult, ProjectUpdateParams, ProjectUpdateParamsPatch,
-    ProjectUpdateResult, UninstallResult,
+    CatalogResult, DbDropParams, DbDropResult, DbDumpResult, DbListParams, DbListResult,
+    DbListResultDatabasesItem as Database, DbUrlParamsEngine as Engine, InstallCheckResult,
+    InstallResult, Manifest, Project, ProjectAddParams, ProjectAddResult, ProjectDetectParams,
+    ProjectDetectParams0, ProjectDetectParams1, ProjectListResult, ProjectRemoveResult,
+    ProjectUpdateParams, ProjectUpdateParamsPatch, ProjectUpdateResult, UninstallResult,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::changes::{
-    ChangeLine, ModuleConfig, Say, add_lines, detail_text, module_lines, module_subject,
-    remove_lines, update_lines,
+    ChangeLine, ModuleConfig, Say, add_lines, database_lines, detail_text, module_lines,
+    module_subject, reboot_lines, remove_lines, update_lines,
 };
 use crate::names::APP_MCP_NAME;
 use crate::schemas::tool_schema;
@@ -30,6 +33,26 @@ pub struct Machine {
     pub name: String,
     /// The client entry that runs and reads this machine's projects and services.
     pub entry: String,
+}
+
+/// What a machine is using now; `cpu_percent` is missing from an agent too old to say it.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct MachineUse {
+    pub cores: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<f64>,
+    pub ram_used_mb: u64,
+    pub ram_total_mb: u64,
+    pub disk_free_gb: f64,
+    pub disk_total_gb: f64,
+}
+
+#[derive(serde::Serialize)]
+struct ListedMachine {
+    #[serde(flatten)]
+    machine: Machine,
+    #[serde(rename = "usage", skip_serializing_if = "Option::is_none")]
+    used: Option<MachineUse>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +89,9 @@ pub struct ApprovalRequest {
 pub trait McpDeps: Say + Send + Sync {
     fn machines(&self) -> Vec<Machine>;
 
+    /// What each machine that answers in time is using, by id; one that does not answer is left out.
+    fn uses(&self, machines: &[Machine]) -> BTreeMap<String, MachineUse>;
+
     fn catalog(&self, server: &str) -> Result<CatalogResult, Box<AgentError>>;
 
     fn projects(&self, server: &str) -> Result<ProjectListResult, Box<AgentError>>;
@@ -78,6 +104,9 @@ pub trait McpDeps: Say + Send + Sync {
         server: &str,
         modules: &[String],
     ) -> Result<BTreeMap<String, Vec<String>>, Box<AgentError>>;
+
+    /// The values installed modules hold now, secrets left out; `wanted` keeps to these modules.
+    fn configs(&self, server: &str, wanted: Option<&[String]>) -> ModuleConfig;
 
     fn check(
         &self,
@@ -116,6 +145,29 @@ pub trait McpDeps: Say + Send + Sync {
         server: &str,
         name: &str,
     ) -> Result<ProjectRemoveResult, Box<AgentError>>;
+
+    fn ports(&self, server: &str) -> Result<ReservedPorts, Box<AgentError>>;
+
+    /// Refused when the owner closed this engine to AI agents.
+    fn databases(&self, server: &str, engine: Engine) -> Result<DbListResult, Box<AgentError>>;
+
+    /// Its size and its tables, worded for the owner; empty when the engine says neither.
+    fn figures(&self, engine: Engine, database: &Database) -> String;
+
+    fn export_database(
+        &self,
+        server: &str,
+        params: &DbDropParams,
+    ) -> Result<DbDumpResult, Box<AgentError>>;
+
+    fn drop_database(
+        &self,
+        server: &str,
+        params: &DbDropParams,
+    ) -> Result<DbDropResult, Box<AgentError>>;
+
+    /// Answers once the server accepted, long before it is back.
+    fn reboot(&self, server: &str) -> Result<(), Box<AgentError>>;
 
     fn forwards(&self) -> Vec<ForwardInfo>;
 
@@ -190,6 +242,23 @@ struct ForwardOpenArgs {
 #[derive(Deserialize)]
 struct ForwardCloseArgs {
     port: u16,
+}
+
+const EXPOSURES: [&str; 2] = ["exposure.cloudflare", "exposure.caddy"];
+
+/// The agent takes a module's configuration as a whole: what the call leaves out keeps its value.
+fn completed(given: ModuleConfig, held: ModuleConfig) -> ModuleConfig {
+    let mut whole = given;
+
+    for (module, values) in held {
+        let asked = whole.entry(module).or_default();
+
+        for (key, value) in values {
+            asked.entry(key).or_insert(value);
+        }
+    }
+
+    whole
 }
 
 struct Change {
@@ -282,12 +351,23 @@ fn opened_view(forward: &ForwardInfo) -> Value {
     view
 }
 
+fn engine_name(engine: Engine) -> &'static str {
+    match engine {
+        Engine::Mysql => "MySQL",
+        Engine::Postgres => "PostgreSQL",
+        Engine::Mongodb => "MongoDB",
+    }
+}
+
 fn title_key(tool: &str) -> &'static str {
     match tool {
+        "db_drop" => "mcpDbDrop",
+        "db_export" => "mcpDbExport",
         "module_install" => "mcpModuleInstall",
         "module_uninstall" => "mcpModuleUninstall",
         "project_add" => "mcpProjectAdd",
         "project_remove" => "mcpProjectRemove",
+        "server_reboot" => "mcpServerReboot",
         _ => "mcpProjectUpdate",
     }
 }
@@ -337,6 +417,47 @@ impl<D: McpDeps> AppMcp<D> {
             .unwrap_or_default()
     }
 
+    /// The domain a server publishes and its own affixes, empty when no exposure says them.
+    fn server_names(&self, server: &str) -> WebNames {
+        let held = self
+            .deps
+            .configs(server, Some(&EXPOSURES.map(str::to_owned)));
+        let text = |values: &BTreeMap<String, Value>, key: &str| {
+            values
+                .get(key)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+
+        held.values()
+            .find(|values| !text(values, "domain").is_empty())
+            .map(|values| WebNames {
+                domain: text(values, "domain"),
+                naming: Naming::new(&text(values, "name_prefix"), &text(values, "name_suffix")),
+                previous: None,
+            })
+            .unwrap_or_default()
+    }
+
+    /// The modules, each installed one with the values it holds.
+    fn catalogue(&self, server: &str) -> ToolResult {
+        let catalog = match self.deps.catalog(server) {
+            Ok(catalog) => catalog,
+            Err(error) => return ToolResult::refusal(described(&error)),
+        };
+        let held = self.deps.configs(server, None);
+        let mut view = json!(catalog);
+
+        for module in view["modules"].as_array_mut().into_iter().flatten() {
+            if let Some(values) = module["id"].as_str().and_then(|id| held.get(id)) {
+                module["values"] = json!(values);
+            }
+        }
+
+        pretty(&view)
+    }
+
     fn module_change(&self, server: &str, modules: &[String], config: &ModuleConfig) -> Change {
         let manifests = self.manifests(server);
 
@@ -360,7 +481,12 @@ impl<D: McpDeps> AppMcp<D> {
             ));
         }
 
-        let check = match self.deps.check(&machine.id, &call.modules, &call.config) {
+        let config = completed(
+            call.config.clone(),
+            self.deps.configs(&machine.id, Some(&call.modules)),
+        );
+
+        let check = match self.deps.check(&machine.id, &call.modules, &config) {
             Ok(check) => check,
             Err(error) => return ToolResult::refusal(described(&error)),
         };
@@ -376,7 +502,7 @@ impl<D: McpDeps> AppMcp<D> {
             "module_install",
             machine,
             || self.module_change(&machine.id, &call.modules, &call.config),
-            || self.deps.install(&machine.id, &call.modules, &call.config),
+            || self.deps.install(&machine.id, &call.modules, &config),
         )
     }
 
@@ -391,6 +517,64 @@ impl<D: McpDeps> AppMcp<D> {
         };
 
         answered(self.deps.detect(&machine.id, &params))
+    }
+
+    /// Read before the owner is asked, so the dialog says what the database holds now and never names one that is gone.
+    fn change_database<T: serde::Serialize>(
+        &self,
+        tool: &'static str,
+        machine: &Machine,
+        call: &DbDropParams,
+        outcome: &str,
+        run: impl FnOnce() -> Result<T, Box<AgentError>>,
+    ) -> ToolResult {
+        let engine = engine_name(call.engine);
+        let listed = match self.deps.databases(&machine.id, call.engine) {
+            Ok(listed) => listed.databases,
+            Err(error) => return ToolResult::refusal(described(&error)),
+        };
+        let Some(database) = listed.iter().find(|one| one.name == call.name) else {
+            return ToolResult::refusal(format!(
+                "{engine} on {} has no database named {}. Call db_list for the ones it has.",
+                machine.name, call.name
+            ));
+        };
+
+        self.confirmed(
+            tool,
+            machine,
+            || Change {
+                lines: database_lines(
+                    &self.deps,
+                    &self.deps.figures(call.engine, database),
+                    outcome,
+                ),
+                subject: format!("{} ({engine})", call.name),
+            },
+            run,
+        )
+    }
+
+    fn reboot(&self, machine: &Machine) -> ToolResult {
+        let asked = self.confirmed(
+            "server_reboot",
+            machine,
+            || Change {
+                lines: reboot_lines(&self.deps),
+                subject: machine.name.clone(),
+            },
+            || self.deps.reboot(&machine.id),
+        );
+
+        if asked.is_error {
+            return asked;
+        }
+
+        ToolResult::text(format!(
+            "{} is restarting. It comes back by itself, usually within a few minutes: until then its MCP server, {}, does not answer. \
+Do not ask for another restart.",
+            machine.name, machine.entry
+        ))
     }
 
     /// Named after the process that listens there, so the app's list of forwards reads like the project.
@@ -468,6 +652,20 @@ Call status on the {} MCP server to check that the machine answers.",
         ))
     }
 
+    fn servers(&self) -> ToolResult {
+        let machines = self.deps.machines();
+        let mut uses = self.deps.uses(&machines);
+        let listed: Vec<ListedMachine> = machines
+            .into_iter()
+            .map(|machine| ListedMachine {
+                used: uses.remove(&machine.id),
+                machine,
+            })
+            .collect();
+
+        pretty(&listed)
+    }
+
     fn forward_list(&self) -> ToolResult {
         let machines = self.deps.machines();
         let views: Vec<Value> = self
@@ -500,7 +698,7 @@ Call status on the {} MCP server to check that the machine answers.",
         let server = machine.id.as_str();
 
         Ok(match tool {
-            "catalog" => answered(self.deps.catalog(server)),
+            "catalog" => self.catalogue(server),
             "project_list" => answered(self.deps.projects(server)),
             "project_detect" => self.detect_project(machine, args(tool, raw)?),
             "module_install" => self.install_modules(machine, args(tool, raw)?),
@@ -521,7 +719,7 @@ Call status on the {} MCP server to check that the machine answers.",
                     tool,
                     machine,
                     || Change {
-                        lines: add_lines(&self.deps, &call.project),
+                        lines: add_lines(&self.deps, &call.project, &self.server_names(server)),
                         subject: call.project.name.clone(),
                     },
                     || self.deps.add_project(server, &call.project),
@@ -542,6 +740,7 @@ Call status on the {} MCP server to check that the machine answers.",
                             &self.deps,
                             self.held_project(server, &params.name).as_ref(),
                             &params.patch,
+                            &self.server_names(server),
                         ),
                         subject: params.name.clone(),
                     },
@@ -564,6 +763,27 @@ Call status on the {} MCP server to check that the machine answers.",
                     || self.deps.remove_project(server, &call.name),
                 )
             }
+            "port_list" => answered(self.deps.ports(server)),
+            "db_list" => {
+                let call: DbListParams = args(tool, raw)?;
+
+                answered(self.deps.databases(server, call.engine))
+            }
+            "db_export" => {
+                let call: DbDropParams = args(tool, raw)?;
+
+                self.change_database(tool, machine, &call, "mcpDbCopied", || {
+                    self.deps.export_database(server, &call)
+                })
+            }
+            "db_drop" => {
+                let call: DbDropParams = args(tool, raw)?;
+
+                self.change_database(tool, machine, &call, "mcpDbLost", || {
+                    self.deps.drop_database(server, &call)
+                })
+            }
+            "server_reboot" => self.reboot(machine),
             "forward_open" => self.open_forward(machine, args(tool, raw)?),
             _ => self.close_forwards(machine, args(tool, raw)?),
         })
@@ -577,7 +797,7 @@ Call status on the {} MCP server to check that the machine answers.",
         }
 
         match tool {
-            "servers" => return pretty(&self.deps.machines()),
+            "servers" => return self.servers(),
             "forward_list" => return self.forward_list(),
             _ => {}
         }
@@ -628,7 +848,10 @@ impl<D: McpDeps> McpServer for AppMcp<D> {
                     input_schema: tool_schema(name)?,
                     hints: Hints {
                         read_only: *gate == Gate::Read,
-                        destructive: matches!(*name, "module_uninstall" | "project_remove"),
+                        destructive: matches!(
+                            *name,
+                            "module_uninstall" | "project_remove" | "db_drop" | "server_reboot"
+                        ),
                         idempotent: *gate != Gate::Confirmed,
                         open_world: false,
                     },
@@ -661,7 +884,10 @@ mod tests {
         allow: bool,
         unattended: bool,
         listening: bool,
+        unreached: bool,
+        reboot_refused: bool,
         secrets: BTreeMap<String, Vec<String>>,
+        held: ModuleConfig,
         asked: Mutex<Vec<ApprovalRequest>>,
         ran: Mutex<Vec<String>>,
         forwards: Mutex<Vec<ForwardInfo>>,
@@ -672,6 +898,17 @@ mod tests {
         fn say(&self, key: &str, values: &[(&str, &str)]) -> String {
             English.say(key, values)
         }
+    }
+
+    fn exposure() -> Value {
+        json!({
+            "arch": ["amd64"], "category": "exposure", "conflicts": [], "id": "exposure.caddy", "mandatory": false,
+            "name": "Caddy", "requires": [], "resources": { "disk_mb": 1, "ram_mb": 1 }, "since": "1.0.0", "summary": "s",
+            "fields": [
+                { "key": "domain", "kind": "text", "label": "Domain", "required": true },
+                { "key": "name_suffix", "kind": "text", "label": "Subdomain suffix", "required": false }
+            ]
+        })
     }
 
     fn ran(fake: &Fake, what: &str) -> Result<Value, Box<AgentError>> {
@@ -696,8 +933,25 @@ mod tests {
             }]
         }
 
+        fn uses(&self, machines: &[Machine]) -> BTreeMap<String, MachineUse> {
+            let used = MachineUse {
+                cores: 8,
+                cpu_percent: Some(23.4),
+                ram_used_mb: 6120,
+                ram_total_mb: 16384,
+                disk_free_gb: 211.,
+                disk_total_gb: 320.,
+            };
+
+            machines
+                .iter()
+                .filter(|_| !self.unreached)
+                .map(|machine| (machine.id.clone(), used.clone()))
+                .collect()
+        }
+
         fn catalog(&self, _: &str) -> Result<CatalogResult, Box<AgentError>> {
-            typed(json!({ "modules": [], "presets": [] }))
+            typed(json!({ "modules": [exposure()], "presets": [] }))
         }
 
         fn projects(&self, _: &str) -> Result<ProjectListResult, Box<AgentError>> {
@@ -716,6 +970,10 @@ mod tests {
             _: &[String],
         ) -> Result<BTreeMap<String, Vec<String>>, Box<AgentError>> {
             Ok(self.secrets.clone())
+        }
+
+        fn configs(&self, _: &str, _: Option<&[String]>) -> ModuleConfig {
+            self.held.clone()
         }
 
         fn check(
@@ -737,9 +995,9 @@ mod tests {
             &self,
             _: &str,
             _: &[String],
-            _: &ModuleConfig,
+            config: &ModuleConfig,
         ) -> Result<InstallResult, Box<AgentError>> {
-            ran(self, "install")?;
+            ran(self, &format!("install {}", json!(config)))?;
             typed(json!({ "failed": [], "report_path": "/r", "warned": [] }))
         }
 
@@ -775,7 +1033,46 @@ mod tests {
             Ok(ProjectRemoveResult {
                 dir: "shop".into(),
                 name: name.into(),
+                warnings: None,
             })
+        }
+
+        fn ports(&self, _: &str) -> Result<ReservedPorts, Box<AgentError>> {
+            Ok(contract::ports::reserved_ports(&[project()], &[]))
+        }
+
+        fn databases(&self, _: &str, _: Engine) -> Result<DbListResult, Box<AgentError>> {
+            typed(json!({ "databases": [{ "name": "shop", "size_bytes": 1024, "tables": 3 }] }))
+        }
+
+        fn figures(&self, _: Engine, database: &Database) -> String {
+            format!("{} bytes", database.size_bytes.unwrap_or_default())
+        }
+
+        fn export_database(
+            &self,
+            _: &str,
+            params: &DbDropParams,
+        ) -> Result<DbDumpResult, Box<AgentError>> {
+            ran(self, &format!("export {}", params.name))?;
+            typed(json!({ "path": "/dumps/shop.sql", "size_bytes": 512 }))
+        }
+
+        fn drop_database(
+            &self,
+            _: &str,
+            params: &DbDropParams,
+        ) -> Result<DbDropResult, Box<AgentError>> {
+            ran(self, &format!("drop {}", params.name))?;
+            typed(json!({ "dropped": params.name }))
+        }
+
+        fn reboot(&self, _: &str) -> Result<(), Box<AgentError>> {
+            if self.reboot_refused {
+                return Err(Box::new(AgentError::new("sudo", "a password is required")));
+            }
+
+            ran(self, "reboot").map(|_| ())
         }
 
         fn forwards(&self) -> Vec<ForwardInfo> {
@@ -918,6 +1215,146 @@ mod tests {
     }
 
     #[test]
+    fn a_database_is_deleted_only_once_the_owner_read_what_it_holds() {
+        let target = json!({ "server": "srv_1", "engine": "mysql", "name": "shop" });
+        let refused = server(Fake::default());
+
+        assert_eq!(
+            call(&refused, "db_drop", target.clone()),
+            ToolResult::refusal(REFUSED_BY_OWNER)
+        );
+        assert_eq!(refused.deps.ran.lock().map(|ran| ran.len()).unwrap_or(1), 0);
+
+        let asked = refused
+            .deps
+            .asked
+            .lock()
+            .map(|asked| asked[0].clone())
+            .expect("asked");
+        assert_eq!(
+            asked.title,
+            "Delete the database shop (MySQL) from mclovin?"
+        );
+        assert_eq!(
+            asked.detail,
+            "•  It holds 1024 bytes.\n•  All of it is lost, with no way back.\n\nAsked by an AI agent on this computer."
+        );
+
+        let allowed = server(Fake {
+            allow: true,
+            ..Fake::default()
+        });
+        assert!(
+            call(&allowed, "db_drop", target)
+                .text
+                .contains("\"dropped\": \"shop\"")
+        );
+    }
+
+    #[test]
+    fn an_export_answers_where_the_file_is() {
+        let mcp = server(Fake {
+            allow: true,
+            ..Fake::default()
+        });
+        let result = call(
+            &mcp,
+            "db_export",
+            json!({ "server": "srv_1", "engine": "postgres", "name": "shop" }),
+        );
+
+        assert!(!result.is_error && result.text.contains("/dumps/shop.sql"));
+        assert_eq!(
+            mcp.deps
+                .asked
+                .lock()
+                .map(|asked| asked[0].title.clone())
+                .unwrap_or_default(),
+            "Export the database shop (PostgreSQL) on mclovin?"
+        );
+    }
+
+    #[test]
+    fn a_database_that_is_not_there_is_refused_before_the_owner_is_asked() {
+        let mcp = server(Fake {
+            unattended: true,
+            ..Fake::default()
+        });
+        let result = call(
+            &mcp,
+            "db_drop",
+            json!({ "server": "srv_1", "engine": "mongodb", "name": "gone" }),
+        );
+
+        assert_eq!(
+            result,
+            ToolResult::refusal(
+                "MongoDB on mclovin has no database named gone. Call db_list for the ones it has."
+            )
+        );
+        assert_eq!(mcp.deps.ran.lock().map(|ran| ran.len()).unwrap_or(1), 0);
+    }
+
+    #[test]
+    fn ports_and_databases_are_read_without_asking() {
+        let mcp = server(Fake::default());
+        let ports: Value =
+            serde_json::from_str(&call(&mcp, "port_list", json!({ "server": "srv_1" })).text)
+                .unwrap_or_default();
+        let databases = call(
+            &mcp,
+            "db_list",
+            json!({ "server": "srv_1", "engine": "mysql" }),
+        );
+
+        assert_eq!(ports["ports"][0]["project"], "shop");
+        assert!(ports["next_free"]["port"].is_number());
+        assert!(databases.text.contains("\"size_bytes\": 1024"));
+        assert_eq!(
+            mcp.deps.asked.lock().map(|asked| asked.len()).unwrap_or(1),
+            0
+        );
+    }
+
+    #[test]
+    fn a_restart_waits_for_the_owner_then_says_the_server_comes_back() {
+        let refused = server(Fake::default());
+        let arguments = json!({ "server": "srv_1" });
+
+        assert_eq!(
+            call(&refused, "server_reboot", arguments.clone()),
+            ToolResult::refusal(REFUSED_BY_OWNER)
+        );
+        assert!(refused.deps.ran.lock().is_ok_and(|ran| ran.is_empty()));
+        assert!(refused.deps.asked.lock().is_ok_and(|asked| {
+            asked[0].title == "Restart the server mclovin?"
+                && asked[0].detail.starts_with("•  Everything that runs on it")
+        }));
+
+        let allowed = server(Fake {
+            allow: true,
+            ..Fake::default()
+        });
+        let result = call(&allowed, "server_reboot", arguments.clone());
+
+        assert!(!result.is_error);
+        assert!(result.text.contains("comes back by itself"));
+        assert!(result.text.contains("pupitre-mclovin"));
+        assert!(allowed.deps.ran.lock().is_ok_and(|ran| *ran == ["reboot"]));
+
+        let failing = server(Fake {
+            allow: true,
+            reboot_refused: true,
+            ..Fake::default()
+        });
+
+        assert_eq!(
+            call(&failing, "server_reboot", arguments),
+            ToolResult::refusal("sudo: a password is required")
+        );
+    }
+
+    #[test]
     fn unattended_mode_runs_without_asking() {
         let mcp = server(Fake {
             unattended: true,
@@ -997,6 +1434,48 @@ mod tests {
                 .map(|asked| asked.is_empty())
                 .unwrap_or(false)
         );
+    }
+
+    #[test]
+    fn the_servers_affixes_are_read_in_the_catalogue_and_set_alone() {
+        let mcp = server(Fake {
+            allow: true,
+            held: serde_json::from_value(
+                json!({ "exposure.caddy": { "domain": "example.com", "name_suffix": "dev" } }),
+            )
+            .expect("held"),
+            ..Fake::default()
+        });
+        let catalog: Value =
+            serde_json::from_str(&call(&mcp, "catalog", json!({ "server": "srv_1" })).text)
+                .unwrap_or_default();
+
+        assert_eq!(catalog["modules"][0]["values"]["name_suffix"], "dev");
+
+        let set = call(
+            &mcp,
+            "module_install",
+            json!({ "server": "srv_1", "modules": ["exposure.caddy"],
+                "config": { "exposure.caddy": { "name_suffix": "qa" } } }),
+        );
+        let lock = |list: &Mutex<Vec<String>>| list.lock().map(|it| it.clone()).unwrap_or_default();
+
+        assert!(!set.is_error);
+        assert_eq!(
+            lock(&mcp.deps.ran),
+            [r#"install {"exposure.caddy":{"domain":"example.com","name_suffix":"qa"}}"#],
+            "the domain it holds goes along"
+        );
+
+        let asked = mcp
+            .deps
+            .asked
+            .lock()
+            .map(|asked| asked[0].clone())
+            .expect("asked");
+
+        assert!(asked.detail.contains("Subdomain suffix: qa"));
+        assert!(!asked.detail.contains("Domain:"), "only what the call asks");
     }
 
     #[test]
@@ -1120,14 +1599,29 @@ mod tests {
     }
 
     #[test]
-    fn servers_lists_each_machine_with_its_entry() {
-        let listed: Value =
-            serde_json::from_str(&call(&server(Fake::default()), "servers", json!({})).text)
-                .unwrap_or_default();
+    fn servers_lists_each_machine_with_its_entry_and_what_it_uses() {
+        let listed = |fake: Fake| -> Value {
+            serde_json::from_str(&call(&server(fake), "servers", json!({})).text)
+                .unwrap_or_default()
+        };
 
         assert_eq!(
-            listed,
-            json!([{ "id": "srv_1", "name": "mclovin", "entry": "pupitre-mclovin" }])
+            listed(Fake::default()),
+            json!([{
+                "id": "srv_1", "name": "mclovin", "entry": "pupitre-mclovin",
+                "usage": {
+                    "cores": 8, "cpu_percent": 23.4, "ram_used_mb": 6120, "ram_total_mb": 16384,
+                    "disk_free_gb": 211.0, "disk_total_gb": 320.0,
+                },
+            }])
+        );
+        assert_eq!(
+            listed(Fake {
+                unreached: true,
+                ..Fake::default()
+            }),
+            json!([{ "id": "srv_1", "name": "mclovin", "entry": "pupitre-mclovin" }]),
+            "a machine that does not answer is still listed"
         );
     }
 

@@ -6,6 +6,7 @@ use sys::fake::{FakeSys, SysContext};
 
 use super::*;
 
+mod affixes;
 mod environment;
 
 const DOMAIN: &str = "flyleaf.dev";
@@ -382,7 +383,6 @@ fn add_takes_several_processes_and_refuses_what_they_share() {
         ("same port", vec![server.clone(), bun("twin", "", 8090)]),
         ("bad id", vec![bun("Server", "", 3002)]),
         ("escape", vec![bun("up", "../etc", 3002)]),
-        ("none", vec![]),
     ] {
         let name = format!("bad-{}", label_from(label));
         let project = Project { name: name.clone(), dir: name, processes, ..Project::default() };
@@ -452,6 +452,7 @@ fn resolve_routes_composes_the_hostname_once_from_the_domain() {
 
     let routes = resolve_routes(
         DOMAIN,
+        &Naming::default(),
         &[
             request("web", 3000, "shop", ""),
             request("api", 3001, "api-shop", ""),
@@ -471,12 +472,12 @@ fn resolve_routes_composes_the_hostname_once_from_the_domain() {
         ]
     );
 
-    let refused =
-        resolve_routes("", &[request("web", 3000, "shop", "")]).expect_err("a subdomain on a machine without a domain must be refused");
+    let refused = resolve_routes("", &Naming::default(), &[request("web", 3000, "shop", "")])
+        .expect_err("a subdomain on a machine without a domain must be refused");
     assert!(!refused.fix.is_empty(), "that refusal must say what to do");
 
     assert!(
-        resolve_routes(DOMAIN, &[request("web", 3000, "shop", &format!("shop.{DOMAIN}"))]).is_err(),
+        resolve_routes(DOMAIN, &Naming::default(), &[request("web", 3000, "shop", &format!("shop.{DOMAIN}"))]).is_err(),
         "a subdomain and a hostname at once"
     );
 }
@@ -546,9 +547,12 @@ fn rows_of_eight_and_nine_columns_are_still_projects() {
 
 #[test]
 fn resolve_routes_takes_a_subdomain_of_several_levels() {
-    let routes =
-        resolve_routes(DOMAIN, &[RouteRequest { label: "web".into(), port: 3200, subdomain: "api.shop".into(), hostname: String::new() }])
-            .expect("a client who owns the certificate may publish under several levels");
+    let routes = resolve_routes(
+        DOMAIN,
+        &Naming::default(),
+        &[RouteRequest { label: "web".into(), port: 3200, subdomain: "api.shop".into(), hostname: String::new() }],
+    )
+    .expect("a client who owns the certificate may publish under several levels");
 
     assert_eq!(routes[0].hostname, format!("api.shop.{DOMAIN}"));
 }
@@ -561,7 +565,7 @@ fn resolve_routes_refuses_a_subdomain_dns_would_not_carry() {
         let port = 3601 + at as i64;
         let request = RouteRequest { label: format!("sub{port}"), port, subdomain: sub.into(), hostname: String::new() };
 
-        let refused = resolve_routes(DOMAIN, &[request]).expect_err(sub);
+        let refused = resolve_routes(DOMAIN, &Naming::default(), &[request]).expect_err(sub);
         assert!(!refused.fix.is_empty(), "{sub:?}: a refused subdomain must carry a fix");
     }
 }
@@ -975,4 +979,45 @@ fn removable_refuses_a_row_of_the_repository_before_any_write() {
     assert!(file.removable("shots").is_err(), "a row of the repository is not removable");
     assert!(file.removable("ghost").is_err(), "an unknown project is not removable");
     assert!(file.removable("web").is_ok(), "a local row is removable");
+}
+
+fn bare(name: &str) -> Project {
+    Project { name: name.into(), dir: name.into(), ..Project::default() }
+}
+
+#[test]
+fn a_project_without_a_process_is_written_and_read_again() {
+    let (fake, mut file) = loaded();
+    let ctx = SysContext::new(&fake);
+
+    file.add(&ctx, bare("ui-kit")).unwrap();
+
+    let again = reload(&fake);
+    let kit = again.get("ui-kit").expect("the row must not be set aside");
+    assert!(kit.processes.is_empty() && kit.local && kit.url().is_empty(), "{kit:?}");
+}
+
+#[test]
+fn a_project_loses_its_last_process_and_gets_one_later() {
+    let (fake, mut file) = loaded();
+    let ctx = SysContext::new(&fake);
+    let standing = file.get("web").unwrap().processes.clone();
+
+    file.update(&ctx, "web", Patch { processes: Some(Vec::new()), ..Patch::default() }).unwrap();
+    assert!(reload(&fake).get("web").unwrap().processes.is_empty());
+
+    file.update(&ctx, "web", Patch { processes: Some(standing.clone()), ..Patch::default() }).unwrap();
+    assert_eq!(reload(&fake).get("web").unwrap().processes, standing);
+}
+
+#[test]
+fn a_row_without_any_list_of_processes_is_not_a_bare_project() {
+    let fake = FakeSys::new();
+    fake.lock().files.insert(
+        DEFAULT_LOCAL.into(),
+        br#"{"projects":[{"name":"old","dir":"old","pkgmgr":"bun","host":"127.0.0.1","port":3000,"cmd":"bun run dev"},{"name":"nil","dir":"nil","processes":null},{"name":"kit","dir":"kit","processes":[]}]}"#.to_vec(),
+    );
+
+    let names: Vec<String> = reload(&fake).projects.iter().map(|project| project.name.clone()).collect();
+    assert_eq!(names, ["kit"]);
 }

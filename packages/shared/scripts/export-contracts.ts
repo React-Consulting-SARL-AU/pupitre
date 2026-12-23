@@ -30,6 +30,11 @@ const BACKUP_FIXTURES = path.resolve(
   "../src/backup/fixtures.json"
 )
 
+const NAMING_FIXTURES = path.resolve(
+  import.meta.dir,
+  "../src/agent-protocol/naming.fixtures.json"
+)
+
 const KEY_APPROVAL_FIXTURES = path.resolve(
   import.meta.dir,
   "../src/keys/fixtures.json"
@@ -67,6 +72,10 @@ function artefacts(): Artefact[] {
     {
       content: readFileSync(KEY_APPROVAL_FIXTURES, "utf8"),
       output: path.join(AGENT_CONTRACT, "key-approval.fixtures.json"),
+    },
+    {
+      content: readFileSync(NAMING_FIXTURES, "utf8"),
+      output: path.join(AGENT_CONTRACT, "naming.fixtures.json"),
     },
     {
       content: platformFixtures(),

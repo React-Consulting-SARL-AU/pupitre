@@ -52,9 +52,9 @@ pub struct ClientOptions {
     pub poll: Duration,
     /// The previous run's report stays until the new config validates; a wider window lets it pass for this run.
     pub skew: Duration,
-    /// How long an idle root session, or any session while `rests`, stays open.
+    /// How long an idle passing session, or any session while `rests`, stays open.
     pub idle: Duration,
-    /// Every channel, not only the root one, closes once idle: nothing on screen is waiting on it.
+    /// Every channel, not only the passing ones, closes once idle: nothing on screen is waiting on it.
     pub rests: Arc<dyn Fn() -> bool + Send + Sync>,
     /// A result off the contract is logged; in development every command's is weighed.
     pub validate_results: bool,
@@ -165,6 +165,17 @@ impl AgentClient {
             .clone()
     }
 
+    /// The first free session of the purpose, else the one with the fewest calls ahead.
+    fn lane(&self, server: &str, purpose: Purpose) -> Arc<Channel> {
+        let ahead = |lane: &Purpose| {
+            self.existing(server, *lane)
+                .map_or(0, |channel| channel.ahead())
+        };
+        let lane = purpose.lanes().into_iter().min_by_key(ahead);
+
+        self.channel(server, lane.unwrap_or(purpose))
+    }
+
     pub async fn request(
         &self,
         server: &str,
@@ -177,7 +188,7 @@ impl AgentClient {
         } else {
             purpose_of(cmd, params.as_ref(), call.polled)
         };
-        let channel = self.channel(server, purpose);
+        let channel = self.lane(server, purpose);
 
         channel.run(cmd, params, call).await
     }
@@ -213,6 +224,21 @@ impl AgentClient {
             .unwrap_or_else(PoisonError::into_inner)
             .get(&(server.to_owned(), purpose))
             .cloned()
+    }
+
+    /// The app starts to rest: the sessions already open close too, once idle.
+    pub fn rest(&self) {
+        let open: Vec<_> = self
+            .channels
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .cloned()
+            .collect();
+
+        for channel in open {
+            channel.rest_later();
+        }
     }
 
     pub fn close(&self, server: &str) {

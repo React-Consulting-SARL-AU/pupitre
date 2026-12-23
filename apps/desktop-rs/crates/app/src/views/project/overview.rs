@@ -6,7 +6,7 @@ use gpui::{
 use ui::scale::u;
 use ui::{
     ActiveTheme, Button, ButtonSize, ButtonVariant, Callout, CalloutTone, Clipped, ConfirmDialog,
-    IconButton, IconName, Panel, ScrollArea, Section, TypeExt,
+    EmptyState, IconButton, IconName, Panel, ScrollArea, Section, TypeExt,
 };
 
 use crate::i18n::{fill, t};
@@ -84,7 +84,7 @@ pub fn overview(
                             .gap(u(32.))
                             .flex_1()
                             .min_w_0()
-                            .child(addresses(page, project, cx))
+                            .children((!project.is_bare()).then(|| addresses(page, project, cx)))
                             .child(env),
                     )
                     .child(div().flex_1().min_w_0().child(branch)),
@@ -99,7 +99,30 @@ pub fn overview(
                             .text_color(colors.ink_3)
                             .child(aside),
                     )
-                    .child(Panel::new().list().children(rows)),
+                    .child(if project.is_bare() {
+                        nothing_to_start(cx)
+                    } else {
+                        Panel::new().list().children(rows)
+                    }),
+            ),
+    )
+}
+
+fn nothing_to_start(cx: &mut Context<ProjectPage>) -> Panel {
+    let strings = t(cx);
+    let page = cx.entity();
+
+    Panel::new().child(
+        EmptyState::new(strings.project.overview_bare)
+            .icon(IconName::Folder)
+            .action(
+                Button::new("overview-add-process", strings.project.overview_add_process)
+                    .icon(IconName::Plus)
+                    .on_click(move |_, _, cx| {
+                        page.update(cx, |page, cx| {
+                            page.open_tab(ProjectTab::Configuration, Part::Processes, cx);
+                        });
+                    }),
             ),
     )
 }

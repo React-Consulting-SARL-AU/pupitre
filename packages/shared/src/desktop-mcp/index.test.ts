@@ -51,6 +51,21 @@ describe("APP_MCP_TOOLS", () => {
     }
   })
 
+  it("names one database of one engine, and asks before touching it", () => {
+    const shop = { engine: "mysql", name: "shop", server: "s1" }
+
+    expect(APP_MCP_TOOLS.db_drop.safeParse(shop).success).toBe(true)
+    expect(
+      APP_MCP_TOOLS.db_drop.safeParse({ engine: "mysql", server: "s1" }).success
+    ).toBe(false)
+    expect(
+      APP_MCP_TOOLS.db_export.safeParse({ ...shop, engine: "redis" }).success
+    ).toBe(false)
+    expect(CONFIRMED_TOOLS.has("db_drop")).toBe(true)
+    expect(CONFIRMED_TOOLS.has("db_export")).toBe(true)
+    expect(CONFIRMED_TOOLS.has("db_list")).toBe(false)
+  })
+
   it("forwards a port, never a range nor a hostname", () => {
     expect(
       APP_MCP_TOOLS.forward_open.safeParse({ port: 8081, server: "s1" }).success
@@ -66,6 +81,11 @@ describe("APP_MCP_TOOLS", () => {
         server: "s1",
       }).success
     ).toBe(false)
+  })
+
+  it("restarts a server only once the owner allowed it", () => {
+    expect(CONFIRMED_TOOLS.has("server_reboot")).toBe(true)
+    expect(APP_MCP_TOOLS.server_reboot.safeParse({}).success).toBe(false)
   })
 
   it("refuses an unknown argument", () => {

@@ -1,0 +1,262 @@
+{
+  "cases": [
+    {
+      "name": "absent",
+      "subdomain": "shop",
+      "prefix": "",
+      "suffix": "dev",
+      "affixed": "shop-dev",
+      "bare": "shop"
+    },
+    {
+      "name": "already there",
+      "subdomain": "shop-dev",
+      "prefix": "",
+      "suffix": "dev",
+      "affixed": "shop-dev",
+      "bare": "shop"
+    },
+    {
+      "name": "the affix alone",
+      "subdomain": "dev",
+      "prefix": "",
+      "suffix": "dev",
+      "affixed": "dev",
+      "bare": "dev"
+    },
+    {
+      "name": "the affix alone as a prefix",
+      "subdomain": "dev",
+      "prefix": "dev",
+      "suffix": "",
+      "affixed": "dev",
+      "bare": "dev"
+    },
+    {
+      "name": "a dash typed before the suffix",
+      "subdomain": "shop",
+      "prefix": "",
+      "suffix": "-dev",
+      "affixed": "shop-dev",
+      "bare": "shop"
+    },
+    {
+      "name": "a dash typed after the prefix",
+      "subdomain": "shop",
+      "prefix": "dev-",
+      "suffix": "",
+      "affixed": "dev-shop",
+      "bare": "shop"
+    },
+    {
+      "name": "dashes typed on both sides",
+      "subdomain": "shop",
+      "prefix": "-dev-",
+      "suffix": "-dev-",
+      "affixed": "dev-shop-dev",
+      "bare": "shop"
+    },
+    {
+      "name": "both absent",
+      "subdomain": "shop",
+      "prefix": "dev",
+      "suffix": "dev",
+      "affixed": "dev-shop-dev",
+      "bare": "shop"
+    },
+    {
+      "name": "only the prefix there",
+      "subdomain": "dev-shop",
+      "prefix": "dev",
+      "suffix": "dev",
+      "affixed": "dev-shop-dev",
+      "bare": "shop"
+    },
+    {
+      "name": "only the suffix there",
+      "subdomain": "shop-dev",
+      "prefix": "dev",
+      "suffix": "dev",
+      "affixed": "dev-shop-dev",
+      "bare": "shop"
+    },
+    {
+      "name": "both there",
+      "subdomain": "dev-shop-dev",
+      "prefix": "dev",
+      "suffix": "dev",
+      "affixed": "dev-shop-dev",
+      "bare": "shop"
+    },
+    {
+      "name": "one word on both sides",
+      "subdomain": "shop",
+      "prefix": "dev",
+      "suffix": "dev",
+      "affixed": "dev-shop-dev",
+      "bare": "shop"
+    },
+    {
+      "name": "one word on both sides, alone",
+      "subdomain": "dev",
+      "prefix": "dev",
+      "suffix": "dev",
+      "affixed": "dev",
+      "bare": "dev"
+    },
+    {
+      "name": "only ends like the suffix",
+      "subdomain": "xdev",
+      "prefix": "",
+      "suffix": "dev",
+      "affixed": "xdev-dev",
+      "bare": "xdev"
+    },
+    {
+      "name": "only starts like the prefix",
+      "subdomain": "device",
+      "prefix": "dev",
+      "suffix": "",
+      "affixed": "dev-device",
+      "bare": "device"
+    },
+    {
+      "name": "the affix in the middle",
+      "subdomain": "my-dev-shop",
+      "prefix": "",
+      "suffix": "dev",
+      "affixed": "my-dev-shop-dev",
+      "bare": "my-dev-shop"
+    },
+    {
+      "name": "an affix of several words",
+      "subdomain": "shop-by-dev",
+      "prefix": "",
+      "suffix": "by-dev",
+      "affixed": "shop-by-dev",
+      "bare": "shop"
+    },
+    {
+      "name": "half of an affix of several words",
+      "subdomain": "shop-dev",
+      "prefix": "",
+      "suffix": "by-dev",
+      "affixed": "shop-dev-by-dev",
+      "bare": "shop-dev"
+    },
+    {
+      "name": "carried twice",
+      "subdomain": "shop-dev-dev",
+      "prefix": "",
+      "suffix": "dev",
+      "affixed": "shop-dev-dev",
+      "bare": "shop"
+    },
+    {
+      "name": "several labels",
+      "subdomain": "api.shop",
+      "prefix": "dev",
+      "suffix": "dev",
+      "affixed": "dev-api.shop-dev",
+      "bare": "api.shop"
+    },
+    {
+      "name": "several labels, already there",
+      "subdomain": "dev-api.shop-dev",
+      "prefix": "dev",
+      "suffix": "dev",
+      "affixed": "dev-api.shop-dev",
+      "bare": "api.shop"
+    },
+    {
+      "name": "several labels, the suffix on the first",
+      "subdomain": "api-dev.shop",
+      "prefix": "",
+      "suffix": "dev",
+      "affixed": "api-dev.shop-dev",
+      "bare": "api-dev.shop"
+    },
+    {
+      "name": "no affix",
+      "subdomain": "shop-dev",
+      "prefix": "",
+      "suffix": "",
+      "affixed": "shop-dev",
+      "bare": "shop-dev"
+    },
+    {
+      "name": "as long as a label goes",
+      "subdomain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prefix": "",
+      "suffix": "dev",
+      "affixed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-dev",
+      "bare": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "one character too long",
+      "subdomain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prefix": "",
+      "suffix": "dev",
+      "affixed": null,
+      "bare": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "too long in its last label",
+      "subdomain": "api.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prefix": "",
+      "suffix": "dev",
+      "affixed": null,
+      "bare": "api.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "too long already, nothing added",
+      "subdomain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-dev",
+      "prefix": "",
+      "suffix": "dev",
+      "affixed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-dev",
+      "bare": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "numbered": [
+    {
+      "name": "free",
+      "subdomain": "shop",
+      "rank": 1,
+      "prefix": "",
+      "suffix": "dev",
+      "expect": "shop-dev"
+    },
+    {
+      "name": "taken",
+      "subdomain": "shop",
+      "rank": 2,
+      "prefix": "",
+      "suffix": "dev",
+      "expect": "shop-2-dev"
+    },
+    {
+      "name": "taken, the suffix typed",
+      "subdomain": "shop-dev",
+      "rank": 2,
+      "prefix": "",
+      "suffix": "dev",
+      "expect": "shop-2-dev"
+    },
+    {
+      "name": "taken behind a prefix",
+      "subdomain": "dev-shop",
+      "rank": 3,
+      "prefix": "dev",
+      "suffix": "",
+      "expect": "dev-shop-3"
+    },
+    {
+      "name": "taken without an affix",
+      "subdomain": "shop",
+      "rank": 2,
+      "prefix": "",
+      "suffix": "",
+      "expect": "shop-2"
+    }
+  ]
+}

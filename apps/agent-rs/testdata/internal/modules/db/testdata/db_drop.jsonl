@@ -1,0 +1,25 @@
+# db.drop deletes a database the engine really holds, sessions open on it included; the engine's own and an unknown name are refused.
+@package mysql-server 8.0.36-0ubuntu0.24.04.1
+@package postgresql-17 17.2-1.pgdg24.04+1
+@package mongodb-org 8.0.4
+@answer SHOW DATABASES :: information_schema\nmysql\nshop\nmy.shop\n
+@answer information_schema.processlist 12\n
+@answer ORDER BY datname :: shop\n
+@answer mongosh pupitre-db admin\npupitre-db shop\npupitre-dropped\npupitre-script-done\n
+@failline DROP DATABASE `shop` :: ERROR 1205 (HY000) at line 1: Lock wait timeout exceeded; try restarting transaction
+> {"id":1,"cmd":"hello","params":{"app_version":"0.2.0","protocol":3}}
+> {"id":2,"cmd":"db.drop","params":{"engine":"mysql","name":"my.shop"}}
+> {"id":3,"cmd":"db.drop","params":{"engine":"mysql","name":"shop"}}
+> {"id":4,"cmd":"db.drop","params":{"engine":"postgres","name":"shop"}}
+> {"id":5,"cmd":"db.drop","params":{"engine":"mongodb","name":"shop"}}
+> {"id":6,"cmd":"db.drop","params":{"engine":"mysql","name":"mysql"}}
+> {"id":7,"cmd":"db.drop","params":{"engine":"postgres","name":"shop\"; DROP DATABASE postgres; --"}}
+> {"id":8,"cmd":"db.drop","params":{"engine":"postgres"}}
+< {"id":1,"ok":true,"result":{"agent_version":"0.0.0-test","protocol":3,"license":"dev","capabilities":["catalog","db.drop","db.dump","db.import","db.list","db.query","db.shell","db.url","hello","install","install.check","module.config","ping","report","uninstall","upgrade"]}}
+< {"id":2,"ok":true,"result":{"dropped":"my.shop"}}
+< {"id":3,"ok":false,"error":{"code":"bad_request","message":"the database shop was not deleted: a running transaction still uses it","fix":"Stop the project that uses it, or restart MySQL, then delete it again."}}
+< {"id":4,"ok":true,"result":{"dropped":"shop"}}
+< {"id":5,"ok":true,"result":{"dropped":"shop"}}
+< {"id":6,"ok":false,"error":{"code":"bad_request","message":"the database mysql belongs to the engine itself and cannot be deleted","fix":"Pick a database that db.list names."}}
+< {"id":7,"ok":false,"error":{"code":"bad_request","message":"no database shop\"; DROP DATABASE postgres; -- on this engine","fix":"Refresh the list of databases: it may already be deleted."}}
+< {"id":8,"ok":false,"error":{"code":"bad_request","message":"invalid parameters: params/name: required field"}}

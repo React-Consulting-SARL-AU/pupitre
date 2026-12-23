@@ -10,6 +10,7 @@ use gpui_base::{
 
 use crate::focus::child_id;
 use crate::glide::wheel_glide;
+use crate::reorder::scroll_while_dragging;
 use crate::theme::Theme;
 use crate::tokens::{MOTION_EXIT, MOTION_FAST};
 
@@ -89,12 +90,13 @@ impl RenderOnce for ScrollArea {
             .read(cx)
             .clone();
 
-        let mut content = div()
+        let content = div()
             .id(self.id.clone())
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&handle)
             .children(self.children);
+        let mut content = scroll_while_dragging(content, &handle, Axis::Vertical);
 
         content.style().refine(&self.style);
 

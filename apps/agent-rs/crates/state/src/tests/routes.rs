@@ -225,3 +225,34 @@ fn update_refuses_an_unknown_project_and_a_foreign_hostname() {
 
     assert!(failure.fix.contains(DOMAIN), "the fix must name the domain to use: {failure:?}");
 }
+
+#[test]
+fn the_affixes_of_the_server_then_of_the_project_go_around_a_subdomain() {
+    let (fake, reader) = published();
+    let hostnames = |project: &contract::Project| -> Vec<String> {
+        process_of(project, "shop").routes.unwrap().into_iter().map(|route| route.hostname).collect()
+    };
+
+    sys::env::set(&sys::fake::SysContext::new(&fake), sys::env::NAME_SUFFIX_KEY, "dev").unwrap();
+
+    let routes = vec![request("web", 3100, "shop"), request("api", 3101, "api-dev")];
+    let added = reader.add(turbo(), &running("bun run turbo run dev", routes)).unwrap();
+    assert_eq!(hostnames(&added.project), [format!("shop-dev.{DOMAIN}"), format!("api-dev.{DOMAIN}")]);
+    assert_eq!(added.project.naming, None);
+
+    let patch = UpdatePatch {
+        naming: Some(registry::Naming::new("", "acme")),
+        ..processes(running("bun run turbo run dev", vec![request("web", 3100, "shop-dev"), request("docs", 3102, "docs")]))
+    };
+    let updated = reader.update("shop", patch).unwrap();
+    validate_value("ProjectUpdateResult", &updated).unwrap();
+    assert_eq!(hostnames(&updated.project), [format!("shop-acme.{DOMAIN}"), format!("docs-acme.{DOMAIN}")]);
+
+    let environment = reader.registry().environment_document();
+    let root = environment.at("/home/dev/projects/shop");
+    assert!(root.contains(&format!("PUPITRE_PROJECT_URL=https://shop-acme.{DOMAIN}")), "{root:?}");
+
+    let routed = processes(running("bun run turbo run dev", vec![request("web", 3100, "shop"), request("api", 3101, "api")]));
+    let updated = reader.update("shop", routed).unwrap();
+    assert_eq!(hostnames(&updated.project), [format!("shop-acme.{DOMAIN}"), format!("api-acme.{DOMAIN}")]);
+}

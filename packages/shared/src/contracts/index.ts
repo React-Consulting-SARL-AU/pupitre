@@ -28,12 +28,16 @@ import {
 import { ConfigRevisionSchema } from "../agent-protocol/migrate"
 import { DB_QUERY, SecretEventSchema } from "../agent-protocol/secrets"
 import {
+  NAME_AFFIX_MAX,
+  NAME_AFFIX_PATTERN,
   PORT_SPAN_CAPABILITY,
   PORT_SPAN_DEFAULT,
   PORT_SPAN_MAX,
+  PROJECT_BARE_CAPABILITY,
   PROJECT_DIR_CAPABILITY,
   PROJECT_DIR_MAX,
   PROJECT_DIR_PATTERN,
+  PROJECT_NAMING_CAPABILITY,
   PROJECT_REPO_CAPABILITY,
   ProjectSchema,
 } from "../agent-protocol/state"
@@ -236,6 +240,10 @@ export const CONTRACT_CONSTANTS: Readonly<Record<string, JsonObject>> = {
       port_span_capability: PORT_SPAN_CAPABILITY,
       repo_capability: PROJECT_REPO_CAPABILITY,
       dir_capability: PROJECT_DIR_CAPABILITY,
+      bare_capability: PROJECT_BARE_CAPABILITY,
+      naming_capability: PROJECT_NAMING_CAPABILITY,
+      affix_pattern: NAME_AFFIX_PATTERN.source,
+      affix_max: NAME_AFFIX_MAX,
       dir_pattern: PROJECT_DIR_PATTERN.source,
       dir_max: PROJECT_DIR_MAX,
     },

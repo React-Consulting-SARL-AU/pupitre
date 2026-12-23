@@ -62,6 +62,8 @@ fn channels_equal_app_json() {
     assert_eq!(
         json!({
             "follow": FOLLOW_COMMANDS,
+            "files": FILES_COMMANDS,
+            "removal": REMOVAL_COMMANDS,
             "work": WORK_COMMANDS,
             "work_above_ms": WORK_ABOVE_MS,
             "resumable": RESUMABLE_COMMANDS,

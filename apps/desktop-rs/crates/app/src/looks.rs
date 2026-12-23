@@ -1,5 +1,5 @@
 use contract::schema::ServiceStopResultLoginState as LoginState;
-use contract::{Pkgmgr, ProcessState, ProjectState, ServiceState};
+use contract::{Pkgmgr, ProcessState, Project, ProjectState, ServiceState};
 use ui::{StatusShape, Tone};
 
 use crate::i18n::Strings;
@@ -78,6 +78,15 @@ pub fn service_word(strings: &Strings, state: ServiceState) -> &'static str {
 
 pub fn process_look(state: ProcessState) -> Look {
     project_look(state.into())
+}
+
+/// The state of a project, or that it has none.
+pub fn project_word(strings: &Strings, project: &Project) -> &'static str {
+    if project.is_bare() {
+        strings.state.project_bare
+    } else {
+        state_word(strings, project.state)
+    }
 }
 
 pub fn state_word(strings: &Strings, state: ProjectState) -> &'static str {

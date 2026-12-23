@@ -20,13 +20,15 @@ use crate::stores::navigation::{Navigation, ProjectTab, View};
 use crate::stores::pending::{Gestures, Pending};
 use crate::stores::servers::Servers;
 use crate::stores::snapshot::Snapshot;
+use crate::views::dashboard::DashboardStore;
 use crate::views::forwards::store::{Forwards, Opening, Refused};
-use crate::views::project::config::{Part, ProjectConfig};
+use crate::views::project::config::{Part, ProjectConfig, Run};
 use crate::views::project::dns::{records, release};
 use crate::views::project::editors::{EditorId, backend_of, editor_by_id, remote_editor_url};
+use crate::views::project::forget;
 use crate::views::project::patch::ReadDiff;
 use crate::views::project::ports::hostnames_of;
-use crate::views::project::processes::{access_turned, exposure_of};
+use crate::views::project::processes::{Exposure, access_turned, exposure_of};
 use crate::views::project::share::ssh_share;
 use crate::views::project::shortcuts::{tab_after, tab_shortcut_of};
 use crate::views::terminals::{Consoles, Terminals};
@@ -111,6 +113,8 @@ pub struct ProjectPage {
     pub share_first: Option<String>,
     pub editor_asking: Option<EditorId>,
     pub pending: Pending,
+    /// The page is on screen: what it answered to is dropped once the reader leaves it.
+    shown: bool,
     config: Option<Entity<ProjectConfig>>,
     config_at: Part,
     gesture: Option<Task<()>>,
@@ -133,9 +137,9 @@ impl ProjectPage {
         name: String,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&Snapshot::get(cx), |_, _, cx| cx.notify())
+        cx.observe(&Snapshot::get(cx), |page: &mut Self, _, cx| page.follow(cx))
             .detach();
-        cx.observe(&Navigation::get(cx), |_, _, cx| cx.notify())
+        cx.observe(&Navigation::get(cx), |page: &mut Self, _, cx| page.look(cx))
             .detach();
         let forwards = Forwards::get(cx);
 
@@ -165,6 +169,7 @@ impl ProjectPage {
             share_first: None,
             editor_asking: None,
             pending: Pending::default(),
+            shown: true,
             config: None,
             config_at: Part::General,
             gesture: None,
@@ -183,6 +188,89 @@ impl ProjectPage {
         }
 
         page
+    }
+
+    fn exposure(&self, cx: &App) -> Option<Exposure> {
+        let host = Servers::get(cx)
+            .read(cx)
+            .server()
+            .map(|server| server.host.clone())
+            .unwrap_or_default();
+        let snapshot = Snapshot::get(cx).read(cx).of(Some(&self.server))?;
+
+        exposure_of(&snapshot.services, &host)
+    }
+
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        let Some(projects) = Snapshot::get(cx)
+            .read(cx)
+            .of(Some(&self.server))
+            .map(|snapshot| snapshot.projects.clone())
+        else {
+            return cx.notify();
+        };
+
+        if !projects.iter().any(|project| project.name == self.name) {
+            // The removal still has the names on the web to take down: it forgets the page itself.
+            if !self.pending.is(REMOVE) {
+                forget(&self.server, &self.name, cx);
+            }
+
+            return;
+        }
+
+        let active = Servers::get(cx).read(cx).active() == Some(self.server.as_str());
+
+        if let Some(config) = self.config.clone().filter(|_| active) {
+            let exposure = self.exposure(cx);
+
+            config.update(cx, |config, cx| config.follow(&projects, exposure, cx));
+        }
+
+        cx.notify();
+    }
+
+    fn look(&mut self, cx: &mut Context<Self>) {
+        let navigation = Navigation::get(cx).read(cx);
+        let shown = navigation.view() == View::Project
+            && navigation.selection() == Some(self.name.as_str())
+            && Servers::get(cx).read(cx).active() == Some(self.server.as_str());
+
+        if self.shown && !shown {
+            self.leave(cx);
+        } else if shown && !self.shown {
+            self.read_again(cx);
+        }
+
+        self.shown = shown;
+        cx.notify();
+    }
+
+    /// Refusals, questions and a branch half picked stay behind; a configuration being typed waits.
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        self.problem = None;
+        self.reach_refused = None;
+        self.unguarding = None;
+        self.editor_asking = None;
+        self.branch_form = BranchForm::default();
+
+        if let Some(config) = self.config.clone() {
+            if config.read(cx).changed() {
+                config.update(cx, |config, cx| config.leave(cx));
+            } else if !matches!(config.read(cx).run, Run::Saving) {
+                self.config = None;
+            }
+        }
+    }
+
+    /// The folder may have been cloned, or its branch switched, since the last visit.
+    fn read_again(&mut self, cx: &mut Context<Self>) {
+        self.read_branches(cx);
+        self.read_env(false, cx);
+
+        if !matches!(self.git, GitReading::Read { .. }) {
+            self.read_git(cx);
+        }
     }
 
     /// The forward belongs to the sidebar's store, so it outlives this page; the server's own number is tried first.
@@ -205,14 +293,22 @@ impl ProjectPage {
         cx.notify();
     }
 
-    /// A remembered Diff tab falls back to the overview once the folder is known not to be a repository.
+    /// A remembered tab the project no longer has falls back to the overview.
     pub fn tab(&self, cx: &App) -> ProjectTab {
         let tab = Navigation::get(cx).read(cx).project_tab(&self.name);
 
-        if tab == ProjectTab::Diff && !self.repo() {
-            ProjectTab::Overview
-        } else {
+        if self.has_tab(tab, cx) {
             tab
+        } else {
+            ProjectTab::Overview
+        }
+    }
+
+    fn has_tab(&self, tab: ProjectTab, cx: &App) -> bool {
+        match tab {
+            ProjectTab::Diff => self.repo(),
+            ProjectTab::Logs => !self.project(cx).is_some_and(|project| project.is_bare()),
+            _ => true,
         }
     }
 
@@ -224,11 +320,11 @@ impl ProjectPage {
         self.open_tab(tab, Part::General, cx);
     }
 
-    /// The tabs in the bar's order: the diff only for a repository.
-    pub fn shown_tabs(&self) -> Vec<ProjectTab> {
+    /// The tabs in the bar's order: the diff only for a repository, the console only for a process.
+    pub fn shown_tabs(&self, cx: &App) -> Vec<ProjectTab> {
         ProjectTab::ALL
             .into_iter()
-            .filter(|tab| *tab != ProjectTab::Diff || self.repo())
+            .filter(|tab| self.has_tab(*tab, cx))
             .collect()
     }
 
@@ -237,7 +333,7 @@ impl ProjectPage {
         let Some(shortcut) = tab_shortcut_of(keystroke, cfg!(target_os = "macos")) else {
             return false;
         };
-        let Some(next) = tab_after(&self.shown_tabs(), self.tab(cx), shortcut) else {
+        let Some(next) = tab_after(&self.shown_tabs(cx), self.tab(cx), shortcut) else {
             return false;
         };
 
@@ -277,17 +373,20 @@ impl ProjectPage {
             .iter()
             .find(|project| project.name == self.name)?
             .clone();
-        let host = Servers::get(cx)
-            .read(cx)
-            .server()
-            .map(|server| server.host.clone())
-            .unwrap_or_default();
-        let exposure = exposure_of(&snapshot.services, &host);
+        let exposure = self.exposure(cx);
         let client = self.client.clone();
         let server = self.server.clone();
         let part = self.config_at;
-        let config = cx.new(|_| {
-            ProjectConfig::new(client, server, project, &snapshot.projects, exposure, part)
+        let config = cx.new(|cx| {
+            ProjectConfig::new(
+                client,
+                server,
+                project,
+                &snapshot.projects,
+                exposure,
+                part,
+                cx,
+            )
         });
 
         cx.observe(&config, |_, _, cx| cx.notify()).detach();
@@ -329,7 +428,7 @@ impl ProjectPage {
         }
     }
 
-    /// The folder is the one git named for this project; the host is the name this computer gave the server.
+    /// The host is the name this computer gave the server.
     pub fn open_editor(&mut self, editor: EditorId, cx: &mut Context<Self>) {
         let GitReading::Read { git, .. } = &self.git else {
             return;
@@ -340,6 +439,7 @@ impl ProjectPage {
         ) else {
             return;
         };
+        let folder = self.folder(git, cx);
         let editor = editor_by_id(editor);
         let services = Snapshot::get(cx)
             .read(cx)
@@ -348,8 +448,7 @@ impl ProjectPage {
             .unwrap_or_default();
         let backend = backend_of(&services, editor.module);
 
-        if let Some(url) = remote_editor_url(editor, &server, &name, &git.root, backend.as_deref())
-        {
+        if let Some(url) = remote_editor_url(editor, &server, &name, &folder, backend.as_deref()) {
             cx.open_url(&url);
         }
     }
@@ -483,7 +582,9 @@ impl ProjectPage {
     }
 
     pub fn read_branches(&mut self, cx: &mut Context<Self>) {
-        self.branches = Load::Loading;
+        if self.branches.ready().is_none() {
+            self.branches = Load::Loading;
+        }
 
         let project = self.named();
 
@@ -507,7 +608,10 @@ impl ProjectPage {
         };
 
         if !force {
-            self.env = Load::Loading;
+            if self.env.ready().is_none() {
+                self.env = Load::Loading;
+            }
+
             self.read("env", "project.env", params, cx, |page, answer| {
                 page.env = Load::from_answer(answer);
             });
@@ -712,11 +816,15 @@ impl ProjectPage {
                 removed
             },
             |page, answer, cx| match answer {
-                Ok(_) => {
+                Ok(removed) => {
                     page.reread(cx);
                     Navigation::get(cx).update(cx, |navigation, cx| {
                         navigation.go_to(View::Dashboard, cx);
                     });
+                    DashboardStore::get(cx).update(cx, |dashboard, cx| {
+                        dashboard.warn(removed.warnings.unwrap_or_default(), cx);
+                    });
+                    forget(&page.server, &page.name, cx);
                 }
                 Err(error) => page.problem = Some(error),
             },
@@ -748,6 +856,17 @@ impl ProjectPage {
                 cx.notify();
             });
         }));
+    }
+
+    /// What an editor opens: the repository, or the project's own folder when it holds none.
+    pub fn folder(&self, git: &ProjectGitStatusResult, cx: &App) -> String {
+        if git.root.is_empty() {
+            self.project(cx)
+                .map(|project| project.path)
+                .unwrap_or_default()
+        } else {
+            git.root.clone()
+        }
     }
 
     pub fn project(&self, cx: &App) -> Option<contract::Project> {

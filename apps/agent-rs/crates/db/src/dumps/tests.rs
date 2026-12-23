@@ -38,7 +38,7 @@ fn loaded(into: &Mutex<Vec<String>>) -> Loader<'_> {
 }
 
 fn options<'a>(pattern: &str, load: Loader<'a>) -> Options<'a> {
-    Options { patterns: vec![pattern.to_string()], native_gzip: false, only: String::new(), force: false, load }
+    Options { patterns: vec![pattern.to_string()], native_gzip: false, only: String::new(), into: String::new(), force: false, load }
 }
 
 fn steps(ctx: &Context) -> String {
@@ -345,4 +345,30 @@ fn a_file_that_refuses_its_last_bytes_is_a_failed_dump() {
 
     assert!(out.close().is_err(), "a close the file refuses is said, as Go's out.Close() says it");
     assert!(out.clone().write_all(b"late").is_err(), "a closed dump takes no more bytes");
+}
+
+#[test]
+fn an_export_is_never_taken_for_a_dropped_dump() {
+    let fake = FakeSys::new();
+    let ctx = context(&fake);
+
+    let (path, _) = write(&ctx, "shop", ".sql", |mut out| {
+        out.write_all(b"CREATE TABLE t (id int);")?;
+
+        Ok(())
+    })
+    .unwrap();
+
+    assert!(marked(&fake, path.rsplit('/').next().unwrap_or_default()), "the next configuration would bring the database back");
+}
+
+#[test]
+fn a_named_dump_is_loaded_into_the_database_asked() {
+    let seen = Mutex::new(Vec::new());
+    let (_, ctx) = with_dumps(&[dump("shop_20260101-1200.dump"), dump("shop_20260101-1200.sql"), dump("shop.sql")]);
+
+    let restored = Options { only: "shop_20260101-1200.sql".into(), into: "shop".into(), force: true, ..options("*.sql", loaded(&seen)) };
+
+    assert_eq!(import(&ctx, &restored).unwrap(), ["shop"]);
+    assert_eq!(*seen.lock().unwrap(), [format!("shop ← {DIR}/shop_20260101-1200.sql")]);
 }

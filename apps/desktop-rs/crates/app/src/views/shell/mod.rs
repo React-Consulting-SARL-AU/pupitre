@@ -3,12 +3,19 @@ mod frame;
 mod gate_tests;
 mod mcp_dialog;
 mod palette;
+mod restarting;
 mod restricted;
 mod server_switch;
 mod shortcuts;
 mod sidebar;
 mod sidebar_entry;
 mod sidebar_folder;
+mod sidebar_menu;
+mod sidebar_pages;
+#[cfg(all(test, target_os = "macos"))]
+mod sidebar_shots;
+#[cfg(test)]
+mod sidebar_tests;
 
 use gpui::{App, KeyBinding, actions};
 
@@ -60,6 +67,7 @@ pub fn view_title(view: View, strings: &Strings) -> &'static str {
         View::Files => words.sidebar_files,
         View::Backups => words.sidebar_backups,
         View::Access => words.sidebar_access,
+        View::Ports => strings.ports.title,
         View::Terminals => words.sidebar_terminals,
         View::Settings => words.sidebar_settings,
         View::Help => words.sidebar_help,

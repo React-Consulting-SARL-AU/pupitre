@@ -66,8 +66,10 @@ const CONTRACT_COMMANDS = [
   "fs.rename",
   "fs.remove",
   "secrets.sync",
+  "db.drop",
   "db.dump",
   "db.import",
+  "db.list",
   "db.shell",
   "db.url",
   "db.query",
@@ -275,6 +277,6 @@ describe("a session opened without the password", () => {
 describe("isCommandName", () => {
   it("narrows a string to a known command", () => {
     expect(isCommandName("db.dump")).toBe(true)
-    expect(isCommandName("db.drop")).toBe(false)
+    expect(isCommandName("db.truncate")).toBe(false)
   })
 })

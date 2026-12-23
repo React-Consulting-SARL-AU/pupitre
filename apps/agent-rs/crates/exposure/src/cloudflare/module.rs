@@ -122,7 +122,7 @@ impl modules::Module for Module {
         }
 
         ctx.step("forget-domain", || {
-            if held_by_another || !env::unset(ctx, env::DOMAIN_KEY)? {
+            if held_by_another || !routes::forget_names(ctx)? {
                 return Ok(Outcome::Skipped);
             }
 
@@ -184,10 +184,12 @@ fn write_ingress(ctx: &Context) -> Result<bool> {
 }
 
 fn store_domain(ctx: &Context) -> Result<()> {
-    ctx.step(
-        "store-domain",
-        || if env::set(ctx, env::DOMAIN_KEY, &ctx.string("domain"))? { Ok(Outcome::Done) } else { Ok(Outcome::Skipped) },
-    )
+    ctx.step("store-domain", || {
+        let domain = env::set(ctx, env::DOMAIN_KEY, &ctx.string("domain"))?;
+        let naming = routes::store_naming(ctx)?;
+
+        if domain || naming { Ok(Outcome::Done) } else { Ok(Outcome::Skipped) }
+    })
 }
 
 /// A running daemon keeps the credentials and ingress it read at start, so rewriting either needs a restart.

@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{AppContext, Focusable, TestAppContext, px, size};
+use gpui::{AppContext, Focusable, TestAppContext, point, px, size};
 use serde_json::Value;
 use terminal::run::TabKind;
 use terminal::tab::Status;
@@ -13,7 +13,7 @@ use agent_client::{CallError, Refusal};
 use terminal::shortcuts::Shortcut;
 
 use super::console::{ConsoleState, ConsoleTarget, Consoles};
-use super::store::{Row, Terminals};
+use super::store::{RenamedIn, Row, Terminals};
 use crate::i18n::Locale;
 use crate::memory::recall;
 use crate::stores::navigation::{Navigation, View};
@@ -182,6 +182,43 @@ fn restores_the_last_runs_tabs_dormant_and_wakes_one_on_activation(cx: &mut Test
     settle(cx);
 
     assert!(restored.read_with(cx, |store, _| store.tab(&id).is_some()));
+}
+
+#[gpui::test]
+fn a_restart_lets_go_of_the_open_tabs_then_attaches_those_and_no_other(cx: &mut TestAppContext) {
+    demo(cx);
+
+    let store = cx.update(Terminals::get);
+    let sleeping = store.update(cx, |store, cx| store.open(None, TabKind::Shell, None, cx));
+    let open = store.update(cx, |store, cx| store.open(None, TabKind::Shell, None, cx));
+
+    settle(cx);
+    store.update(cx, |store, cx| {
+        store.detach_all(cx);
+        store.activate(&open, cx);
+    });
+    settle(cx);
+    store.update(cx, |store, cx| store.pause(cx));
+    settle(cx);
+
+    assert!(store.read_with(cx, |store, _| store.tab(&open).is_none()));
+    assert_eq!(
+        store.read_with(cx, |store, _| store.group(None, Row::Shell).len()),
+        2
+    );
+
+    store.update(cx, |store, cx| store.unpause(cx));
+    settle(cx);
+
+    let status = cx.update(|cx| {
+        store
+            .read(cx)
+            .tab(&open)
+            .map(|tab| tab.read(cx).status().clone())
+    });
+
+    assert_eq!(status, Some(Status::Open));
+    assert!(store.read_with(cx, |store, _| store.tab(&sleeping).is_none()));
 }
 
 #[gpui::test]
@@ -369,7 +406,172 @@ fn the_keyboard_walks_the_strip_and_renames_the_tab_it_is_on(cx: &mut TestAppCon
 
     testing::press("f2", window);
 
-    assert!(window.update(|_, cx| store.read(cx).renaming(&second).is_some()));
+    assert!(window.update(|_, cx| store.read(cx).renaming(&second, RenamedIn::Tabs).is_some()));
+}
+
+#[gpui::test]
+fn tabs_are_dragged_along_the_strip_and_the_sidebar_follows(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+
+    let window = testing::shell_window(Locale::En, cx);
+    let store = window.update(|_, cx| Terminals::get(cx));
+    let ids: Vec<String> = window.update(|_, cx| {
+        store.update(cx, |store, cx| {
+            (0..3)
+                .map(|_| store.open(None, TabKind::Shell, None, cx))
+                .collect()
+        })
+    });
+    let slot = |id: &str| format!("terminal-tab-slot-{id}");
+
+    testing::draw(window);
+
+    let last = testing::row_bounds(&slot(&ids[2]), window);
+    let to = point(last.right() - px(8.), last.center().y);
+
+    testing::hold_over(&slot(&ids[0]), to, window);
+    testing::let_go(to, window);
+
+    let order = |window: &mut gpui::VisualTestContext| {
+        window.update(|_, cx| {
+            store
+                .read(cx)
+                .group(None, Row::Shell)
+                .iter()
+                .map(|terminal| terminal.id.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+
+    assert_eq!(order(window), [&ids[1], &ids[2], &ids[0]].map(Clone::clone));
+
+    let sidebar = |id: &str, window: &mut gpui::VisualTestContext| {
+        testing::row_bounds(&format!("sidebar-terminal-row-{id}"), window).top()
+    };
+
+    assert!(sidebar(&ids[2], window) < sidebar(&ids[0], window));
+
+    window.update(|window, cx| {
+        let chip = store.update(cx, |store, cx| store.chip_focus(&ids[0], cx));
+
+        window.focus(&chip, cx);
+    });
+    testing::press("shift-left", window);
+    assert_eq!(order(window), [&ids[1], &ids[0], &ids[2]].map(Clone::clone));
+
+    let recalled = window.update(|_, cx| cx.new(Terminals::recalled));
+
+    assert_eq!(
+        window.update(|_, cx| recalled
+            .read(cx)
+            .group(None, Row::Shell)
+            .iter()
+            .map(|terminal| terminal.id.clone())
+            .collect::<Vec<_>>()),
+        order(window)
+    );
+}
+
+#[gpui::test]
+fn a_tab_never_leaves_its_group(cx: &mut TestAppContext) {
+    demo(cx);
+
+    let store = cx.update(Terminals::get);
+    let (server, other, shop) = store.update(cx, |store, cx| {
+        (
+            store.open(None, TabKind::Shell, None, cx),
+            store.open(None, TabKind::Shell, None, cx),
+            store.open(Some("shop".into()), TabKind::Shell, None, cx),
+        )
+    });
+
+    store.update(cx, |store, cx| {
+        store.move_beside(&server, &shop, true, cx);
+        assert!(!store.can_step(&shop, 1));
+        assert!(!store.can_step(&other, 1));
+        assert!(store.can_step(&server, 1));
+        assert_eq!(store.group(None, Row::Shell)[0].id, server);
+    });
+}
+
+#[gpui::test]
+fn a_name_survives_a_relaunch_and_an_empty_one_gives_the_automatic_title_back(
+    cx: &mut TestAppContext,
+) {
+    demo(cx);
+
+    let store = cx.update(Terminals::get);
+    let id = store.update(cx, |store, cx| store.open(None, TabKind::Shell, None, cx));
+    let title = |store: &gpui::Entity<Terminals>, cx: &mut TestAppContext| {
+        store.read_with(cx, |store, _| {
+            store.group(None, Row::Shell)[0].title.clone()
+        })
+    };
+
+    store.update(cx, |store, cx| {
+        store.rename(&id, "logs", cx);
+        store.rename(&id, "api logs", cx);
+    });
+    settle(cx);
+    assert_eq!(title(&store, cx), "api logs");
+
+    let relaunched = cx.new(Terminals::recalled);
+
+    relaunched.update(cx, |store, cx| store.activate(&id, cx));
+    settle(cx);
+    assert_eq!(title(&relaunched, cx), "api logs");
+
+    relaunched.update(cx, |store, cx| store.rename(&id, "  ", cx));
+    assert_eq!(title(&relaunched, cx), "Terminal");
+}
+
+#[gpui::test]
+fn the_tabs_of_a_server_wait_for_the_reader_to_come_back(cx: &mut TestAppContext) {
+    demo(cx);
+
+    let store = cx.update(Terminals::get);
+    let (first, second) = store.update(cx, |store, cx| {
+        let first = store.open(None, TabKind::Shell, None, cx);
+        let second = store.open(None, TabKind::Shell, None, cx);
+
+        store.rename(&first, "logs", cx);
+        store.move_beside(&second, &first, false, cx);
+        (first, second)
+    });
+
+    settle(cx);
+
+    let go = |server: &'static str, cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            crate::stores::servers::Servers::get(cx)
+                .update(cx, |servers, cx| servers.activate(server, cx));
+        });
+        settle(cx);
+    };
+
+    go("demo-labo", cx);
+    assert!(store.read_with(cx, |store, _| store.group(None, Row::Shell).is_empty()));
+
+    let other = store.update(cx, |store, cx| store.open(None, TabKind::Shell, None, cx));
+
+    go("demo-atelier", cx);
+    store.read_with(cx, |store, _| {
+        let group = store.group(None, Row::Shell);
+
+        assert_eq!(group[0].id, second);
+        assert_eq!(
+            (group[1].id.as_str(), group[1].title.as_str()),
+            (first.as_str(), "logs")
+        );
+        assert_eq!(store.active_in(None, Row::Shell), Some(second.as_str()));
+        assert!(group.iter().all(|terminal| terminal.dormant));
+    });
+
+    go("demo-labo", cx);
+    assert_eq!(
+        store.read_with(cx, |store, _| store.group(None, Row::Shell)[0].id.clone()),
+        other
+    );
 }
 
 /// `cargo test -p pupitre-desktop --release frame_cost -- --ignored --nocapture`: what one echoed key costs the

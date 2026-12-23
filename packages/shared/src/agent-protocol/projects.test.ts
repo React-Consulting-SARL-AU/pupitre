@@ -211,9 +211,22 @@ describe("ProjectAddParamsSchema", () => {
       }).success
     ).toBe(false)
     expect(
-      ProjectAddParamsSchema.safeParse({ ...registration, processes: [] })
-        .success
+      ProjectAddParamsSchema.safeParse({
+        ...registration,
+        naming: { suffix: "ppt." },
+      }).success
     ).toBe(false)
+  })
+
+  it("takes a project without a process, and the affixes of its names", () => {
+    const parsed = ProjectAddParamsSchema.parse({
+      ...registration,
+      naming: { suffix: "-ppt" },
+      processes: [],
+    })
+
+    expect(parsed.processes).toEqual([])
+    expect(parsed.naming).toEqual({ prefix: "", suffix: "-ppt" })
   })
 })
 
@@ -304,7 +317,7 @@ describe("ProjectUpdateParamsSchema", () => {
     expect(repo("https://example.org/a b.git")).toBe(false)
   })
 
-  it("refuses a route naming a subdomain and a hostname at once, an empty command, an empty list and an absolute path", () => {
+  it("refuses a route naming a subdomain and a hostname at once, an empty command and an absolute path", () => {
     expect(
       ProjectUpdateParamsSchema.safeParse({
         name: "intranet",
@@ -336,7 +349,7 @@ describe("ProjectUpdateParamsSchema", () => {
         name: "intranet",
         patch: { processes: [] },
       }).success
-    ).toBe(false)
+    ).toBe(true)
     expect(
       ProjectUpdateParamsSchema.safeParse({
         name: "intranet",

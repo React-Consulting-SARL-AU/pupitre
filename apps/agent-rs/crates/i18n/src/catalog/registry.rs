@@ -92,6 +92,39 @@ pub(crate) static CATALOG: &[(&str, Message)] = &[
             en: r#"Give a branch name as git writes it, for example "main" or "release/2.0"."#,
         },
     ),
+    ("registry.affix.invalid", Message { fr: "préfixe ou suffixe invalide : %s", en: "invalid prefix or suffix: %s" }),
+    (
+        "registry.affix.invalid.fix",
+        Message {
+            fr: "Un mot court, par exemple « dev » : minuscules, chiffres et tirets, sans point, %d caractères au plus.",
+            en: "A short word, for example \"dev\": lower case, digits and dashes, without a dot, %d characters at most.",
+        },
+    ),
+    (
+        "registry.affix.long",
+        Message {
+            fr: "avec le préfixe et le suffixe, le nom %s compte %d caractères",
+            en: "with the prefix and the suffix, the name %s is %d characters long",
+        },
+    ),
+    (
+        "registry.affix.long.fix",
+        Message {
+            fr: "Un nom sur le web s'arrête à %d caractères entre deux points : raccourcissez le sous-domaine, ou le préfixe et le suffixe.",
+            en: "A name on the web stops at %d characters between two dots: shorten the subdomain, or the prefix and the suffix.",
+        },
+    ),
+    (
+        "registry.affix.twice",
+        Message {
+            fr: "avec le préfixe et le suffixe, deux routes du projet répondraient à %s",
+            en: "with the prefix and the suffix, two routes of the project would answer to %s",
+        },
+    ),
+    (
+        "registry.affix.twice.fix",
+        Message { fr: "Donnez un autre sous-domaine à l'une des deux.", en: "Give one of the two another subdomain." },
+    ),
     ("registry.project.declared", Message { fr: "%s est déjà déclaré", en: "%s is already declared" }),
     (
         "registry.project.declared.fix",
@@ -170,14 +203,6 @@ pub(crate) static CATALOG: &[(&str, Message)] = &[
         Message {
             fr: "Ajoutez un processus à ce projet plutôt qu'un second projet sur le même dossier.",
             en: "Add a process to that project rather than a second project on the same folder.",
-        },
-    ),
-    ("registry.processes.empty", Message { fr: "le projet %s ne déclare aucun processus", en: "project %s declares no process" }),
-    (
-        "registry.processes.empty.fix",
-        Message {
-            fr: "Déclarez au moins un processus : une commande de démarrage et un port.",
-            en: "Declare at least one process: a start command and a port.",
         },
     ),
     ("registry.process.id.invalid", Message { fr: "identifiant de processus invalide : %s", en: "invalid process id: %s" }),

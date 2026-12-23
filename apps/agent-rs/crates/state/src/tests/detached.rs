@@ -326,3 +326,89 @@ fn a_restart_leaves_no_detached_listener_behind() {
     assert!(reader.holders(&reader.processes(), &reader.panes()).is_empty(), "nothing holds the port the new start binds");
     assert!(fake.lock().windows.contains_key("intranet/intranet"), "the restart opened the window again");
 }
+
+#[test]
+fn a_server_deaf_to_the_closed_window_and_to_the_term_is_killed_before_the_stop_answers() {
+    let (fake, reader) = fixture();
+    started(&fake, &reader, "intranet", 6100);
+
+    {
+        let mut state = fake.lock();
+        state.spawn(row(6200, 6100, "dev", 100, 580, "node server.js"));
+        state.stubborn.insert(6200);
+    }
+
+    reader.down("intranet", "").unwrap();
+
+    assert_eq!(signalled(&fake), ["TERM 6200", "KILL 6200"]);
+    assert!(!fake.lock().alive(6200));
+}
+
+#[test]
+fn a_shell_that_restarts_its_server_in_a_loop_goes_with_it() {
+    let (fake, reader) = fixture();
+    started(&fake, &reader, "intranet", 6100);
+    fake.lock().spawn(row(7100, 1, "dev", 4, 580, "sh ./serve-forever.sh"));
+    fake.lock().spawn(row(7200, 7100, "dev", 64, 570, "node server.js"));
+    marked(&fake, 7100, "intranet", "intranet");
+    marked(&fake, 7200, "intranet", "intranet");
+
+    reader.down("intranet", "").unwrap();
+
+    assert!(!fake.lock().alive(7100) && !fake.lock().alive(7200));
+}
+
+#[test]
+fn a_child_already_dead_and_waiting_for_its_parent_is_not_waited_for() {
+    let (fake, reader) = fixture();
+    started(&fake, &reader, "intranet", 6100);
+    fake.lock().spawn(row(7100, 1, "dev", 0, 580, "[node] <defunct>"));
+    marked(&fake, 7100, "intranet", "intranet");
+
+    reader.down("intranet", "").unwrap();
+
+    assert!(signalled(&fake).is_empty(), "{:?}", signalled(&fake));
+}
+
+fn declared_shop(fake: &FakeSys, reader: &Reader) {
+    let (project, processes) = declared("api", 5173, "bun run dev --port 5173");
+    fake.lock().serves("api/api", 5173);
+    reader.add(project, &processes).unwrap();
+    reader.up("api", "").unwrap();
+}
+
+#[test]
+fn a_removed_project_leaves_its_port_free_and_says_nothing() {
+    let (fake, reader) = fixture();
+    declared_shop(&fake, &reader);
+
+    let removed = reader.remove("api").unwrap();
+
+    assert!(removed.warnings.is_empty(), "{removed:?}");
+
+    let (project, processes) = declared("api", 5173, "bun run dev --port 5173");
+    let again = reader.add(project, &processes).unwrap();
+    assert_eq!(process_of(&again.project, "api").port, 5173);
+}
+
+#[test]
+fn a_port_that_still_answers_once_the_project_is_removed_is_said_with_the_program_behind_it() {
+    let (fake, reader) = fixture();
+    let (project, processes) = declared("api", 5173, "bun run dev --port 5173");
+    reader.add(project, &processes).unwrap();
+
+    {
+        let mut state = fake.lock();
+        state.spawn(row(7900, 1, "dev", 64, 100, "/usr/bin/python3 -m http.server 5173"));
+        state.listen.insert(5173);
+        state.replies.insert(
+            "ss".into(),
+            "LISTEN 0      5          127.0.0.1:5173          0.0.0.0:*    users:((\"python3\",pid=7900,fd=3))\n".into(),
+        );
+    }
+
+    let removed = i18n::isolated(|| reader.remove("api")).unwrap();
+
+    assert_eq!(removed.warnings, ["port 5173 is still taken by python3 (pid 7900), which stopping the project did not end"]);
+    assert!(fake.lock().alive(7900), "a program Pupitre did not start is named, never stopped");
+}

@@ -55,16 +55,22 @@ impl Sys for Real {
     }
 
     fn list_in(&self, root: &str, rel: &str) -> Result<Vec<Node>> {
+        Ok(self.list_first_in(root, rel, usize::MAX)?.0)
+    }
+
+    fn list_first_in(&self, root: &str, rel: &str, max: usize) -> Result<(Vec<Node>, bool)> {
         let scoped = Root::open(root)?;
         let at = inside(rel);
+        let names = scoped.read_dir(&at)?;
+        let more = names.len() > max;
 
-        let nodes = scoped
-            .read_dir(&at)?
+        let nodes = names
             .into_iter()
+            .take(max)
             .filter_map(|name| scoped.lstat(&join(&[&at, &name])).ok().map(|info| node_of(&name, &info)))
             .collect();
 
-        Ok(nodes)
+        Ok((nodes, more))
     }
 
     fn stat_in(&self, root: &str, rel: &str) -> Result<Node> {
@@ -148,6 +154,10 @@ impl Sys for Real {
         }
 
         scoped.remove(&inside(rel))
+    }
+
+    fn remove_all_in(&self, root: &str, rel: &str) -> Result<i64> {
+        Root::open(root)?.remove_all_counted(&inside(rel))
     }
 
     fn create_in(&self, root: &str, rel: &str, owner: &str) -> Result<Box<dyn Write + Send>> {

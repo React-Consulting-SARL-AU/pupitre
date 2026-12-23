@@ -10,7 +10,7 @@ Fixed choices: `gpui-pre` and `gpui-base` at the exact versions pinned in `Cargo
 
 - It has no second model: it displays what `snapshot` returns. New information appears in the agent first.
 - A screen never reaches a server by itself: it goes through `Runtime::client(cx)`, whose gate (`crates/agent-client/src/gate.rs`) lets through only the commands of its allow-list, to a known server and a service the last snapshot declared.
-- Never one `ssh` per call: one client for every server (`crates/agent-client`), five channels per server. → [channels](../../docs/desktop.md#the-channels-to-the-agent)
+- Never one `ssh` per call: one client for every server (`crates/agent-client`), seven channels per server. → [channels](../../docs/desktop.md#the-channels-to-the-agent)
 - Never `~/.ssh/config` rewritten: the SSH config is the app's own (`<data folder>/ssh/config`, `-F`), shared through an `Include` line on an explicit gesture. → [SSH](../../docs/desktop.md#ssh-configuration-keys-sharing)
 - Never a secret in a store, a log, a command or a command line: the protocol's secrets line (`Call::secrets`), `SSH_ASKPASS` for a password, forgotten after sending. → [key](../../docs/desktop.md#placing-the-key-on-a-server)
 - Never the bearer token, nor any secret, outside the system keychain (`data::vault`). Without an account, only a development build installs; the build kind follows the platform, not the folder. → [account](../../docs/desktop.md#the-account-and-the-installation)

@@ -27,12 +27,16 @@ export const COMMAND_TIMEOUTS_MS: Partial<Record<CommandName, number>> = {
   "backup.restore.data": LONG_MS,
   "backup.restore.setup": LONG_MS,
   completions: QUICK_MS,
+  // Dropping a large database takes the disk as long as it needs.
+  "db.drop": LONG_MS,
   "db.dump": LONG_MS,
   "db.import": LONG_MS,
   enroll: PLATFORM_MS,
-  // Reading, writing or deleting a file keeps the default minute.
+  // Reading or writing a file keeps the default minute.
   "fs.list": QUICK_MS,
   "fs.mkdir": QUICK_MS,
+  // A dependency folder holds hundreds of thousands of files.
+  "fs.remove": LONG_MS,
   "fs.rename": QUICK_MS,
   "fs.stat": QUICK_MS,
   harden: LONG_MS,

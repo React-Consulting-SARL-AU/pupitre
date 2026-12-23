@@ -5,6 +5,8 @@ mod envelope;
 pub mod fields;
 mod helpers;
 pub mod instant;
+pub mod naming;
+pub mod ports;
 pub mod schema;
 
 pub use envelope::{AgentError, Event, Incoming, Request};

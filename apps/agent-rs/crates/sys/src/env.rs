@@ -11,6 +11,10 @@ pub const PATH: &str = "/etc/pupitre/env";
 
 pub const DOMAIN_KEY: &str = "PUPITRE_DOMAIN";
 
+/// What the exposure module puts around the names on the web, for the registry to read.
+pub const NAME_PREFIX_KEY: &str = "PUPITRE_NAME_PREFIX";
+pub const NAME_SUFFIX_KEY: &str = "PUPITRE_NAME_SUFFIX";
+
 /// "project:port" pairs: which project runs on a JVM, and on which port, is the machine's to say, never guessed.
 pub const DEBUG_PORTS_KEY: &str = "PUPITRE_DEBUG_PORTS";
 

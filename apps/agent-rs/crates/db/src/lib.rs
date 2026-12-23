@@ -1,6 +1,7 @@
 use modules::Registry;
 
 mod commands;
+mod databases;
 pub mod dumps;
 mod held;
 mod joined;

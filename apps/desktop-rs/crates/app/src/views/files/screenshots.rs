@@ -2,6 +2,8 @@ use std::cell::RefCell;
 use std::io;
 use std::rc::Rc;
 
+use agent_client::CallError;
+use contract::AgentError;
 use contract::schema::FsStatResultKind as Kind;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui::{AppContext, HeadlessAppContext};
@@ -12,6 +14,8 @@ use crate::stores::navigation::{Navigation, View};
 use crate::testing;
 use crate::views::files::browser;
 use crate::views::files::fake::{Agent, entry};
+use crate::views::files::problem::Problem;
+use crate::views::files::removals::{Removal, Removals, Stage};
 use crate::views::files::store::Files;
 use crate::views::shell::Shell;
 use crate::views::transfers::process::{Output, Running, Spawner};
@@ -142,6 +146,56 @@ fn screenshots_files() {
     let (window, _) = files_on(&mut cx, Locale::En, 1280.);
 
     both_themes(&mut cx, window, "files");
+}
+
+/// Two folders on their way out, one of them on screen, and one the server refused to delete.
+#[test]
+#[ignore = "draws with Metal; run with --ignored"]
+fn screenshots_files_removals() {
+    for (locale, width, name) in [
+        (Locale::En, 1280., "files-removals"),
+        (Locale::Fr, 940., "files-removals-fr"),
+    ] {
+        let mut cx = headless_for_area();
+        let (window, _) = files_on(&mut cx, locale, width);
+
+        cx.update(|cx| {
+            let removals = Removals::get(|_| Agent::new().shared(), cx);
+            let since = cx.background_executor().now();
+
+            removals.update(cx, |removals, cx| {
+                for (id, path, stage) in [
+                    (101, "projects/atlas/src", Stage::Running),
+                    (
+                        102,
+                        "projects/a-rather-long-folder-name/node_modules",
+                        Stage::Waiting,
+                    ),
+                    (
+                        103,
+                        "projects/shop/.cache",
+                        Stage::Failed(Problem::Call(CallError::Agent(Box::new(AgentError::new(
+                            "internal",
+                            "removing projects/shop/.cache: permission denied",
+                        ))))),
+                    ),
+                ] {
+                    removals.list.push(Removal {
+                        id,
+                        server: "demo-atelier".to_owned(),
+                        path: path.to_owned(),
+                        folder: true,
+                        since,
+                        stage,
+                        seen: true,
+                    });
+                }
+
+                cx.notify();
+            });
+        });
+        both_themes(&mut cx, window, name);
+    }
 }
 
 /// The narrowest window, a coloured TypeScript file and the search panel finding a word.

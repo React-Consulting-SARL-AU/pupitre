@@ -5,6 +5,10 @@ import {
   ProjectAddParamsSchema,
   ProjectUpdateParamsSchema,
 } from "../agent-protocol/projects"
+import {
+  DbDropParamsSchema,
+  DbListParamsSchema,
+} from "../agent-protocol/secrets"
 import { GitBranchSchema, ProjectNameSchema } from "../agent-protocol/state"
 
 export const APP_MCP_NAME = "pupitre"
@@ -63,6 +67,11 @@ export const APP_MCP_TOOLS = {
     server: ServerArgSchema,
     name: ProjectNameSchema,
   }),
+  port_list: z.strictObject({ server: ServerArgSchema }),
+  db_list: DbListParamsSchema.extend({ server: ServerArgSchema }),
+  db_export: DbDropParamsSchema.extend({ server: ServerArgSchema }),
+  db_drop: DbDropParamsSchema.extend({ server: ServerArgSchema }),
+  server_reboot: z.strictObject({ server: ServerArgSchema }),
   forward_list: z.strictObject({}),
   forward_open: z.strictObject({
     server: ServerArgSchema,
@@ -95,7 +104,8 @@ export const APP_MCP_INSTRUCTIONS =
   "without asking them. Secrets are never " +
   "passed here: the owner fills them in the app. " +
   "A server's ports stay on its loopback: when something on this computer must reach one — an app, a simulator or a browser " +
-  "that calls localhost:<port> — open a forward with forward_open, with keep when it should outlive this session."
+  "that calls localhost:<port> — open a forward with forward_open, with keep when it should outlive this session." +
+  " Read port_list before giving a new process its port. A database is deleted with db_drop only when the owner asked for it: offer db_export first."
 
 export const APP_MCP_TEXTS: Record<
   AppMcpTool,
@@ -103,8 +113,26 @@ export const APP_MCP_TEXTS: Record<
 > = {
   catalog: {
     description:
-      "The modules this server can install, with their state, their configuration fields and their current values.",
+      "The modules this server can install, with their configuration fields; an installed one carries its current values, secrets left out. The prefix and suffix the server puts around its subdomains are name_prefix and name_suffix of its exposure module.",
     title: "Service catalogue",
+  },
+  db_drop: {
+    description:
+      "Delete a database and everything it holds from the server's MySQL, PostgreSQL or MongoDB. It cannot be undone: offer the owner db_export first. " +
+      "The owner reads its name and its size, then allows or refuses in the app.",
+    title: "Delete a database",
+  },
+  db_export: {
+    description:
+      "Write a copy of a database to a file on the server, and answer with that file's path and its size in bytes. The database does not change. " +
+      "The owner allows or refuses in the app.",
+    title: "Export a database",
+  },
+  db_list: {
+    description:
+      "The databases of the server's MySQL, PostgreSQL or MongoDB, the engine's own left out, with the size in bytes and the number of tables (collections on MongoDB) of each. " +
+      "Query one with db_query on the machine's own MCP server.",
+    title: "Databases of a service",
   },
   forward_close: {
     description:
@@ -125,6 +153,7 @@ export const APP_MCP_TEXTS: Record<
   module_install: {
     description:
       "Install modules from the catalogue, or reconfigure installed ones, with config keyed by module id then field key. " +
+      "A field left out keeps its current value: name_suffix alone, on the exposure module, changes the suffix of the names declared afterwards. " +
       "The configuration is checked first; the owner then allows or refuses in the app. Secret fields are refused: the owner fills them in the app.",
     title: "Install or reconfigure modules",
   },
@@ -133,21 +162,29 @@ export const APP_MCP_TEXTS: Record<
       "Uninstall modules from the server, after the owner allows it in the app.",
     title: "Uninstall modules",
   },
+  port_list: {
+    description:
+      "Every port the server's projects and services reserve, by number: the port or its span (port to last_port), whose it is, its state now, its web addresses, " +
+      "held_by when another project's process listens on it, and shares_with when two reservations overlap. " +
+      "next_free is a span nothing reserves: take it for a new process instead of guessing a number.",
+    title: "Reserved ports",
+  },
   project_add: {
     description:
-      "Declare a project on the server: its repository, branch and processes. Use project_detect first to read the processes from the repository. " +
+      "Declare a project on the server: its repository, branch and processes. Use project_detect first to read the processes from the repository. A project that starts nothing, a component library for instance, is declared with processes: []. " +
       "Without a repository (repo omitted) the project is created from scratch: dir names a new folder under the projects folder and the agent makes it. " +
-      "dir may be nested to sort projects by owner or client, for instance acme/shop: the folders on the way are made. The owner allows or refuses in the app.",
+      "dir may be nested to sort projects by owner or client, for instance acme/shop: the folders on the way are made. " +
+      "A route's subdomain gets the server's prefix and suffix, or those of naming, only where they are missing: send it bare or whole, nothing is added twice. The owner allows or refuses in the app.",
     title: "Declare a project",
   },
   project_detect: {
     description:
-      "Read a repository (repo, with an optional branch) or a folder already on the server (dir) and propose the project's processes, without declaring anything.",
+      "Read a repository (repo, with an optional branch) or a folder already on the server (dir) and propose the project's processes, without declaring anything. A folder with no start command comes back as one process with an empty cmd: declare it with processes: [] when it starts nothing.",
     title: "Detect a project",
   },
   project_list: {
     description:
-      "The projects declared on the server with their settings: repository, branch, processes, ports and addresses.",
+      "The projects declared on the server with their settings: repository, branch, processes, ports and addresses. processes: [] is a project that starts nothing: its folder, its git and its terminals are there, and it is never offline.",
     title: "Projects and their settings",
   },
   project_remove: {
@@ -157,15 +194,23 @@ export const APP_MCP_TEXTS: Record<
   },
   project_update: {
     description:
-      "Change a declared project's settings with a patch: dir, repo, branch, boot, protected, runtimes, processes. " +
+      "Change a declared project's settings with a patch: dir, repo, branch, boot, protected, runtimes, naming, processes. " +
       "dir moves the project's folder under the projects folder, for instance from shop to acme/shop: what runs in it stops, the folder moves with its uncommitted work, " +
       "and what ran starts again; its addresses do not change. repo points the clone's origin at another address. The addresses are the routes of processes, which replaces the whole list: " +
-      "send every process complete, as project_list gives it, install included, or what is left out goes back to its default. The owner allows or refuses in the app.",
+      "send every process complete, as project_list gives it, install included, or what is left out goes back to its default. processes: [] leaves a project that starts nothing. " +
+      "A subdomain gets the project's prefix and suffix only where they are missing; a hostname is kept as it is. " +
+      "naming sets the project's own prefix and suffix, an empty one following the server's, and renames every address it has under the server's domain. The owner allows or refuses in the app.",
     title: "Change a project",
+  },
+  server_reboot: {
+    description:
+      "Restart the whole machine, not one project or service: everything that runs on it stops for a few minutes, then what starts with the server comes back by itself. " +
+      "Answers once the restart is asked, without waiting for its end. The owner allows or refuses in the app.",
+    title: "Restart a server",
   },
   servers: {
     description:
-      "The servers this app manages: their id, their name and the MCP server that runs their projects and services.",
+      "The servers this app manages: their id, their name, the MCP server that runs their projects and services, and the usage of each now: processor (cpu_percent, 0 to 100 over all its cores), memory and disk. One that does not answer comes without usage.",
     title: "Servers",
   },
 }
@@ -181,6 +226,9 @@ export const CONFIRMED_TOOLS: ReadonlySet<AppMcpTool> = new Set<AppMcpTool>([
   "project_add",
   "project_update",
   "project_remove",
+  "db_export",
+  "db_drop",
+  "server_reboot",
 ])
 
 /** The tools that change only this computer: they run at once, never asking the owner. */

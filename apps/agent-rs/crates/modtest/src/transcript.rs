@@ -291,7 +291,7 @@ fn parse_proc(fields: &[&str], rest: &str) -> Proc {
 
 /// One line per directive, so multi-line content arrives escaped.
 fn unescape(value: &str) -> String {
-    value.replace(r"\n", "\n").replace(r"\t", "\t")
+    value.replace(r"\n", "\n").replace(r"\t", "\t").replace(r"\0", "\0")
 }
 
 #[derive(Clone, Default)]

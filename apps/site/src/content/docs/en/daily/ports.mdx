@@ -27,6 +27,10 @@ Open it from the page of the service or the project that listens on it. The side
 
 If the port is already taken on your computer, the app picks another one and says which: the line then reads `localhost:15432 → :5432`.
 
+## Which ports are taken on the server
+
+The **Ports** page, under **More** in the sidebar, lists every port your projects and services reserve on the server: whose it is, its state and its web address. It flags a port two projects reserve or one that another process already uses, and gives the next free ports for a new project.
+
 ## Keeping one open
 
 A port you keep comes back when the app starts and after a dropped connection, and stays open once the window is closed: the app then waits in the menu bar, or the system tray. Stop keeping it and it closes with the window like any other.

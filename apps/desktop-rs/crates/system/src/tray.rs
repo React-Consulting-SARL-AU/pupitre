@@ -63,13 +63,33 @@ pub enum TrayLine {
     Separator,
 }
 
+/// Only wording moved: the items on screen take it in place, an open menu included.
+pub fn same_items(shown: &[TrayLine], next: &[TrayLine]) -> bool {
+    shown.len() == next.len()
+        && shown.iter().zip(next).all(|pair| match pair {
+            (TrayLine::Separator, TrayLine::Separator) => true,
+            (
+                TrayLine::Item { id, enabled, .. },
+                TrayLine::Item {
+                    id: next,
+                    enabled: next_enabled,
+                    ..
+                },
+            ) => id == next && enabled == next_enabled,
+            _ => false,
+        })
+}
+
 /// The system tray: the app words the lines (see `tray_entries`) and polls `clicked` from its timer.
 pub trait Tray {
     fn show(&mut self, lines: &[TrayLine]) -> Result<(), String>;
 
-    fn hide(&mut self);
-
     fn clicked(&mut self) -> Option<String>;
+
+    /// The pointer came to the icon since the last call: its menu is about to open. Linux never says so.
+    fn approached(&mut self) -> bool {
+        false
+    }
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -81,16 +101,23 @@ pub use linux::NativeTray;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod native {
     use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-    use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+    use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
-    use super::{TRAY_POINTS, Tray, TrayLine, tray_bitmap};
+    use super::{TRAY_POINTS, Tray, TrayLine, same_items, tray_bitmap};
 
     const SCALE: u32 = 2;
+
+    struct Shown {
+        icon: TrayIcon,
+        lines: Vec<TrayLine>,
+        /// One per line, none for a separator.
+        items: Vec<Option<MenuItem>>,
+    }
 
     /// Built on the main thread, where GPUI runs the platform's event loop.
     pub struct NativeTray {
         title: String,
-        shown: Option<TrayIcon>,
+        shown: Option<Shown>,
     }
 
     impl NativeTray {
@@ -102,21 +129,37 @@ mod native {
         }
     }
 
-    fn menu_of(lines: &[TrayLine]) -> Result<Menu, String> {
+    fn menu_of(lines: &[TrayLine]) -> Result<(Menu, Vec<Option<MenuItem>>), String> {
         let menu = Menu::new();
+        let mut items = Vec::with_capacity(lines.len());
 
         for line in lines {
-            let appended = match line {
+            let (appended, item) = match line {
                 TrayLine::Item { id, label, enabled } => {
-                    menu.append(&MenuItem::with_id(id.as_str(), label, *enabled, None))
+                    let item = MenuItem::with_id(id.as_str(), label, *enabled, None);
+
+                    (menu.append(&item), Some(item))
                 }
-                TrayLine::Separator => menu.append(&PredefinedMenuItem::separator()),
+                TrayLine::Separator => (menu.append(&PredefinedMenuItem::separator()), None),
             };
 
             appended.map_err(|error| error.to_string())?;
+            items.push(item);
         }
 
-        Ok(menu)
+        Ok((menu, items))
+    }
+
+    fn reword(shown: &mut Shown, lines: &[TrayLine]) {
+        for (item, (before, line)) in shown.items.iter().zip(shown.lines.iter().zip(lines)) {
+            if let (Some(item), TrayLine::Item { label, .. }) = (item, line)
+                && before != line
+            {
+                item.set_text(label);
+            }
+        }
+
+        shown.lines = lines.to_vec();
     }
 
     fn icon() -> Result<Icon, String> {
@@ -129,10 +172,19 @@ mod native {
 
     impl Tray for NativeTray {
         fn show(&mut self, lines: &[TrayLine]) -> Result<(), String> {
-            let menu = menu_of(lines)?;
+            if let Some(shown) = self.shown.as_mut()
+                && same_items(&shown.lines, lines)
+            {
+                reword(shown, lines);
+                return Ok(());
+            }
 
-            if let Some(shown) = &self.shown {
-                shown.set_menu(Some(Box::new(menu)));
+            let (menu, items) = menu_of(lines)?;
+
+            if let Some(shown) = self.shown.as_mut() {
+                shown.icon.set_menu(Some(Box::new(menu)));
+                shown.items = items;
+                shown.lines = lines.to_vec();
                 return Ok(());
             }
 
@@ -148,18 +200,18 @@ mod native {
                 builder.with_tooltip(&self.title)
             };
 
-            let shown = builder
+            let icon = builder
                 .with_menu(Box::new(menu))
                 .build()
                 .map_err(|error| error.to_string())?;
 
-            self.shown = Some(shown);
+            self.shown = Some(Shown {
+                icon,
+                lines: lines.to_vec(),
+                items,
+            });
 
             Ok(())
-        }
-
-        fn hide(&mut self) {
-            self.shown = None;
         }
 
         fn clicked(&mut self) -> Option<String> {
@@ -167,6 +219,19 @@ mod native {
                 .try_recv()
                 .ok()
                 .map(|event| event.id.0)
+        }
+
+        fn approached(&mut self) -> bool {
+            TrayIconEvent::receiver()
+                .try_iter()
+                .filter(|event| {
+                    matches!(
+                        event,
+                        TrayIconEvent::Enter { .. } | TrayIconEvent::Click { .. }
+                    )
+                })
+                .count()
+                > 0
         }
     }
 }
@@ -275,12 +340,6 @@ mod linux {
             Ok(())
         }
 
-        fn hide(&mut self) {
-            if let Some(shown) = self.shown.take() {
-                shown.shutdown().wait();
-            }
-        }
-
         fn clicked(&mut self) -> Option<String> {
             self.clicks.1.try_recv().ok()
         }
@@ -311,6 +370,40 @@ mod tests {
                 .iter()
                 .all(|pixel| pixel[..3] == [0, 0, 0])
         );
+    }
+
+    fn item(id: &str, label: &str) -> TrayLine {
+        TrayLine::Item {
+            id: id.into(),
+            label: label.into(),
+            enabled: false,
+        }
+    }
+
+    #[test]
+    fn a_new_wording_keeps_the_items_and_a_new_line_does_not() {
+        let shown = [item("cpu", "Processor 12%"), TrayLine::Separator];
+
+        assert!(same_items(
+            &shown,
+            &[item("cpu", "Processor 34%"), TrayLine::Separator]
+        ));
+        assert!(!same_items(&shown, &[item("cpu", "Processor 12%")]));
+        assert!(!same_items(
+            &shown,
+            &[item("memory", "Memory"), TrayLine::Separator]
+        ));
+        assert!(!same_items(
+            &shown,
+            &[
+                TrayLine::Item {
+                    id: "cpu".into(),
+                    label: "Processor 12%".into(),
+                    enabled: true
+                },
+                TrayLine::Separator
+            ]
+        ));
     }
 
     #[test]

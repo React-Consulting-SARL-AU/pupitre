@@ -9,12 +9,12 @@ use super::module::{AUTH_DATABASE, LOOPBACK, app_user, last_line, port, with_cre
 use crate::room;
 use crate::stream::{Reader, TIMEOUT as STREAM_TIMEOUT, Writer};
 
-const LISTED_PREFIX: &str = "pupitre-db ";
+pub(super) const LISTED_PREFIX: &str = "pupitre-db ";
 const WEIGHED_PREFIX: &str = "pupitre-bytes ";
 const SCRIPT_DONE: &str = "pupitre-script-done";
 const DATA_DIR: &str = "/var/lib/mongodb";
 
-const SYSTEM_DATABASES: [&str; 3] = ["admin", "config", "local"];
+pub(super) const SYSTEM_DATABASES: [&str; 3] = ["admin", "config", "local"];
 
 pub fn databases(ctx: &Context) -> Result<Vec<String>> {
     let out = script(
@@ -76,7 +76,7 @@ fn weight(ctx: &Context, name: &str) -> Result<i64> {
 }
 
 /// mongosh exits 0 on an uncaught error: only the script's closing word proves it ran through.
-fn script(ctx: &Context, body: &str) -> Result<String> {
+pub(super) fn script(ctx: &Context, body: &str) -> Result<String> {
     let lines = [
         format!(r#"const admin = db.getSiblingDB("{AUTH_DATABASE}");"#),
         format!(r#"admin.auth("{}", {});"#, app_user(ctx), quote(&ctx.secret("app_password"))),

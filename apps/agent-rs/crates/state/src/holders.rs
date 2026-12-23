@@ -75,6 +75,35 @@ impl Reader {
         warnings
     }
 
+    /// The ports the project declared that still answer once it is stopped, each with the program behind it.
+    pub(crate) fn still_taken(&self, project: &registry::Project) -> Vec<String> {
+        let ours = project.processes.iter().filter(|process| !process.is_service()).flat_map(registry::Process::ports);
+        let listening = sys::net::listening(self.ctx());
+        let taken: Vec<i64> = ours.filter(|port| listening.has(*port)).collect();
+        if taken.is_empty() {
+            return Vec::new();
+        }
+
+        let out = self.ctx().sys().run(Command::new(&["ss", "-ltnpH"])).unwrap_or_default();
+        let holders: BTreeMap<i64, Vec<i64>> = out.stdout.split('\n').map(listener).collect();
+        let table = self.processes();
+
+        taken
+            .into_iter()
+            .map(|port| {
+                let holder = holders.get(&port).and_then(|pids| pids.first()).copied().unwrap_or_default();
+                let warning = match table.program(holder) {
+                    Some(program) => t!("state.project.warning.taken", port, program, holder),
+                    None => t!("state.project.warning.takenUnknown", port),
+                };
+
+                self.ctx().log(&format!("{}: {warning}", project.name));
+
+                warning
+            })
+            .collect()
+    }
+
     fn free_port_from(&self, port: i64) -> i64 {
         self.registry().free_port(port, &sys::net::listening(self.ctx()).0)
     }

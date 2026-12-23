@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use contract::schema::FsListResultEntriesItem as Entry;
 use gpui::{
     AnyElement, Context, ExternalPaths, InteractiveElement, IntoElement, ParentElement,
@@ -13,13 +15,13 @@ use ui::{
 use crate::i18n::{fill, locale, t};
 use crate::views::files::browser::{FileBrowser, Gesture, Kind};
 use crate::views::files::create_dialog::create_dialog;
-use crate::views::files::paths::{Sort, concealed, crumbs, sorted, under};
+use crate::views::files::paths::{Sort, crumbs, under};
 use crate::views::files::row::{Row, row};
 use crate::views::files::store::Listing;
 use crate::views::files::trail::{root_label, trail};
 
 /// The agent stops a listing here, as `FILE_LIST_LIMIT` says.
-const LIST_LIMIT: usize = 1000;
+const LIST_LIMIT: usize = 2000;
 /// Below this window width the list is too narrow for a date beside a name: the name keeps the room.
 const DATED_FROM: f32 = 1200.;
 
@@ -122,7 +124,7 @@ fn header(browser: &FileBrowser, cx: &mut Context<FileBrowser>) -> impl IntoElem
 
 fn rows(
     browser: &FileBrowser,
-    entries: Vec<Entry>,
+    entries: Rc<Vec<Entry>>,
     folder: &str,
     cx: &mut Context<FileBrowser>,
 ) -> AnyElement {
@@ -136,6 +138,8 @@ fn rows(
         )
     });
     let entity = cx.entity();
+    let removals = held.removals.clone();
+    let server = browser.server.clone();
     let folder = folder.to_owned();
     let count = entries.len();
 
@@ -153,7 +157,8 @@ fn rows(
                         entry,
                         selected: selected.as_deref() == Some(full.as_str()),
                         naming: naming.as_ref().filter(|_| renaming),
-                        removing: gesture.as_ref() == Some(&Gesture::Removing(full.clone())),
+                        asked: gesture.as_ref() == Some(&Gesture::Removing(full.clone())),
+                        going: removals.read(cx).going(&server, &full),
                         full,
                         first: at == 0,
                         dated,
@@ -168,8 +173,9 @@ fn rows(
     .into_any_element()
 }
 
-fn body(browser: &FileBrowser, cx: &mut Context<FileBrowser>) -> AnyElement {
+fn body(browser: &mut FileBrowser, cx: &mut Context<FileBrowser>) -> AnyElement {
     let words = &t(cx).files;
+    let ordered = browser.ordered(cx);
     let held = browser.files.read(cx);
 
     match &held.listing {
@@ -197,12 +203,8 @@ fn body(browser: &FileBrowser, cx: &mut Context<FileBrowser>) -> AnyElement {
                 )
                 .into_any_element()
         }
-        Listing::Read { path, entries, .. } => {
-            let shown: Vec<Entry> = sorted(entries, held.sort, held.hidden)
-                .into_iter()
-                .cloned()
-                .collect();
-            let hidden = if held.hidden { 0 } else { concealed(entries) };
+        Listing::Read { path, .. } => {
+            let (shown, hidden) = ordered.unwrap_or_default();
 
             if shown.is_empty() {
                 let empty = EmptyState::new(words.list_empty).icon(IconName::FolderOpen);
@@ -222,18 +224,13 @@ fn body(browser: &FileBrowser, cx: &mut Context<FileBrowser>) -> AnyElement {
     }
 }
 
-fn footer(browser: &FileBrowser, cx: &mut Context<FileBrowser>) -> Option<impl IntoElement> {
+fn footer(browser: &mut FileBrowser, cx: &mut Context<FileBrowser>) -> Option<impl IntoElement> {
     let words = &t(cx).files;
-    let held = browser.files.read(cx);
-    let Listing::Read {
-        entries, truncated, ..
-    } = &held.listing
-    else {
+    let (shown, hidden) = browser.ordered(cx)?;
+    let shown = shown.len();
+    let Listing::Read { truncated, .. } = &browser.files.read(cx).listing else {
         return None;
     };
-
-    let hidden = if held.hidden { 0 } else { concealed(entries) };
-    let shown = entries.len() - hidden;
     let mut said = if *truncated {
         fill(words.list_truncated, &[("limit", &LIST_LIMIT.to_string())])
     } else {
@@ -257,7 +254,11 @@ fn footer(browser: &FileBrowser, cx: &mut Context<FileBrowser>) -> Option<impl I
 }
 
 /// The folder: its trail, its order and switches, its entries, a drop zone for files from this computer.
-pub fn list(browser: &FileBrowser, _: &mut Window, cx: &mut Context<FileBrowser>) -> AnyElement {
+pub fn list(
+    browser: &mut FileBrowser,
+    _: &mut Window,
+    cx: &mut Context<FileBrowser>,
+) -> AnyElement {
     let colors = cx.theme().colors;
     let held = browser.files.read(cx);
     let problem = held.problem.as_ref().map(|problem| problem.said(t(cx)));

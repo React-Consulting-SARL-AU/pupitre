@@ -90,18 +90,20 @@ impl Activity {
         self.reread(cx);
     }
 
-    /// Read now, then on the poll; a restricted agent refuses the table, so it is not asked.
+    /// Read now, then on the poll; a restricted agent refuses the table, so it is not asked, and in the tray nothing shows it.
     pub fn reread(&mut self, cx: &mut Context<Self>) {
         self.poll = self.server.clone().map(|server| {
             let client = Runtime::client(cx);
 
             cx.spawn(async move |this, cx| {
                 loop {
-                    let restricted = this
-                        .update(cx, |_, cx| restricted(&server, cx))
+                    let idle = this
+                        .update(cx, |_, cx| {
+                            restricted(&server, cx) || !Snapshot::get(cx).read(cx).watched()
+                        })
                         .unwrap_or(true);
 
-                    if !restricted {
+                    if !idle {
                         let answer = client
                             .call::<ProcessesListResult>(
                                 &server,

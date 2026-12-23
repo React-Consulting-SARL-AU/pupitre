@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use contract::naming::{Naming, WebNames};
 use contract::schema::{
     Manifest, Process, Project, ProjectAddParams, ProjectAddParamsProcessesItem,
     ProjectUpdateParamsPatch, ProjectUpdateParamsPatchProcessesItem, Route,
@@ -305,6 +306,58 @@ fn process_field_lines(say: &dyn Say, held: &Process, wanted: &ProcessView) -> V
     lines
 }
 
+/// Every name as the agent will write it, so the owner reads whole addresses.
+fn addressed(mut process: ProcessView, names: &WebNames) -> ProcessView {
+    if names.domain.is_empty() {
+        return process;
+    }
+
+    for route in &mut process.routes {
+        if let Some(subdomain) = &route.subdomain {
+            route.hostname = names.composed(subdomain);
+        } else if let Some(hostname) = &route.hostname {
+            route.hostname = names.renamed(hostname);
+        }
+    }
+
+    process
+}
+
+fn affix_lines(say: &dyn Say, held: &Naming, wanted: &Naming) -> Vec<ChangeLine> {
+    [
+        ("mcpFieldPrefix", &held.prefix, &wanted.prefix),
+        ("mcpFieldSuffix", &held.suffix, &wanted.suffix),
+    ]
+    .into_iter()
+    .filter(|(_, from, to)| from != to)
+    .map(|(field, from, to)| line(changed(say, field, Some(from), Some(to), "mcpServerAffix")))
+    .collect()
+}
+
+/// The addresses new affixes rename, but for those the patch drops.
+fn rename_lines(
+    say: &dyn Say,
+    held: &Project,
+    wanted: Option<&[ProcessView]>,
+    names: &WebNames,
+) -> Vec<ChangeLine> {
+    let kept = |name: &String| {
+        wanted.is_none_or(|processes| {
+            processes
+                .iter()
+                .flat_map(|process| &process.routes)
+                .any(|route| route.hostname.as_ref() == Some(name))
+        })
+    };
+
+    names
+        .renames(&held.processes)
+        .into_iter()
+        .filter(|(_, to)| kept(to))
+        .map(|(from, to)| under(say.say("mcpRouteRenamed", &[("from", &from), ("to", &to)])))
+        .collect()
+}
+
 fn new_process(say: &dyn Say, process: &ProcessView) -> ChangeLine {
     line(say.say(
         "mcpProcessAdded",
@@ -343,15 +396,34 @@ fn process_lines(say: &dyn Say, held: &[Process], wanted: &[ProcessView]) -> Vec
         }
     }
 
+    if wanted.is_empty() && !held.is_empty() {
+        lines.push(line(say.say("mcpStartsNothing", &[])));
+    }
+
     lines
 }
 
 /// Only what differs from the project as the agent last read it; without it, the patch as sent.
+/// `server` is the domain it publishes and its own affixes.
 pub fn update_lines(
     say: &dyn Say,
     held: Option<&Project>,
     patch: &ProjectUpdateParamsPatch,
+    server: &WebNames,
 ) -> Vec<ChangeLine> {
+    let own = Naming::of(held.and_then(|project| project.naming.as_ref()));
+    let asked = patch.naming.as_ref().map(|naming| Naming::of(Some(naming)));
+    let names = WebNames {
+        domain: server.domain.clone(),
+        naming: asked.as_ref().unwrap_or(&own).or(&server.naming),
+        previous: asked.as_ref().map(|_| own.or(&server.naming)),
+    };
+    let wanted: Option<Vec<ProcessView>> = patch.processes.as_ref().map(|processes| {
+        processes
+            .iter()
+            .map(|process| addressed(ProcessView::from(process), &names))
+            .collect()
+    });
     let mut lines = Vec::new();
     let held_dir = held.map(|project| project.dir.as_str());
     let held_repo = held.and_then(|project| project.repo.as_deref());
@@ -429,13 +501,30 @@ pub fn update_lines(
         }
     }
 
-    if let Some(processes) = &patch.processes {
-        let wanted: Vec<ProcessView> = processes.iter().map(ProcessView::from).collect();
-        let held_processes = held
-            .map(|project| project.processes.as_slice())
+    if let Some(asked) = &asked {
+        lines.extend(affix_lines(say, &own, asked));
+        lines.extend(
+            held.map(|project| rename_lines(say, project, wanted.as_deref(), &names))
+                .unwrap_or_default(),
+        );
+    }
+
+    if let Some(wanted) = &wanted {
+        let mut held_processes = held
+            .map(|project| project.processes.clone())
             .unwrap_or_default();
 
-        lines.extend(process_lines(say, held_processes, &wanted));
+        for route in held_processes
+            .iter_mut()
+            .flat_map(|process| &mut process.routes)
+        {
+            route.hostname = route
+                .hostname
+                .take()
+                .map(|name| names.renamed(&name).unwrap_or(name));
+        }
+
+        lines.extend(process_lines(say, &held_processes, wanted));
     }
 
     if lines.is_empty() {
@@ -445,7 +534,12 @@ pub fn update_lines(
     lines
 }
 
-pub fn add_lines(say: &dyn Say, project: &ProjectAddParams) -> Vec<ChangeLine> {
+pub fn add_lines(say: &dyn Say, project: &ProjectAddParams, server: &WebNames) -> Vec<ChangeLine> {
+    let own = Naming::of(project.naming.as_ref());
+    let names = WebNames {
+        naming: own.or(&server.naming),
+        ..server.clone()
+    };
     let set = |field: &str, value: &str| {
         line(say.say(
             "mcpSet",
@@ -467,9 +561,26 @@ pub fn add_lines(say: &dyn Say, project: &ProjectAddParams) -> Vec<ChangeLine> {
         lines.push(set("mcpFieldDir", &project.dir));
     }
 
-    for process in project.processes.iter().map(ProcessView::from) {
+    for (field, affix) in [
+        ("mcpFieldPrefix", &own.prefix),
+        ("mcpFieldSuffix", &own.suffix),
+    ] {
+        if !affix.is_empty() {
+            lines.push(set(field, affix));
+        }
+    }
+
+    for process in &project.processes {
+        let process = addressed(ProcessView::from(process), &names);
+
         lines.push(new_process(say, &process));
         lines.extend(process.routes.iter().map(|route| route_added(say, route)));
+    }
+
+    if project.processes.is_empty() {
+        lines.push(line(say.say("mcpStartsNothing", &[])));
+
+        return lines;
     }
 
     if project.boot == Some(true) {
@@ -484,13 +595,28 @@ pub fn add_lines(say: &dyn Say, project: &ProjectAddParams) -> Vec<ChangeLine> {
 }
 
 pub fn remove_lines(say: &dyn Say, held: Option<&Project>) -> Vec<ChangeLine> {
-    let mut lines = vec![line(say.say("mcpRemoveStops", &[]))];
+    let stops = if held.is_some_and(Project::is_bare) {
+        "mcpRemoveBare"
+    } else {
+        "mcpRemoveStops"
+    };
+    let mut lines = vec![line(say.say(stops, &[]))];
 
     if let Some(project) = held {
         lines.push(line(say.say("mcpRemoveKeeps", &[("dir", &project.path)])));
     }
 
     lines
+}
+
+/// What the database holds, as just read on the server, then what the change does to it.
+pub fn database_lines(say: &dyn Say, figures: &str, outcome: &str) -> Vec<ChangeLine> {
+    let holds = (!figures.is_empty()).then(|| line(say.say("mcpDbHolds", &[("figures", figures)])));
+
+    holds
+        .into_iter()
+        .chain([line(say.say(outcome, &[]))])
+        .collect()
 }
 
 fn value_text(value: &Value) -> String {
@@ -545,6 +671,10 @@ pub fn module_lines(
         .collect()
 }
 
+pub fn reboot_lines(say: &impl Say) -> Vec<ChangeLine> {
+    vec![line(say.say("mcpRebootStops", &[]))]
+}
+
 pub fn module_subject(modules: &[String], manifests: &[Manifest]) -> String {
     modules
         .iter()
@@ -589,6 +719,13 @@ pub(crate) mod tests {
                 "mcpBootOff" => "No longer starts with the server",
                 "mcpBootOn" => "Starts with the server",
                 "mcpChanged" => "{field}: {from} → {to}",
+                "mcpDbCopied" => {
+                    "Its copy stays in a file on the server. The database does not change."
+                }
+                "mcpDbDrop" => "Delete the database {subject} from {server}?",
+                "mcpDbExport" => "Export the database {subject} on {server}?",
+                "mcpDbHolds" => "It holds {figures}.",
+                "mcpDbLost" => "All of it is lost, with no way back.",
                 "mcpFieldBranch" => "Branch",
                 "mcpFieldCommand" => "Command",
                 "mcpFieldDir" => "Folder",
@@ -596,9 +733,11 @@ pub(crate) mod tests {
                 "mcpFieldInstall" => "Install command",
                 "mcpFieldPkgmgr" => "Package manager",
                 "mcpFieldPort" => "Port",
+                "mcpFieldPrefix" => "Subdomain prefix",
                 "mcpFieldRepo" => "Repository",
                 "mcpFieldRuntimes" => "Versions",
                 "mcpFieldSpan" => "Ports held",
+                "mcpFieldSuffix" => "Subdomain suffix",
                 "mcpInstallDefault" => "the package manager's own",
                 "mcpLocalRoute" => "{label}, on the server only",
                 "mcpModuleInstall" => "Install or reconfigure {subject} on {server}?",
@@ -610,16 +749,22 @@ pub(crate) mod tests {
                 "mcpProcess" => "Process {id}",
                 "mcpProcessAdded" => "New process {id}: {cmd}, port {port}",
                 "mcpProcessRemoved" => "Process {id} stops and goes",
+                "mcpStartsNothing" => "It starts nothing",
+                "mcpRemoveBare" => "It leaves the server's list",
                 "mcpProjectAdd" => "Declare the project {subject} on {server}?",
                 "mcpProjectRemove" => "Remove the project {subject} from {server}?",
                 "mcpProjectUpdate" => "Change the project {subject} on {server}?",
                 "mcpProtect" => "Its addresses ask for an access key",
+                "mcpRebootStops" => "Everything that runs on it stops for a few minutes.",
                 "mcpRemoveKeeps" => "The folder {dir} stays on the server.",
                 "mcpRemoveStops" => "Its processes stop and its addresses go.",
                 "mcpRestarts" => "Restarts with its new command",
                 "mcpRouteAdded" => "New address {name} → port {port}",
                 "mcpRouteMoved" => "Address {name}: port {from} → {to}",
                 "mcpRouteRemoved" => "Address {name} goes",
+                "mcpRouteRenamed" => "Address {from} becomes {to}",
+                "mcpServerAffix" => "the server's",
+                "mcpServerReboot" => "Restart the server {server}?",
                 "mcpSet" => "{field}: {value}",
                 other => other,
             };
@@ -676,6 +821,7 @@ pub(crate) mod tests {
                     "id": "worker", "cmd": "bun worker", "host": "127.0.0.1", "pkgmgr": "bun", "port": 4000, "routes": []
                 }]
             })),
+            &WebNames::default(),
         );
 
         assert_eq!(
@@ -693,12 +839,77 @@ pub(crate) mod tests {
         );
     }
 
+    fn server() -> WebNames {
+        WebNames {
+            domain: "example.com".into(),
+            naming: Naming::new("", "dev"),
+            previous: None,
+        }
+    }
+
+    #[test]
+    fn a_name_is_said_whole_with_the_affixes_the_agent_adds() {
+        let params: ProjectAddParams = serde_json::from_value(json!({
+            "name": "blog", "dir": "blog", "protected": true, "naming": { "prefix": "lab" },
+            "repo": "https://github.com/o/blog.git",
+            "processes": [{ "id": "web", "cmd": "bun dev", "host": "127.0.0.1", "pkgmgr": "bun", "port": 3100,
+                "routes": [{ "label": "web", "port": 3100, "subdomain": "blog-dev" }] }]
+        }))
+        .expect("params");
+
+        assert_eq!(
+            texts(&add_lines(&English, &params, &server())),
+            [
+                "Repository: https://github.com/o/blog.git",
+                "Subdomain prefix: lab",
+                "New process web: bun dev, port 3100",
+                "  New address lab-blog-dev.example.com → port 3100",
+            ]
+        );
+    }
+
+    #[test]
+    fn new_affixes_say_which_addresses_they_rename() {
+        let lines = |patched: Value| {
+            texts(&update_lines(
+                &English,
+                Some(&project()),
+                &patch(patched),
+                &server(),
+            ))
+        };
+
+        assert_eq!(
+            lines(json!({ "naming": { "suffix": "qa" } })),
+            [
+                "Subdomain suffix: the server's → qa",
+                "  Address shop.example.com becomes shop-qa.example.com",
+            ]
+        );
+        assert_eq!(
+            lines(json!({ "naming": { "suffix": "qa" }, "processes": [{
+                "id": "web", "cmd": "bun dev", "dir": ".", "host": "127.0.0.1", "pkgmgr": "bun", "port": 3000,
+                "routes": [
+                    { "label": "web", "port": 3000, "hostname": "shop.example.com" },
+                    { "label": "api", "port": 3001, "subdomain": "api-shop" }
+                ]
+            }] })),
+            [
+                "Subdomain suffix: the server's → qa",
+                "  Address shop.example.com becomes shop-qa.example.com",
+                "Process web",
+                "  New address api-shop-qa.example.com → port 3001",
+            ]
+        );
+    }
+
     #[test]
     fn a_move_and_another_repository_are_said() {
         let lines = update_lines(
             &English,
             Some(&project()),
             &patch(json!({ "dir": "acme/shop", "repo": "https://github.com/acme/shop.git" })),
+            &WebNames::default(),
         );
 
         assert_eq!(
@@ -719,10 +930,11 @@ pub(crate) mod tests {
         .expect("params");
 
         assert_eq!(
-            texts(&add_lines(&English, &params)),
+            texts(&add_lines(&English, &params, &WebNames::default())),
             [
                 "Repository: https://github.com/o/blog.git",
                 "Folder: acme/blog",
+                "It starts nothing",
             ]
         );
     }
@@ -733,6 +945,7 @@ pub(crate) mod tests {
             &English,
             Some(&project()),
             &patch(json!({ "branch": "main", "protected": true })),
+            &WebNames::default(),
         );
 
         assert_eq!(
@@ -750,6 +963,7 @@ pub(crate) mod tests {
                 "id": "web", "cmd": "bun dev", "dir": ".", "host": "127.0.0.1", "pkgmgr": "bun", "port": 3000,
                 "routes": [{ "label": "web", "port": 3000, "hostname": "store.example.com" }]
             }] })),
+            &WebNames::default(),
         );
 
         assert_eq!(
@@ -764,9 +978,10 @@ pub(crate) mod tests {
             texts(&update_lines(
                 &English,
                 Some(&project()),
-                &patch(json!({ "processes": [] }))
+                &patch(json!({ "processes": [] })),
+                &WebNames::default(),
             )),
-            ["Process web stops and goes"]
+            ["Process web stops and goes", "It starts nothing"]
         );
     }
 
@@ -780,13 +995,61 @@ pub(crate) mod tests {
         .expect("params");
 
         assert_eq!(
-            texts(&add_lines(&English, &params)),
+            texts(&add_lines(&English, &params, &WebNames::default())),
             [
                 "Repository: https://github.com/o/blog.git (main)",
                 "New process web: bun dev, port 3100",
                 "  New address web, on the server only → port 3100",
                 "Its addresses open to anyone, without an access key",
             ]
+        );
+    }
+
+    #[test]
+    fn a_project_that_starts_nothing_says_so_when_added_emptied_and_removed() {
+        let added = serde_json::from_value::<ProjectAddParams>(serde_json::json!({
+            "name": "kit", "dir": "kit", "repo": "https://github.com/o/kit.git", "processes": [],
+        }))
+        .unwrap_or_else(|error| panic!("{error}"));
+        let emptied = serde_json::from_value::<ProjectUpdateParamsPatch>(
+            serde_json::json!({ "processes": [] }),
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+        let bare = Project {
+            processes: Vec::new(),
+            ..project()
+        };
+
+        assert_eq!(
+            texts(&add_lines(&English, &added, &WebNames::default())),
+            [
+                "Repository: https://github.com/o/kit.git",
+                "It starts nothing"
+            ]
+        );
+        assert_eq!(
+            texts(&update_lines(
+                &English,
+                Some(&project()),
+                &emptied,
+                &WebNames::default()
+            ))
+            .last()
+            .map(String::as_str),
+            Some("It starts nothing")
+        );
+        assert_eq!(
+            texts(&update_lines(
+                &English,
+                Some(&bare),
+                &emptied,
+                &WebNames::default()
+            )),
+            ["Nothing changes: the project already reads this way."]
+        );
+        assert_eq!(
+            texts(&remove_lines(&English, Some(&bare)))[0],
+            "It leaves the server's list"
         );
     }
 
