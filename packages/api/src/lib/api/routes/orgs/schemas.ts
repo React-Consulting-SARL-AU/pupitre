@@ -4,8 +4,9 @@ import { CHECKOUT_RETURNS } from "../../../billing/checkout"
 import { BILLING_INTERVALS } from "../../../billing/provider"
 import { EVENTS_MAX_PAGE_SIZE } from "../../../orgs/events"
 import { dateTime } from "../../openapi-models"
+import { unionEnum } from "../../union-enum"
 
-export const billingIntervalSchema = t.UnionEnum([...BILLING_INTERVALS])
+export const billingIntervalSchema = unionEnum([...BILLING_INTERVALS])
 
 export const organizationParams = t.Object({ id: t.String() })
 
@@ -18,7 +19,7 @@ const seatQuantity = t.Integer({ minimum: MIN_SEATS, maximum: MAX_SEATS })
 export const checkoutBody = t.Object({
   quantity: seatQuantity,
   interval: billingIntervalSchema,
-  return_to: t.Optional(t.UnionEnum([...CHECKOUT_RETURNS])),
+  return_to: t.Optional(unionEnum([...CHECKOUT_RETURNS])),
   affiliate_code: t.Optional(t.String({ maxLength: 64 })),
 })
 
@@ -88,7 +89,7 @@ export const invitationBody = t.Object({
     maxLength: 254,
     pattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
   }),
-  role: t.UnionEnum([...ORG_ROLES]),
+  role: unionEnum([...ORG_ROLES]),
 })
 
 export const eventSchema = t.Object(

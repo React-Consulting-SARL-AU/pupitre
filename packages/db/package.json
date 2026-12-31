@@ -28,8 +28,8 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@prisma/adapter-d1": "^7.9.1",
-    "@prisma/client": "^7.9.1"
+    "@prisma/adapter-d1": "^7.10.1",
+    "@prisma/client": "^7.10.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
@@ -37,7 +37,7 @@
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native-preview": "catalog:",
-    "prisma": "^7.9.1",
+    "prisma": "^7.10.1",
     "typescript": "catalog:",
     "ultracite": "catalog:"
   }

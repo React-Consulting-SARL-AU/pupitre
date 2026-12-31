@@ -10,6 +10,7 @@ import {
 import { t } from "elysia"
 import { ADMIN_SUBSCRIPTION_SORTS } from "../../../platform/subscriptions"
 import { dateTime } from "../../openapi-models"
+import { unionEnum } from "../../union-enum"
 import { MAX_SEATS, MIN_SEATS } from "../orgs/schemas"
 import { serverStatusSchema } from "../servers/schemas"
 import {
@@ -26,11 +27,11 @@ const STRIPE_EVENT_STATUSES = [
   StripeEventStatus.failed,
 ] as const
 
-export const orgRoleSchema = t.UnionEnum([...ORG_ROLES])
+export const orgRoleSchema = unionEnum([...ORG_ROLES])
 
-export const accountStateSchema = t.UnionEnum([...ACCOUNT_STATES])
+export const accountStateSchema = unionEnum([...ACCOUNT_STATES])
 
-export const organizationStateSchema = t.UnionEnum([...ORGANIZATION_STATES])
+export const organizationStateSchema = unionEnum([...ORGANIZATION_STATES])
 
 const worklistOrganization = t.Object({
   id: t.String(),
@@ -78,7 +79,7 @@ const adminWorklistsSchema = t.Object({
   ),
   deletions_scheduled: worklist(
     t.Object({
-      kind: t.UnionEnum(["user", "organization"]),
+      kind: unionEnum(["user", "organization"]),
       id: t.String(),
       label: t.String(),
       deletion_at: dateTime,
@@ -304,7 +305,7 @@ const adminSubscriptionViewFields = {
   live: t.Boolean(),
   seats: t.Object({ paid: t.Integer(), used: t.Integer() }),
   drifted: t.Boolean(),
-  allowed_actions: t.Array(t.UnionEnum([...SUBSCRIPTION_ACTIONS])),
+  allowed_actions: t.Array(unionEnum([...SUBSCRIPTION_ACTIONS])),
 }
 
 export const adminSubscriptionSchema = t.Object(adminSubscriptionViewFields, {
@@ -319,7 +320,7 @@ export const adminSubscriptionDetailSchema = t.Object(
       t.Object({
         id: t.String(),
         type: t.String(),
-        status: t.UnionEnum([...STRIPE_EVENT_STATUSES]),
+        status: unionEnum([...STRIPE_EVENT_STATUSES]),
         received_at: dateTime,
       })
     ),

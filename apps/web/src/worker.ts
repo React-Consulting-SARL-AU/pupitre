@@ -23,6 +23,7 @@ import { withErrorTracking } from "@pupitre/shared/observability/server-errors"
 import serverEntry from "@tanstack/react-start/server-entry"
 import { API_PREFIX } from "./lib/config/urls"
 import { webAnalyticsToken } from "./lib/config/web-analytics"
+import { withFallbackPage } from "./lib/fallback-page"
 import { createCspNonce, withSecurityHeaders } from "./lib/security-headers"
 import {
   configureRateLimits,
@@ -208,9 +209,9 @@ function route(
   const nonce = createCspNonce()
   const analyticsToken = webAnalyticsToken(env)
 
-  return Promise.resolve(
+  return withFallbackPage(request, () =>
     serverEntry.fetch(request, { context: { nonce, analyticsToken } })
-  ).then((response: Response) => ({ response, nonce }))
+  ).then((response) => ({ response, nonce }))
 }
 
 function answered(response: Response): Routed {

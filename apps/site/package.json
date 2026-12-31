@@ -20,24 +20,24 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@astrojs/mdx": "^4.3.14",
-    "@astrojs/rss": "^4.0.19",
-    "@astrojs/sitemap": "^3.7.4",
+    "@astrojs/mdx": "^8.2.1",
+    "@astrojs/rss": "^4.0.20",
+    "@astrojs/sitemap": "^3.7.8",
     "@pupitre/design": "workspace:*",
     "@pupitre/shared": "workspace:*",
     "@resvg/resvg-js": "catalog:",
-    "astro": "^5.18.2",
+    "astro": "^7.5.5",
     "satori": "catalog:"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.10",
+    "@astrojs/check": "^0.9.12",
     "@sentry/cli": "^3.8.2",
     "@tailwindcss/vite": "catalog:",
     "@types/bun": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "ultracite": "catalog:",
-    "vitest": "^3.2.7",
+    "vitest": "^5.1.2",
     "wrangler": "catalog:"
   }
 }

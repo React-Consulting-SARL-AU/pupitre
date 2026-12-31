@@ -110,6 +110,7 @@ const TITLES: Record<string, PageTitle> = {
   "/dashboard/organization": { title: "nav.organization", parents: [] },
   "/dashboard/download": { title: "nav.download", parents: [] },
   "/download": { title: "nav.download", parents: [] },
+  "/status": { title: "statusPage.title", parents: [] },
   "/auth/sign-in": { title: "auth.signIn.title", parents: [] },
   "/auth/device": { title: "auth.device.title", parents: [] },
   "/auth/two-factor": { title: "auth.twoFactor.title", parents: [] },
@@ -128,6 +129,26 @@ export function documentTitle(routeId: string, locale: Locale): string {
   const t = translator(locale)
 
   return `${t(pageTitle(routeId).title)} · ${t("app.name")}`
+}
+
+// Each of these has an index page, so the last match is only ever one of them when the address leads nowhere.
+export const LAYOUT_ROUTE_IDS: ReadonlySet<string> = new Set([
+  "__root__",
+  "/dashboard",
+  "/dashboard/admin",
+  "/dashboard/admin/inbox",
+])
+
+export function rootTitle(
+  matches: readonly { routeId: string }[],
+  locale: Locale
+): string {
+  const t = translator(locale)
+  const last = matches.at(-1)
+
+  return last && LAYOUT_ROUTE_IDS.has(last.routeId)
+    ? `${t("route.notFoundTitle")} · ${t("app.name")}`
+    : t("app.name")
 }
 
 export function serverDocumentTitle(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import { browserLocale, localeFromHeader } from "./locale"
+import { browserLocale, localeFromHeader, requestLocale } from "./locale"
 
 describe("la langue du navigateur", () => {
   it("suit le choix gardé dans le cookie", () => {
@@ -13,5 +13,20 @@ describe("la langue du navigateur", () => {
       localeFromHeader(languages.join(","))
     )
     expect(browserLocale("", languages)).toBe("fr")
+  })
+})
+
+describe("la langue d'une requête", () => {
+  it("suit le cookie avant l'Accept-Language", () => {
+    const headers = new Headers({
+      "accept-language": "fr-FR",
+      cookie: "pupitre_locale=en",
+    })
+
+    expect(requestLocale(headers)).toBe("en")
+
+    headers.delete("cookie")
+
+    expect(requestLocale(headers)).toBe("fr")
   })
 })

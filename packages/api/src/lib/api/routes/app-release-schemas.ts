@@ -10,8 +10,9 @@ import {
 } from "@pupitre/shared/releases"
 import { t } from "elysia"
 import { fromContract } from "../contract-schema"
+import { unionEnum } from "../union-enum"
 
-const requestedChannelSchema = t.UnionEnum([...RELEASE_CHANNELS], {
+const requestedChannelSchema = unionEnum([...RELEASE_CHANNELS], {
   default: ReleaseChannel.stable,
 })
 
@@ -39,13 +40,13 @@ export const appReleaseListQuery = t.Object({
 })
 
 export const appReleasePromoteBody = t.Object({
-  channel: t.UnionEnum([...RELEASE_CHANNELS]),
+  channel: unionEnum([...RELEASE_CHANNELS]),
 })
 
 export const appReleaseBuildParams = t.Object({
   version: t.String({ minLength: 1, maxLength: MAX_VERSION_LENGTH }),
-  os: t.UnionEnum([...DESKTOP_SYSTEMS]),
-  arch: t.UnionEnum([...DESKTOP_ARCHITECTURES]),
+  os: unionEnum([...DESKTOP_SYSTEMS]),
+  arch: unionEnum([...DESKTOP_ARCHITECTURES]),
 })
 
 export const appReleaseBuildQuery = t.Object({

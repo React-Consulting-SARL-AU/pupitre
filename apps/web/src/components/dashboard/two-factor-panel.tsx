@@ -40,7 +40,7 @@ export function TwoFactorPanel() {
     return activation.run(async () => {
       const { data, error } = await authClient().twoFactor.enable({})
 
-      if (error || !data) {
+      if (error || data?.method !== "totp") {
         throw new Error(t("twoFactor.prepareFailed"))
       }
 

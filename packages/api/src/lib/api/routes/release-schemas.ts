@@ -12,17 +12,18 @@ import { t } from "elysia"
 import { DEFAULT_ARCH } from "../../releases/releases"
 import { fromContract } from "../contract-schema"
 import { dateTime } from "../openapi-models"
+import { unionEnum } from "../union-enum"
 import { architectureSchema, releaseChannelSchema } from "./servers/schemas"
 
-const publishedChannelSchema = t.UnionEnum([...RELEASE_CHANNELS], {
+const publishedChannelSchema = unionEnum([...RELEASE_CHANNELS], {
   default: ReleaseChannel.beta,
 })
 
-const requestedChannelSchema = t.UnionEnum([...RELEASE_CHANNELS], {
+const requestedChannelSchema = unionEnum([...RELEASE_CHANNELS], {
   default: ReleaseChannel.stable,
 })
 
-const requestedArchitectureSchema = t.UnionEnum([...ARCHITECTURES], {
+const requestedArchitectureSchema = unionEnum([...ARCHITECTURES], {
   default: DEFAULT_ARCH,
 })
 

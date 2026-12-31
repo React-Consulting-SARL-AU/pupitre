@@ -3,6 +3,7 @@ import { scopedPrismaClient } from "@pupitre/db/scope"
 import { DEFAULT_LOCALE, LOCALES, localeOf } from "@pupitre/shared/i18n"
 import { LEGAL_CONTACTS } from "@pupitre/shared/legal"
 import { PLATFORM_ADMIN_ROLE } from "@pupitre/shared/permissions"
+import { DESKTOP_CLIENT_ID } from "@pupitre/shared/platform-api"
 import { betterAuth } from "better-auth"
 import { prismaAdapter } from "better-auth/adapters/prisma"
 import { APIError } from "better-auth/api"
@@ -77,6 +78,7 @@ export const ACCOUNT_DEACTIVATED_MESSAGE = `This account is closed. Write to ${L
 
 export const DEVICE_VERIFICATION_PATH = "/auth/device"
 export const INVITATION_PATH = "/auth/invitation"
+export const SIGN_IN_PATH = "/auth/sign-in"
 export const DEFAULT_USER_ROLE = "user"
 export const CLIENT_IP_HEADER = "cf-connecting-ip"
 
@@ -195,6 +197,7 @@ export function createAuth({
       provider: "sqlite",
     }),
     socialProviders: socialProviders(env),
+    onAPIError: { errorURL: `${consoleUrl(env)}${SIGN_IN_PATH}` },
     session: {
       expiresIn: SESSION_EXPIRES_IN,
       updateAge: SESSION_UPDATE_AGE,
@@ -348,6 +351,7 @@ export function createAuth({
         expiresIn: DEVICE_CODE_EXPIRES_IN,
         interval: DEVICE_POLL_INTERVAL,
         verificationUri: DEVICE_VERIFICATION_PATH,
+        validateClient: (clientId) => clientId === DESKTOP_CLIENT_ID,
       }),
       bearer(),
       freshDeviceApproval(),

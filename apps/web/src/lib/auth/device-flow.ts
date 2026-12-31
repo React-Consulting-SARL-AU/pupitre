@@ -16,7 +16,8 @@ export type DeviceCodeStatus = "pending" | "approved" | "denied"
 export interface DeviceCodeLookup {
   status: DeviceCodeStatus
   user_code: string
-  expires_at?: string
+  // Only told to the account that opened the request first.
+  client_id?: string | null
 }
 
 // A code, never a sentence: only the screen knows the reader's language.

@@ -8,7 +8,6 @@ export const adminLimitSchema = t.Optional(
 
 export const adminOffsetSchema = t.Optional(t.Integer({ minimum: 0 }))
 
-// `t.UnionEnum` carries a default, which a filter must not have.
 export const adminDirectionSchema = t.Optional(
   t.Union([t.Literal("asc"), t.Literal("desc")])
 )

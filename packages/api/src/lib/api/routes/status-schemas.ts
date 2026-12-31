@@ -3,6 +3,7 @@ import { BILLING_MODES } from "@pupitre/shared/plans"
 import { STATUS_FRESHNESS } from "@pupitre/shared/status"
 import { t } from "elysia"
 import { dateTime } from "../openapi-models"
+import { unionEnum } from "../union-enum"
 import { releaseChannelSchema } from "./servers/schemas"
 
 export const publishedReleaseSchema = t.Object(
@@ -14,14 +15,14 @@ export const publishedReleaseSchema = t.Object(
   { $id: "PublishedRelease" }
 )
 
-export const serviceHealthSchema = t.UnionEnum(["ok", "down"])
+export const serviceHealthSchema = unionEnum(["ok", "down"])
 
-export const statusFreshnessSchema = t.UnionEnum([...STATUS_FRESHNESS])
+export const statusFreshnessSchema = unionEnum([...STATUS_FRESHNESS])
 
-export const socialProviderSchema = t.UnionEnum([...SOCIAL_PROVIDER_IDS])
+export const socialProviderSchema = unionEnum([...SOCIAL_PROVIDER_IDS])
 
 export const billingStatusSchema = t.Object(
-  { mode: t.UnionEnum([...BILLING_MODES]) },
+  { mode: unionEnum([...BILLING_MODES]) },
   { $id: "BillingStatus" }
 )
 

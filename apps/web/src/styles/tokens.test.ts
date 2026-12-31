@@ -18,7 +18,7 @@ const RADIUS_TOKEN_RE = /--radius-([a-z0-9]+)\s*:/g
 
 // A hand-written radius cannot follow the token scale when it moves.
 const ARBITRARY_RADIUS_RE = /\brounded(?:-[a-z]+)*-\[/
-const INLINE_RADIUS_RE = /\bborderRadius\b|border-radius\s*:/
+const INLINE_RADIUS_RE = /\bborderRadius\b|border-radius\s*:(?!\$\{RADIUS\.)/
 
 const ARBITRARY_MOTION_RE = /\bduration-\[|\bease-\[/
 

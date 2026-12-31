@@ -43,9 +43,28 @@ export const nav = {
     "nav.skipToContent": "Skip to content",
     "nav.openingDownload": "Opening the download…",
     "nav.backToConsole": "Back to the console",
-    "route.failed": "This page could not be read.",
-    "route.failedFix": "The platform did not answer. Try again in a moment.",
+    "route.failed": "Something broke on our side.",
+    "route.failedFix":
+      "Your servers are not affected. Try again in a moment; if it keeps happening, write to us.",
+    "route.offline": "You are offline.",
+    "route.offlineFix":
+      "Check your internet connection: this page comes back on its own.",
+    "route.unreachable": "Pupitre cannot be reached.",
+    "route.unreachableFix":
+      "Your servers keep running. Try again in a moment, or look at the service status.",
+    "route.outdated": "Pupitre has just been updated.",
+    "route.outdatedFix": "Reload the page to get the new version.",
+    "route.refused": "This page cannot be shown.",
+    "route.refusedFix": "Try again, or go back to the console.",
+    "route.reload": "Reload the page",
+    "route.openConsole": "Open the console",
+    "route.previousPage": "Previous page",
+    "route.backToList": "Back to the list",
+    "route.help": "Still stuck?",
+    "route.helpStatus": "Service status",
     "route.notFoundTitle": "Nothing at this address",
+    "route.unknownAddress":
+      "The address may be mistyped, or the page may have moved.",
     "route.notFoundDescription":
       "This page no longer exists, or it never belonged to this organisation.",
   },
@@ -93,10 +112,28 @@ export const nav = {
     "nav.skipToContent": "Aller au contenu",
     "nav.openingDownload": "Ouverture du téléchargement…",
     "nav.backToConsole": "Retour à la console",
-    "route.failed": "Cette page n'a pas pu être lue.",
+    "route.failed": "Un problème est survenu de notre côté.",
     "route.failedFix":
-      "La plateforme n'a pas répondu. Réessayez dans un instant.",
+      "Vos serveurs ne sont pas touchés. Réessayez dans un instant ; si cela persiste, écrivez-nous.",
+    "route.offline": "Vous êtes hors ligne.",
+    "route.offlineFix":
+      "Vérifiez votre connexion internet : cette page reviendra d'elle-même.",
+    "route.unreachable": "Pupitre est injoignable.",
+    "route.unreachableFix":
+      "Vos serveurs continuent de tourner. Réessayez dans un instant, ou consultez l'état du service.",
+    "route.outdated": "Pupitre vient d'être mis à jour.",
+    "route.outdatedFix": "Rechargez la page pour obtenir la nouvelle version.",
+    "route.refused": "Cette page ne peut pas être affichée.",
+    "route.refusedFix": "Réessayez, ou revenez à la console.",
+    "route.reload": "Recharger la page",
+    "route.openConsole": "Ouvrir la console",
+    "route.previousPage": "Page précédente",
+    "route.backToList": "Retour à la liste",
+    "route.help": "Toujours bloqué ?",
+    "route.helpStatus": "État du service",
     "route.notFoundTitle": "Rien à cette adresse",
+    "route.unknownAddress":
+      "L'adresse est peut-être mal saisie, ou la page a changé de place.",
     "route.notFoundDescription":
       "Cette page n'existe plus, ou elle n'a jamais appartenu à cette organisation.",
   },

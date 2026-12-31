@@ -1,6 +1,11 @@
-import { initErrorReporting } from "@pupitre/shared/observability/error-reporting"
+import {
+  initErrorReporting,
+  reportRouteError,
+} from "@pupitre/shared/observability/error-reporting"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { createRouter } from "@tanstack/react-router"
+import { DefaultFailure } from "@/components/error/default-failure"
+import { RouteNotFound } from "@/components/ui/route-error"
 import { readCspNonce } from "@/lib/csp-nonce"
 import { createQueryClient } from "@/lib/query/client"
 import { routeTree } from "./routeTree.gen"
@@ -19,6 +24,9 @@ export function getRouter() {
 
   return createRouter({
     context: { queryClient },
+    defaultErrorComponent: DefaultFailure,
+    defaultNotFoundComponent: RouteNotFound,
+    defaultOnCatch: reportRouteError,
     defaultPendingMinMs: PENDING_MIN_MS,
     defaultPendingMs: PENDING_MS,
     defaultPreload: "intent",

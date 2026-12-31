@@ -6,6 +6,7 @@ import {
 } from "@pupitre/shared/contracts/json-schema"
 import type { TSchema, TUnsafe } from "@sinclair/typebox"
 import { t } from "elysia"
+import { unionEnum } from "./union-enum"
 
 const STRUCTURAL_KEYWORDS = new Set([
   "type",
@@ -95,7 +96,7 @@ function typeBoxOf(node: JsonSchema): TSchema {
   }
 
   if (Array.isArray(node.enum)) {
-    return t.UnionEnum(node.enum as [string, ...string[]], keywordsOf(node))
+    return unionEnum(node.enum as [string, ...string[]], keywordsOf(node))
   }
 
   if ("$ref" in node) {

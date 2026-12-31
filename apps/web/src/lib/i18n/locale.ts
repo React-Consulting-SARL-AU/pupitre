@@ -57,6 +57,13 @@ export function localeFromHeader(header: string | null): Locale {
   return DEFAULT_LOCALE
 }
 
+export function requestLocale(headers: Headers): Locale {
+  return (
+    chosenLocale(headers.get("cookie") ?? "") ??
+    localeFromHeader(headers.get("accept-language"))
+  )
+}
+
 // The browser sends navigator.languages as its Accept-Language, so the page hydrates in the language it was rendered in.
 export function browserLocale(
   cookie: string,

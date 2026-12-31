@@ -1,5 +1,6 @@
 import { describe, expect, it, mock } from "bun:test"
 import { API_PREFIX } from "./lib/config/urls"
+import { LAYOUT_ROUTE_IDS } from "./lib/domain/page-titles"
 
 const REQUEST_NONCE = "bm9uY2Utb2YtdGhlLXJlcXVlc3Q="
 
@@ -30,6 +31,15 @@ describe("router", () => {
     expect(ids).toContain("/api/auth/$")
     expect(ids).not.toContain("/api/v1/$")
     expect(API_PREFIX).toBe("/api/v1")
+  })
+
+  it("knows every layout an unknown address can stop at", () => {
+    const { routesById } = getRouter()
+    const parents = Object.values(routesById).flatMap((route) =>
+      route.parentRoute ? [route.parentRoute.id as string] : []
+    )
+
+    expect([...new Set(parents)].sort()).toEqual([...LAYOUT_ROUTE_IDS].sort())
   })
 
   it("only says it is loading when the wait is real, and long enough to be read", () => {

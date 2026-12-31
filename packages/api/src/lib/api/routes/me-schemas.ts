@@ -7,8 +7,9 @@ import {
 } from "@pupitre/shared/platform-api/account"
 import { t } from "elysia"
 import { fromContract } from "../contract-schema"
+import { unionEnum } from "../union-enum"
 
-const localeSchema = t.UnionEnum([...LOCALES])
+const localeSchema = unionEnum([...LOCALES])
 
 export const meInputBody = t.Object({
   locale: t.Optional(localeSchema),

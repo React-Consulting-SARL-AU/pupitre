@@ -65,7 +65,7 @@ describe("RouteError", () => {
 
     mounted.push(view.unmount)
 
-    expect(view.container.textContent).toContain("This page could not be read.")
+    expect(view.container.textContent).toContain("Something broke on our side.")
     expect(view.container.textContent).not.toContain("network down")
   })
 })
