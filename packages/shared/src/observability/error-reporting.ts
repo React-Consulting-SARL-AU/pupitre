@@ -10,7 +10,17 @@ export interface TErrorReportingOptions {
 
 let loading: Promise<void> | null = null
 
-// Only a production build carries a DSN; the SDK stays out of the entry bundle and only `init` is imported.
+// A router boundary swallows what it catches, so the SDK's global handlers never see it.
+export function reportRouteError(error: unknown): void {
+  loading
+    ?.then(() => import("./browser-sdk"))
+    .then(({ browserSdk }) => {
+      browserSdk.captureException(error)
+    })
+    .catch(() => undefined)
+}
+
+// Only a production build carries a DSN, and the SDK stays out of the entry bundle.
 export function initErrorReporting({
   dsn,
   front,
@@ -19,9 +29,11 @@ export function initErrorReporting({
     return
   }
 
-  loading = import("@sentry/browser")
-    .then(({ init }) => {
-      init(browserErrorOptions({ dsn, front, release: buildRelease() }))
+  loading = import("./browser-sdk")
+    .then(({ browserSdk }) => {
+      browserSdk.init(
+        browserErrorOptions({ dsn, front, release: buildRelease() })
+      )
     })
     .catch(() => undefined)
 }

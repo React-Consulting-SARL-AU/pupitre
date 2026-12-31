@@ -12,13 +12,14 @@ import {
 import { t } from "elysia"
 import { fromContract } from "../../contract-schema"
 import { dateTime } from "../../openapi-models"
+import { unionEnum } from "../../union-enum"
 import { backupBeatSchema } from "../backups/schemas"
 
-export const serverStatusSchema = t.UnionEnum([...SERVER_STATUSES])
+export const serverStatusSchema = unionEnum([...SERVER_STATUSES])
 
-export const releaseChannelSchema = t.UnionEnum([...RELEASE_CHANNELS])
+export const releaseChannelSchema = unionEnum([...RELEASE_CHANNELS])
 
-export const architectureSchema = t.UnionEnum([...ARCHITECTURES])
+export const architectureSchema = unionEnum([...ARCHITECTURES])
 
 export const sshUserSchema = t.String({
   maxLength: SSH_USER_MAX,
@@ -57,7 +58,7 @@ export const serverUsageSchema = t.Object(
   { $id: "ServerUsage" }
 )
 
-export const alertKindSchema = t.UnionEnum([...ALERT_KINDS])
+export const alertKindSchema = unionEnum([...ALERT_KINDS])
 
 export const alertSchema = t.Object(
   {

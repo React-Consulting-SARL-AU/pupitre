@@ -20,6 +20,8 @@ const REVOKED_RE = /^Révoqué$/
 const START_URL_RE = /\/dashboard\/start$/
 const DOWNLOAD_URL_RE = /\/dashboard\/download$/
 const SIGN_IN_WITH_CALLBACK_RE = /\/auth\/sign-in\?callbackURL=.*auth.*device/
+const SIGN_IN_FROM_UNKNOWN_RE =
+  /\/auth\/sign-in\?callbackURL=%2Fdashboard%2Fnope$/
 const DEVICE_URL_RE = /\/auth\/device\?user_code=/
 const CHECKLIST_STEP_RE =
   /Installer l'app et la lier à votre compte|Louer un serveur et l'ajouter/
@@ -49,6 +51,26 @@ function openSshEd25519Key(): string {
 test.describe("console", () => {
   test.beforeAll(async ({ request }) => {
     await request.post(harnessUrl("/reset"))
+  })
+
+  test("an unknown address says so, or asks to sign in inside the console", async ({
+    page,
+  }) => {
+    await stayLocal(page)
+
+    const missing = await page.goto("/nope")
+
+    expect(missing?.status()).toBe(404)
+    await expect(
+      page.getByRole("heading", { name: "Rien à cette adresse" })
+    ).toBeVisible()
+
+    await page.goto("/dashboard/nope")
+
+    await expect(page).toHaveURL(SIGN_IN_FROM_UNKNOWN_RE)
+    await expect(
+      page.getByRole("heading", { name: "Connexion ou inscription" })
+    ).toBeVisible()
   })
 
   test("sign-up, free licence, download, linking, servers", async ({
@@ -388,7 +410,7 @@ test.describe("console", () => {
 
       await expect(page.getByText("Rien à cette adresse")).toBeVisible()
       await expect(
-        page.getByRole("link", { name: "Retour à la console" })
+        page.getByRole("link", { name: "Retour à la liste" })
       ).toBeVisible()
     })
 

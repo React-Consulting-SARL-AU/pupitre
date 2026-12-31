@@ -2,14 +2,15 @@ import type { OrgRole } from "@pupitre/shared/permissions"
 import { useQuery } from "@tanstack/react-query"
 import {
   createFileRoute,
-  Navigate,
   Outlet,
   redirect,
   useRouterState,
 } from "@tanstack/react-router"
+import { SignInRedirect } from "@/components/auth/sign-in-redirect"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
+import { FailureScreen } from "@/components/error/failure-screen"
 import { LoadingState } from "@/components/ui/loading-state"
-import { RouteError } from "@/components/ui/route-error"
+import { RouteNotFound } from "@/components/ui/route-error"
 import { useTranslations } from "@/hooks/use-locale"
 import { isUnauthenticated } from "@/lib/api/errors"
 import { meQueryOptions } from "@/lib/api/queries"
@@ -45,6 +46,8 @@ export const Route = createFileRoute("/dashboard")({
     }
   },
   component: DashboardLayout,
+  errorComponent: FailureScreen,
+  notFoundComponent: RouteNotFound,
 })
 
 function DashboardLayout() {
@@ -63,19 +66,17 @@ function DashboardLayout() {
   }
 
   if (me.isError && isUnauthenticated(me.error)) {
-    return <Navigate search={{ callbackURL: href }} to="/auth/sign-in" />
+    return <SignInRedirect href={href} />
   }
 
   if (!me.data) {
     return (
-      <div className="flex flex-1 items-center justify-center bg-base p-4">
-        <RouteError
-          error={me.error}
-          reset={() => {
-            me.refetch()
-          }}
-        />
-      </div>
+      <FailureScreen
+        error={me.error}
+        reset={() => {
+          me.refetch()
+        }}
+      />
     )
   }
 

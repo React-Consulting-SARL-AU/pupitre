@@ -111,14 +111,13 @@ export async function sweepExpired(state: DurableObjectState): Promise<void> {
   }
 }
 
-// `/value` is the raw read/write Better Auth's storage interface still requires.
 export async function handleRateLimitRequest(
   state: DurableObjectState,
   request: Request
 ): Promise<Response> {
   const { pathname } = new URL(request.url)
 
-  if (request.method !== "POST" && pathname !== "/value") {
+  if (request.method !== "POST") {
     return refuse(405, "This object counts; it serves nothing else.")
   }
 
@@ -158,34 +157,6 @@ export async function handleRateLimitRequest(
     await scheduleSweep(state)
 
     return Response.json({ allowed: next.allowed, retryAfter: next.retryAfter })
-  }
-
-  if (pathname === "/value") {
-    if (request.method === "GET") {
-      const key = new URL(request.url).searchParams.get("key")
-      const stored = key
-        ? read(await state.storage.get<Stored>(`roll:${key}`), Date.now())
-        : null
-
-      return Response.json(
-        stored ? { key, count: stored.count, lastRequest: stored.at } : null
-      )
-    }
-
-    const { key, value, windowSeconds } = (await request.json()) as {
-      key: string
-      value: { count: number; lastRequest: number }
-      windowSeconds?: number
-    }
-
-    await state.storage.put(`roll:${key}`, {
-      count: value.count,
-      at: value.lastRequest,
-      expiresAt: Date.now() + (windowSeconds ?? 10) * 1000,
-    })
-    await scheduleSweep(state)
-
-    return new Response(null, { status: 204 })
   }
 
   return refuse(404, "No such count.")
@@ -258,31 +229,6 @@ export function createDurableAuthRateLimitStorage(
   namespace: RateLimitNamespace
 ): AuthRateLimitStorage {
   return {
-    get: async (key) => {
-      try {
-        const response = await stub(namespace, key).fetch(
-          `${ORIGIN}/value?key=${encodeURIComponent(key)}`
-        )
-
-        return (await response.json()) as {
-          key: string
-          count: number
-          lastRequest: number
-        } | null
-      } catch {
-        return null
-      }
-    },
-    set: async (key, value) => {
-      try {
-        await stub(namespace, key).fetch(`${ORIGIN}/value`, {
-          method: "PUT",
-          body: JSON.stringify({ key, value }),
-        })
-      } catch {
-        // The atomic consume still counts when this write fails.
-      }
-    },
     consume: async (key, rule) => {
       try {
         return await post<{ allowed: boolean; retryAfter: number | null }>(

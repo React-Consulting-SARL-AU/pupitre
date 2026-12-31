@@ -1,8 +1,11 @@
 import { RotateCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Callout } from "@/components/ui/callout"
+import { RouteNotFound } from "@/components/ui/route-error"
 import { useTranslations } from "@/hooks/use-locale"
 import { apiFailure } from "@/lib/api/errors"
+
+const NOT_FOUND = 404
 
 export interface AdminFailureProps {
   fetching: boolean
@@ -13,6 +16,10 @@ export interface AdminFailureProps {
 export function AdminFailure({ fetching, onRetry, error }: AdminFailureProps) {
   const t = useTranslations()
   const refused = apiFailure(error)
+
+  if (refused?.status === NOT_FOUND) {
+    return <RouteNotFound />
+  }
 
   return (
     <Callout

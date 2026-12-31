@@ -17,6 +17,7 @@ import {
   MAIL_THREAD_SORTS,
 } from "../../../mail/threads"
 import { dateTime } from "../../openapi-models"
+import { unionEnum } from "../../union-enum"
 
 export const MAIL_REPLY_MAX_LENGTH = 20_000
 
@@ -213,7 +214,7 @@ export const mailThreadDetailSchema = t.Object(
 )
 
 export const mailThreadsQuery = t.Object({
-  status: t.Optional(t.UnionEnum(["open", "closed"])),
+  status: t.Optional(unionEnum(["open", "closed"])),
   unread: t.Optional(t.Boolean()),
   q: t.Optional(t.String({ maxLength: MAIL_ADDRESS_MAX_LENGTH })),
   address: t.Optional(t.String({ maxLength: MAIL_ADDRESS_MAX_LENGTH })),
@@ -221,14 +222,14 @@ export const mailThreadsQuery = t.Object({
   organization_id: t.Optional(t.String({ maxLength: MAIL_ID_MAX_LENGTH })),
   automated: t.Optional(t.Boolean()),
   assigned: t.Optional(t.String({ maxLength: MAIL_ID_MAX_LENGTH })),
-  sort: t.Optional(t.UnionEnum([...MAIL_THREAD_SORTS])),
-  direction: t.Optional(t.UnionEnum(["asc", "desc"])),
+  sort: t.Optional(unionEnum([...MAIL_THREAD_SORTS])),
+  direction: t.Optional(unionEnum(["asc", "desc"])),
   limit: t.Optional(t.Integer({ minimum: 1, maximum: MAIL_MAX_PAGE_SIZE })),
   offset: t.Optional(t.Integer({ minimum: 0 })),
 })
 
 export const mailThreadPatchBody = t.Object({
-  status: t.Optional(t.UnionEnum(["open", "closed"])),
+  status: t.Optional(unionEnum(["open", "closed"])),
   unread: t.Optional(t.Boolean()),
   assigned_user_id: t.Optional(
     t.Nullable(t.String({ maxLength: MAIL_ID_MAX_LENGTH }))
@@ -243,7 +244,7 @@ export const mailBulkBody = t.Object({
     minItems: 1,
     maxItems: MAIL_BULK_MAX,
   }),
-  status: t.Optional(t.UnionEnum(["open", "closed"])),
+  status: t.Optional(unionEnum(["open", "closed"])),
   unread: t.Optional(t.Boolean()),
 })
 
@@ -349,7 +350,7 @@ export const mailUploadSchema = t.Object(
 )
 
 export const mailAttachmentUrlQuery = t.Object({
-  disposition: t.Optional(t.UnionEnum(["inline", "attachment"])),
+  disposition: t.Optional(unionEnum(["inline", "attachment"])),
 })
 
 export const mailAttachmentUrlSchema = t.Object(

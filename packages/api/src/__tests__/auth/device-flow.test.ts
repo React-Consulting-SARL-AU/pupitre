@@ -119,6 +119,38 @@ describe("device flow", () => {
     expect(await server.prisma.deviceCode.count()).toBe(0)
   })
 
+  it("opens no request for an app that is not ours", async () => {
+    const server = await bootApiTestServer()
+
+    await expect(
+      startDeviceFlow(TEST_BASE_URL, {
+        clientId: "someone-else",
+        fetch: server.fetch,
+      })
+    ).rejects.toMatchObject({ code: "invalid_client" })
+  })
+
+  it("tells the approving account which app is asking", async () => {
+    const server = await bootApiTestServer()
+    const started = await startDeviceFlow(TEST_BASE_URL, {
+      fetch: server.fetch,
+    })
+    const { user } = await createUser({ email: "ada@test.local" })
+    const { headers } = await createSession({ userId: user.id })
+    const path = `/device?user_code=${started.user_code}`
+
+    const anonymous = await authRequest<{ client_id?: string }>("GET", path)
+    const claimed = await authRequest<{ client_id?: string }>(
+      "GET",
+      path,
+      undefined,
+      headers
+    )
+
+    expect(anonymous.json.client_id).toBeUndefined()
+    expect(claimed.json.client_id).toBe("pupitre-desktop")
+  })
+
   it("refuses approval without a session and from another user", async () => {
     const server = await bootApiTestServer()
     const started = await startDeviceFlow(TEST_BASE_URL, {

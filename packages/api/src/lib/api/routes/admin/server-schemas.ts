@@ -6,6 +6,7 @@ import {
 import { t } from "elysia"
 import { ADMIN_SERVER_SORTS } from "../../../servers/admin"
 import { dateTime } from "../../openapi-models"
+import { unionEnum } from "../../union-enum"
 import {
   metricSampleSchema,
   releaseChannelSchema,
@@ -25,7 +26,7 @@ export const SUSPENSION_REASONS = [
 
 const adminServerFields = {
   ...serverFields,
-  suspended_reason: t.Nullable(t.UnionEnum([...SUSPENSION_REASONS])),
+  suspended_reason: t.Nullable(unionEnum([...SUSPENSION_REASONS])),
   channel: releaseChannelSchema,
   seated: t.Boolean(),
   organization: t.Object({
@@ -35,9 +36,7 @@ const adminServerFields = {
   }),
 }
 
-const allowedServerActionsSchema = t.Array(
-  t.UnionEnum([...ADMIN_SERVER_ACTIONS])
-)
+const allowedServerActionsSchema = t.Array(unionEnum([...ADMIN_SERVER_ACTIONS]))
 
 export const adminServerSchema = t.Object(adminServerFields, {
   $id: "AdminServer",
@@ -86,7 +85,6 @@ export const adminServerDetailSchema = t.Object(
   { $id: "AdminServerDetail" }
 )
 
-// `t.UnionEnum` carries a default, which a filter must not have.
 const statusFilterSchema = t.Union(
   SERVER_STATUSES.map((status) => t.Literal(status))
 )

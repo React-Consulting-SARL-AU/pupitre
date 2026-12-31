@@ -1,8 +1,10 @@
+import { DESKTOP_CLIENT_ID } from "@pupitre/shared/platform-api"
 import { useState } from "react"
 import { DeviceApproved } from "@/components/auth/device-approved"
 import { DeviceSignInAgain } from "@/components/auth/device-sign-in-again"
 import { Button } from "@/components/ui/button"
 import { Callout } from "@/components/ui/callout"
+import { Facts } from "@/components/ui/facts"
 import { FieldError } from "@/components/ui/field-error"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -21,6 +23,8 @@ import {
 import { appOrigin } from "@/lib/config/urls"
 import type { DictionaryKey } from "@/lib/i18n/en"
 import { type DeviceCodeInput, deviceCodeSchema } from "@/lib/schemas/auth"
+
+const FORBIDDEN = 403
 
 type DeviceStep = "code" | "confirm" | "approved" | "denied" | "reauthenticate"
 
@@ -53,7 +57,11 @@ export function DeviceCodeForm() {
   const check = form.handleSubmit((values) =>
     cycle.run(async () => {
       try {
-        await lookupDeviceCode(appOrigin(), values.code)
+        const request = await lookupDeviceCode(appOrigin(), values.code)
+
+        if (request.client_id !== DESKTOP_CLIENT_ID) {
+          throw new DeviceCodeError("forbidden", FORBIDDEN)
+        }
       } catch (error) {
         throw new Error(t(deviceErrorKey(error)))
       }
@@ -112,6 +120,18 @@ export function DeviceCodeForm() {
         <p className="rounded-sm bg-sunken px-4 py-4 text-center font-data text-[22px] text-ink tracking-[0.2em]">
           {formatUserCode(code)}
         </p>
+        <Facts
+          facts={[
+            {
+              label: t("auth.device.requester"),
+              value: t("auth.device.requesterApp"),
+            },
+            {
+              label: t("auth.device.grants"),
+              value: t("auth.device.grantsAccount"),
+            },
+          ]}
+        />
         <Callout
           fix={t("auth.device.foreignCodeFix")}
           title={t("auth.device.foreignCode")}

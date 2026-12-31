@@ -54,6 +54,26 @@ export const auth = {
     "auth.consent.declinePending": "Deleting…",
     "auth.consent.declineFailed": "The account could not be deleted.",
 
+    "auth.failure.link": "This sign-in link no longer works.",
+    "auth.failure.linkFix":
+      "A link lasts fifteen minutes and opens once. Ask for a new one below.",
+    "auth.failure.cancelled": "The sign-in was cancelled.",
+    "auth.failure.cancelledFix": "Start again, or choose another way below.",
+    "auth.failure.interrupted": "The sign-in was interrupted.",
+    "auth.failure.interruptedFix":
+      "It took too long, or finished in another browser. Start again below.",
+    "auth.failure.notLinked": "This email address already has an account.",
+    "auth.failure.notLinkedFix":
+      "Sign in the way you usually do, for example with a sign-in link.",
+    "auth.failure.noEmail": "Your provider did not share an email address.",
+    "auth.failure.noEmailFix":
+      "Allow access to your email address there, or use a sign-in link.",
+    "auth.failure.closed": "This account is closed.",
+    "auth.failure.closedFix": "Write to {support} to have it reopened.",
+    "auth.failure.unknown": "The sign-in did not go through.",
+    "auth.failure.unknownFix":
+      "Try again. If it keeps failing, write to {support}.",
+
     "auth.device.title": "Confirm a device",
     "auth.device.description": "Enter the code the app shows, then confirm.",
     "auth.device.codeLabel": "Code shown by the device",
@@ -64,6 +84,10 @@ export const auth = {
       "Confirm only a code your own app is showing right now.",
     "auth.device.foreignCodeFix":
       "Confirming a code someone sent you gives them your account.",
+    "auth.device.requester": "Requested by",
+    "auth.device.requesterApp": "The Pupitre app",
+    "auth.device.grants": "It will get",
+    "auth.device.grantsAccount": "Full access to your account",
     "auth.device.confirm": "Confirm this device",
     "auth.device.deny": "Refuse",
     "auth.device.approved": "Device confirmed.",
@@ -160,6 +184,28 @@ export const auth = {
     "auth.consent.declinePending": "Suppression…",
     "auth.consent.declineFailed": "Le compte n’a pas pu être supprimé.",
 
+    "auth.failure.link": "Ce lien de connexion ne fonctionne plus.",
+    "auth.failure.linkFix":
+      "Un lien dure quinze minutes et ne s'ouvre qu'une fois. Demandez-en un nouveau ci-dessous.",
+    "auth.failure.cancelled": "La connexion a été annulée.",
+    "auth.failure.cancelledFix":
+      "Recommencez, ou choisissez un autre moyen ci-dessous.",
+    "auth.failure.interrupted": "La connexion a été interrompue.",
+    "auth.failure.interruptedFix":
+      "Elle a pris trop de temps, ou s'est terminée dans un autre navigateur. Recommencez ci-dessous.",
+    "auth.failure.notLinked": "Cette adresse email a déjà un compte.",
+    "auth.failure.notLinkedFix":
+      "Connectez-vous comme d'habitude, par exemple avec un lien de connexion.",
+    "auth.failure.noEmail":
+      "Votre fournisseur n'a pas communiqué d'adresse email.",
+    "auth.failure.noEmailFix":
+      "Autorisez-y l'accès à votre adresse, ou utilisez un lien de connexion.",
+    "auth.failure.closed": "Ce compte est fermé.",
+    "auth.failure.closedFix": "Écrivez à {support} pour le faire rouvrir.",
+    "auth.failure.unknown": "La connexion n'a pas abouti.",
+    "auth.failure.unknownFix":
+      "Réessayez. Si cela persiste, écrivez à {support}.",
+
     "auth.device.title": "Confirmer un appareil",
     "auth.device.description":
       "Entrez le code que l'app affiche, puis confirmez.",
@@ -171,6 +217,10 @@ export const auth = {
       "Ne confirmez qu'un code que votre propre app affiche à l'instant.",
     "auth.device.foreignCodeFix":
       "Confirmer un code qu'on vous a envoyé donne votre compte à son auteur.",
+    "auth.device.requester": "Demandé par",
+    "auth.device.requesterApp": "L'app Pupitre",
+    "auth.device.grants": "Elle obtiendra",
+    "auth.device.grantsAccount": "Un accès complet à votre compte",
     "auth.device.confirm": "Confirmer cet appareil",
     "auth.device.deny": "Refuser",
     "auth.device.approved": "Appareil confirmé.",

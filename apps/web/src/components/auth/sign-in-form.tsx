@@ -1,3 +1,4 @@
+import { LEGAL_CONTACTS } from "@pupitre/shared/legal"
 import { useQuery } from "@tanstack/react-query"
 import { Fingerprint, Mail } from "lucide-react"
 import { useState } from "react"
@@ -12,6 +13,7 @@ import { useRequestCycle } from "@/hooks/use-request-cycle"
 import { socialProvidersQueryOptions } from "@/lib/api/queries"
 import { DEFAULT_CALLBACK_URL } from "@/lib/auth/callback-url"
 import { authClient } from "@/lib/auth/client"
+import { signInErrorUrl, signInFailureOf } from "@/lib/auth/sign-in-failure"
 import { leaveFor } from "@/lib/config/urls"
 import { legalUrl } from "@/lib/domain/legal-pages"
 import { type SignInInput, signInSchema } from "@/lib/schemas/auth"
@@ -20,10 +22,13 @@ import { GoogleMark } from "./google-mark"
 
 export interface SignInFormProps {
   callbackURL?: string
+  // The code Better Auth hands back when a link or a provider sign-in failed.
+  failure?: string
 }
 
 export function SignInForm({
   callbackURL = DEFAULT_CALLBACK_URL,
+  failure,
 }: SignInFormProps) {
   const t = useTranslations()
   const { locale } = useLocale()
@@ -33,6 +38,8 @@ export function SignInForm({
   })
   const magicLink = useRequestCycle()
   const passkey = useRequestCycle()
+  const social = useRequestCycle()
+  const refusal = failure ? signInFailureOf(failure) : null
   const [sentTo, setSentTo] = useState<string | null>(null)
   const socialProviders = useQuery(socialProvidersQueryOptions())
   const mounted = socialProviders.data ?? []
@@ -50,7 +57,17 @@ export function SignInForm({
   }
 
   function signInWithSocial(provider: "github" | "google") {
-    authClient().signIn.social({ provider, callbackURL })
+    return social.run(async () => {
+      const { error } = await authClient().signIn.social({
+        provider,
+        callbackURL,
+        errorCallbackURL: signInErrorUrl(callbackURL),
+      })
+
+      if (error) {
+        throw new Error(t("auth.failure.unknown"))
+      }
+    })
   }
 
   const submit = form.handleSubmit((values) =>
@@ -58,6 +75,7 @@ export function SignInForm({
       const { error } = await authClient().signIn.magicLink({
         email: values.email,
         callbackURL,
+        errorCallbackURL: signInErrorUrl(callbackURL),
       })
 
       if (error) {
@@ -79,6 +97,14 @@ export function SignInForm({
 
   return (
     <div className="flex flex-col gap-4">
+      {refusal ? (
+        <Callout
+          fix={t(refusal.fix, { support: LEGAL_CONTACTS.support })}
+          title={t(refusal.title)}
+          tone="danger"
+        />
+      ) : null}
+
       <form
         className="flex flex-col gap-2"
         noValidate
@@ -133,6 +159,7 @@ export function SignInForm({
 
       {mounted.includes("google") ? (
         <Button
+          disabled={social.phase === "pending"}
           onClick={() => {
             signInWithSocial("google")
           }}
@@ -144,6 +171,7 @@ export function SignInForm({
 
       {mounted.includes("github") ? (
         <Button
+          disabled={social.phase === "pending"}
           onClick={() => {
             signInWithSocial("github")
           }}
@@ -151,6 +179,14 @@ export function SignInForm({
           <GithubMark className="size-4" />
           {t("auth.signIn.github")}
         </Button>
+      ) : null}
+
+      {social.error ? (
+        <Callout
+          fix={t("common.retryLater")}
+          title={social.error}
+          tone="danger"
+        />
       ) : null}
 
       {passkey.error ? <Callout title={passkey.error} tone="danger" /> : null}

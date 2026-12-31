@@ -44,6 +44,14 @@ describe("createAuth", () => {
     expect(typeof auth.handler).toBe("function")
   })
 
+  it("sends a failed sign-in back to the console's own page", () => {
+    const auth = createAuth({ prisma, env })
+
+    expect(auth.options.onAPIError?.errorURL).toBe(
+      "http://localhost:3000/auth/sign-in"
+    )
+  })
+
   it("keeps sessions 60 days, renewed daily, with rate limiting on", () => {
     const auth = createAuth({ prisma, env })
 

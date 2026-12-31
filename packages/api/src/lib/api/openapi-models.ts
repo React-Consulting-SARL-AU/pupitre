@@ -1,11 +1,12 @@
 import { API_ERROR_CODES } from "@pupitre/shared/api/errors"
 import type { TSchema } from "@sinclair/typebox"
 import { t } from "elysia"
+import { unionEnum } from "./union-enum"
 
 export const errorResponse = t.Object(
   {
     error: t.Object({
-      code: t.UnionEnum([...API_ERROR_CODES]),
+      code: unionEnum([...API_ERROR_CODES]),
       message: t.String(),
       fix: t.Optional(t.String()),
     }),

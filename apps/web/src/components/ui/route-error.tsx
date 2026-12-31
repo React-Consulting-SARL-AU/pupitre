@@ -1,33 +1,37 @@
-import type { ErrorComponentProps } from "@tanstack/react-router"
-import { Link, useRouter } from "@tanstack/react-router"
+import {
+  type ErrorComponentProps,
+  Link,
+  useRouterState,
+} from "@tanstack/react-router"
 import { RotateCw, SearchX } from "lucide-react"
 import { Button, buttonClassName } from "@/components/ui/button"
 import { Callout } from "@/components/ui/callout"
 import { EmptyState } from "@/components/ui/empty-state"
 import { useTranslations } from "@/hooks/use-locale"
-import { apiFailure } from "@/lib/api/errors"
+import { useRouteFailure } from "@/hooks/use-route-failure"
+import { pageTitle } from "@/lib/domain/page-titles"
 
 export function RouteError({ error, reset }: ErrorComponentProps) {
-  const t = useTranslations()
-  const router = useRouter()
-  const failure = apiFailure(error)
+  const failure = useRouteFailure({ error, reset })
+
+  if (failure.kind === "missing") {
+    return <RouteNotFound />
+  }
 
   return (
     <Callout
       action={
         <Button
           icon={RotateCw}
-          onClick={() => {
-            reset()
-            router.invalidate()
-          }}
+          loading={failure.retrying}
+          onClick={failure.retry}
           size="sm"
         >
-          {t("common.retry")}
+          {failure.retryLabel}
         </Button>
       }
-      fix={failure?.fix ?? t("route.failedFix")}
-      title={failure?.message ?? t("route.failed")}
+      fix={failure.fix}
+      title={failure.title}
       tone="danger"
     />
   )
@@ -35,15 +39,19 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
 
 export function RouteNotFound() {
   const t = useTranslations()
+  const list = useRouterState({
+    select: (state) =>
+      pageTitle(state.matches.at(-1)?.routeId ?? "").parents.at(-1)?.to,
+  })
 
   return (
     <EmptyState
       action={
         <Link
           className={buttonClassName({ variant: "primary" })}
-          to="/dashboard/servers"
+          to={list ?? "/dashboard/servers"}
         >
-          {t("nav.backToConsole")}
+          {t(list ? "route.backToList" : "nav.backToConsole")}
         </Link>
       }
       description={t("route.notFoundDescription")}

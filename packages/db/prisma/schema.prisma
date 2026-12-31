@@ -222,8 +222,8 @@ model Invitation {
 
 model DeviceCode {
   id              String    @id
-  deviceCode      String
-  userCode        String
+  deviceCode      String    @unique
+  userCode        String    @unique
   userId          String?
   expiresAt       DateTime
   status          String
@@ -232,8 +232,6 @@ model DeviceCode {
   clientId        String?
   scope           String?
 
-  @@index([deviceCode])
-  @@index([userCode])
   @@map("deviceCode")
 }
 

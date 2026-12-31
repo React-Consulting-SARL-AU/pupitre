@@ -273,11 +273,11 @@ export type DeviceCodeOrderByWithRelationInput = {
 
 export type DeviceCodeWhereUniqueInput = Prisma.AtLeast<{
   id?: string
+  deviceCode?: string
+  userCode?: string
   AND?: Prisma.DeviceCodeWhereInput | Prisma.DeviceCodeWhereInput[]
   OR?: Prisma.DeviceCodeWhereInput[]
   NOT?: Prisma.DeviceCodeWhereInput | Prisma.DeviceCodeWhereInput[]
-  deviceCode?: Prisma.StringFilter<"DeviceCode"> | string
-  userCode?: Prisma.StringFilter<"DeviceCode"> | string
   userId?: Prisma.StringNullableFilter<"DeviceCode"> | string | null
   expiresAt?: Prisma.DateTimeFilter<"DeviceCode"> | Date | string
   status?: Prisma.StringFilter<"DeviceCode"> | string
@@ -285,7 +285,7 @@ export type DeviceCodeWhereUniqueInput = Prisma.AtLeast<{
   pollingInterval?: Prisma.IntNullableFilter<"DeviceCode"> | number | null
   clientId?: Prisma.StringNullableFilter<"DeviceCode"> | string | null
   scope?: Prisma.StringNullableFilter<"DeviceCode"> | string | null
-}, "id">
+}, "id" | "deviceCode" | "userCode">
 
 export type DeviceCodeOrderByWithAggregationInput = {
   id?: Prisma.SortOrder

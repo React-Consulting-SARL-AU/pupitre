@@ -1,4 +1,4 @@
-import type { BetterAuthPlugin, GenericEndpointContext } from "better-auth"
+import type { BetterAuthPlugin } from "better-auth"
 import { createAuthMiddleware } from "better-auth/api"
 import { deleteSessionCookie } from "better-auth/cookies"
 import { generateRandomString } from "better-auth/crypto"
@@ -28,8 +28,8 @@ function challengeUrl(consoleBaseUrl: string, redirectTo: string): string {
   return url.toString()
 }
 
-function pendingRedirect(ctx: GenericEndpointContext): string {
-  return ctx.context.responseHeaders?.get("location") ?? DEFAULT_REDIRECT
+function pendingRedirect(responseHeaders: Headers | undefined): string {
+  return responseHeaders?.get("location") ?? DEFAULT_REDIRECT
 }
 
 export function twoFactorChallenge(consoleBaseUrl: string): BetterAuthPlugin {
@@ -46,7 +46,7 @@ export function twoFactorChallenge(consoleBaseUrl: string): BetterAuthPlugin {
               return
             }
 
-            const redirectTo = pendingRedirect(ctx)
+            const redirectTo = pendingRedirect(ctx.context.responseHeaders)
 
             deleteSessionCookie(ctx, true)
             await ctx.context.internalAdapter.deleteSession(

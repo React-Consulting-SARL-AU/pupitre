@@ -20,6 +20,8 @@ export default defineConfig({
   site: PUPITRE_ORIGINS.site,
   output: "static",
   trailingSlash: "always",
+  // The default strips the space between two inline elements, as JSX does: words would run together.
+  compressHTML: true,
   env: {
     schema: {
       PUBLIC_SENTRY_DSN: envField.string({
@@ -48,7 +50,16 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss()],
-    build: { sourcemap: "hidden" },
+    build: {
+      sourcemap: "hidden",
+      cssTarget: [
+        "chrome111",
+        "edge111",
+        "firefox114",
+        "safari16.4",
+        "ios16.4",
+      ],
+    },
     define: {
       __RC_BUILD_SHA__: JSON.stringify(resolveBuildCommitSha()),
     },

@@ -10,6 +10,7 @@ import { documentTitle } from "@/lib/domain/page-titles"
 
 interface SignInSearch {
   callbackURL?: string
+  error?: string
   ref?: string
 }
 
@@ -22,12 +23,13 @@ export const Route = createFileRoute("/auth/sign-in")({
     ...(typeof search.callbackURL === "string"
       ? { callbackURL: safeCallbackUrl(search.callbackURL, appOrigin()) }
       : {}),
+    ...(typeof search.error === "string" ? { error: search.error } : {}),
     ...(isAffiliateCode(search.ref) ? { ref: search.ref } : {}),
   }),
 })
 
 function SignInPage() {
-  const { callbackURL, ref } = Route.useSearch()
+  const { callbackURL, error, ref } = Route.useSearch()
   const t = useTranslations()
 
   useEffect(() => {
@@ -41,7 +43,7 @@ function SignInPage() {
       description={t("auth.signIn.description")}
       title={t("auth.signIn.title")}
     >
-      <SignInForm callbackURL={callbackURL} />
+      <SignInForm callbackURL={callbackURL} failure={error} />
     </AuthCard>
   )
 }

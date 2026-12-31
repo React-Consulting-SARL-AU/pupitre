@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { SkeletonLines } from "@/components/ui/skeleton"
 import { useTranslations } from "@/hooks/use-locale"
 import { statusQueryOptions } from "@/lib/api/queries"
+import { documentTitle } from "@/lib/domain/page-titles"
 import {
   activeServersLabel,
   activeServersValue,
@@ -18,6 +19,9 @@ import { formatDateTime } from "@/lib/utils/format"
 
 export const Route = createFileRoute("/status")({
   component: StatusPage,
+  head: ({ match }) => ({
+    meta: [{ title: documentTitle("/status", match.context.locale) }],
+  }),
 })
 
 function StatusPage() {
