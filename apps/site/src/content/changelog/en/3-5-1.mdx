@@ -1,0 +1,21 @@
+---
+title: Pupitre 3.5.1, backups without T3 Code's working copies
+description: "T3 Code's working copies no longer weigh on your backups, and Pupitre's dependencies get their security fixes."
+locale: en
+version: 3.5.1
+channel: stable
+date: 2027-01-01
+order: 45
+---
+
+## Backups
+
+- **T3 Code's working copies are left out.** The `~/.t3/worktrees` folder is skipped: it holds copies of repositories, each with its own dependencies. Push what you want to keep from them. T3 Code's conversations and settings are still backed up.
+
+## Security
+
+- **The app and the agent get the fixes of their dependencies**, including JSON reading and an encryption library.
+
+## The agent
+
+- **Update your servers' agent** for the exclusion to take effect.

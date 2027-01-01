@@ -1,0 +1,21 @@
+---
+title: Pupitre 3.5.1, des sauvegardes sans les copies de travail de T3 Code
+description: "Les copies de travail de T3 Code n'alourdissent plus vos sauvegardes, et les dépendances de Pupitre reçoivent leurs correctifs de sécurité."
+locale: fr
+version: 3.5.1
+channel: stable
+date: 2027-01-01
+order: 45
+---
+
+## Les sauvegardes
+
+- **Les copies de travail de T3 Code n'y entrent plus.** Le dossier `~/.t3/worktrees` est laissé de côté : ce sont des copies de dépôts, chacune avec ses propres dépendances. Poussez ce que vous voulez y garder. Les conversations et les réglages de T3 Code restent sauvegardés.
+
+## La sécurité
+
+- **L'app et l'agent reçoivent les correctifs de leurs dépendances**, dont la lecture du JSON et une bibliothèque de chiffrement.
+
+## L'agent
+
+- **Mettez à jour l'agent de vos serveurs** pour que l'exclusion prenne effet.
