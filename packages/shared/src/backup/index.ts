@@ -88,12 +88,13 @@ export const BACKUP_HOME_PATHS = [
   ".zsh_history",
 ] as const
 
-// The platform rewrites authorized_keys; Claude's binaries and T3 Code's runtime download again and cannot be written over while running.
+// The platform rewrites authorized_keys; Claude's binaries and T3 Code's runtime download again and cannot be written over while running. T3 Code's worktrees are working copies of repositories, each with its own dependencies.
 export const BACKUP_HOME_EXCLUDED = [
   ".ssh/authorized_keys",
   ".claude/remote",
   ".t3/runtime",
   ".t3/caches",
+  ".t3/worktrees",
 ] as const
 
 // Written in the RE2 subset so the agent reads it as is.

@@ -366,6 +366,16 @@ Cloudflare **D1**, one online database: `ppt-db-enam` (`89b05eda-2e19-4643-a383-
 
 The root `package.json`'s `overrides` are the single source of truth for the install tree; Bun ignores per-workspace overrides. Each pin has a reason written here; none is added without a passing `bun audit` and `bun run build`.
 
+| Pins | Why |
+| --- | --- |
+| `css-what`, `domutils` | `css-select` 6 (Astro, svgo) and `htmlparser2` 8 (React Email) ask for ranges without the fix |
+| `glob`, `minimatch` | ultracite and Sentry's bundler plugins ask for ranges without the fix |
+| `effect`, `mysql2` | Prisma's CLI pins exact versions without the fix; neither runs in the Worker |
+| `fflate` | `@shuding/opentype.js` and satori stay on 0.7 |
+| `ws` | raised for every tool at once: wrangler, vitest, happy-dom, libsql |
+
+A pin is removed once its dependents ask for a fixed version by themselves.
+
 A dependency that several workspaces share takes its version from the root `package.json`'s `catalog`, and each workspace declares it `catalog:`: it is raised in a single place. What a single workspace uses stays hard-coded — `vite` and `@vitejs/plugin-react`, which only `apps/web` uses — and so does the Prisma family, because the versions declared in `packages/db/package.json` enter the generated client's fingerprint.
 
 Node (`engines`) and Bun (`packageManager`) are declared only at the root: no workspace installs alone.
