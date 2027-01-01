@@ -308,6 +308,7 @@ impl Bench {
             (".t3/userdata/state.sqlite", "threads and paired devices"),
             (".t3/runtime/versions/0.1.15/t3", "a runtime the launcher downloads again"),
             (".t3/caches/models.json", "rebuilt on start"),
+            (".t3/worktrees/intranet/fix/src/a.ts", "a working copy of a repository"),
             ("notes/todo.md", "- restore everything"),
             ("projects/intranet/src/a.ts", "export const a = 1"),
             ("projects/intranet/.git/HEAD", "ref: refs/heads/feature\n"),

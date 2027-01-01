@@ -8363,7 +8363,8 @@
           ".ssh/authorized_keys",
           ".claude/remote",
           ".t3/runtime",
-          ".t3/caches"
+          ".t3/caches",
+          ".t3/worktrees"
         ]
       }
     },
